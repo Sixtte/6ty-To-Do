@@ -1,0 +1,194 @@
+package com.example
+
+import android.content.Context
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import com.example.data.AppPreferences
+import com.example.data.BackupManager
+import com.example.data.BackupPayload
+import com.example.data.CategoryEntity
+import com.example.data.DateUtils
+import com.example.data.Priority
+import com.example.data.SixtyDao
+import com.example.data.SixtyDatabase
+import com.example.data.SubTaskEntity
+import com.example.data.TaskEntity
+import com.example.data.ThemeMode
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runTest
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
+class SixtyDatabaseAndRepoTest {
+
+    private lateinit var db: SixtyDatabase
+    private lateinit var dao: SixtyDao
+
+    @Before
+    fun setup() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        db = Room.inMemoryDatabaseBuilder(context, SixtyDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        dao = db.sixtyDao()
+    }
+
+    @After
+    fun teardown() {
+        db.close()
+    }
+
+    @Test
+    fun freshInstall_startsBlankWithZeroCategoriesAndTasks() = runTest {
+        assertTrue(dao.observeCategories().first().isEmpty())
+        assertTrue(dao.observeActiveTasksWithSubTasks().first().isEmpty())
+        assertTrue(dao.observeCompletedTasksWithSubTasks().first().isEmpty())
+    }
+
+    @Test
+    fun categoryAndTaskCrud_reorderAndCompleteFlow() = runTest {
+        val now = DateUtils.nowIsoUtc()
+        val catWork = CategoryEntity("c1", "Work", 0.0, now)
+        val catHome = CategoryEntity("c2", "Personal", 1.0, now)
+        dao.insertCategories(listOf(catWork, catHome))
+
+        val t1 = TaskEntity("t1", "c1", "Draft brief", priority = Priority.RED.dbValue, sortOrder = 0.0, createdAt = now)
+        val t2 = TaskEntity("t2", "c1", "Send invoice", priority = Priority.AMBER.dbValue, sortOrder = 1.0, createdAt = now)
+        dao.insertTasks(listOf(t1, t2))
+
+        // Reorder within category
+        dao.updateTasks(listOf(t2.copy(sortOrder = 0.0), t1.copy(sortOrder = 1.0)))
+        val reordered = dao.observeActiveTasksWithSubTasks().first()
+        assertEquals(listOf("t2", "t1"), reordered.map { it.task.id })
+
+        // Move t1 across category to Personal
+        dao.updateTask(t1.copy(categoryId = "c2", sortOrder = 0.0))
+        assertEquals("c2", dao.getTaskWithSubTasksOnce("t1")?.task?.categoryId)
+
+        // Complete t2 and verify it leaves active and enters completed
+        dao.updateTask(t2.copy(isCompleted = true, completedAt = now))
+        assertEquals(listOf("t1"), dao.observeActiveTasksWithSubTasks().first().map { it.task.id })
+        assertEquals(listOf("t2"), dao.observeCompletedTasksWithSubTasks().first().map { it.task.id })
+
+        // Restore t2
+        dao.updateTask(t2.copy(isCompleted = false, completedAt = null))
+        assertEquals(2, dao.observeActiveTasksWithSubTasks().first().size)
+        assertTrue(dao.observeCompletedTasksWithSubTasks().first().isEmpty())
+    }
+
+    @Test
+    fun deleteCategory_moveTasksVsDeleteTasks() = runTest {
+        val now = DateUtils.nowIsoUtc()
+        dao.insertCategories(
+            listOf(
+                CategoryEntity("c1", "Source", 0.0, now),
+                CategoryEntity("c2", "Target", 1.0, now),
+                CategoryEntity("c3", "Disposable", 2.0, now)
+            )
+        )
+        dao.insertTasks(
+            listOf(
+                TaskEntity("t1", "c1", "Keep me", createdAt = now),
+                TaskEntity("t2", "c3", "Delete me", createdAt = now)
+            )
+        )
+
+        // Move tasks before deleting c1
+        dao.deleteCategoryAndMoveTasks("c1", "c2")
+        assertEquals("c2", dao.getTaskWithSubTasksOnce("t1")?.task?.categoryId)
+        assertTrue(dao.getCategoriesOnce().none { it.id == "c1" })
+
+        // Delete tasks along with c3
+        dao.deleteCategoryAndTasks("c3")
+        assertNull(dao.getTaskWithSubTasksOnce("t2"))
+        assertTrue(dao.getCategoriesOnce().none { it.id == "c3" })
+    }
+
+    @Test
+    fun subTasks_cascadeDeleteWhenParentDeleted() = runTest {
+        val now = DateUtils.nowIsoUtc()
+        dao.insertCategory(CategoryEntity("c1", "Errands", 0.0, now))
+        dao.insertTask(TaskEntity("t1", "c1", "Grocery run", createdAt = now))
+        dao.insertSubTasks(
+            listOf(
+                SubTaskEntity("s1", "t1", "Milk", isCompleted = false, sortOrder = 0.0),
+                SubTaskEntity("s2", "t1", "Bread", isCompleted = true, sortOrder = 1.0)
+            )
+        )
+
+        val loaded = dao.getTaskWithSubTasksOnce("t1")
+        assertNotNull(loaded)
+        assertEquals(2, loaded!!.orderedSubTasks.size)
+
+        // Completing parent preserves individual subtask states
+        dao.updateTask(loaded.task.copy(isCompleted = true, completedAt = now))
+        val completed = dao.getTaskWithSubTasksOnce("t1")
+        assertTrue(completed!!.orderedSubTasks.first { it.id == "s2" }.isCompleted)
+        assertEquals(false, completed.orderedSubTasks.first { it.id == "s1" }.isCompleted)
+
+        // Deleting parent cascades to subtasks
+        dao.deleteTaskById("t1")
+        assertTrue(dao.getSubTasksForTaskOnce("t1").isEmpty())
+    }
+
+    @Test
+    fun backupJson_roundTripIncludesThemeModeAndReplacesDbCleanly() = runTest {
+        val now = DateUtils.nowIsoUtc()
+        val payload = BackupPayload(
+            version = 1,
+            exportedAt = now,
+            categories = listOf(CategoryEntity("c1", "Deep Work", 0.0, now)),
+            tasks = listOf(
+                TaskEntity(
+                    id = "t1",
+                    categoryId = "c1",
+                    title = "Ship 6ty v1",
+                    description = "Verify dark mode and floating dock",
+                    priority = Priority.RED.dbValue,
+                    dueDate = "2026-12-21",
+                    dueTime = "09:30",
+                    reminderOffsetMins = 15,
+                    notificationId = 1234,
+                    isCompleted = false,
+                    sortOrder = 0.0,
+                    createdAt = now,
+                    completedAt = null
+                )
+            ),
+            subtasks = listOf(SubTaskEntity("s1", "t1", "Run tests", true, 0.0)),
+            preferences = AppPreferences(
+                defaultPriority = Priority.RED,
+                lastUsedCategoryId = "c1",
+                defaultReminderOffsetMins = 15,
+                onboardingSeen = true,
+                themeMode = ThemeMode.DARK
+            )
+        )
+
+        val json = BackupManager.encode(payload)
+        val decoded = BackupManager.decode(json)
+
+        assertEquals(ThemeMode.DARK, decoded.preferences.themeMode)
+        assertEquals(Priority.RED, decoded.preferences.defaultPriority)
+        assertEquals(15, decoded.preferences.defaultReminderOffsetMins)
+        assertEquals("Ship 6ty v1", decoded.tasks.first().title)
+        assertEquals("Verify dark mode and floating dock", decoded.tasks.first().description)
+        assertEquals("Run tests", decoded.subtasks.first().title)
+
+        // Replace into DB
+        dao.replaceAllData(decoded.categories, decoded.tasks, decoded.subtasks)
+        assertEquals(1, dao.getCategoriesOnce().size)
+        assertEquals(1, dao.getAllTasksOnce().size)
+        assertEquals(1, dao.getAllSubTasksOnce().size)
+    }
+}

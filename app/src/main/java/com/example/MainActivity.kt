@@ -1,0 +1,396 @@
+package com.example
+
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import android.os.Bundle
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.data.DateUtils
+import com.example.data.ThemeMode
+import com.example.reminders.ReminderScheduler
+import com.example.ui.SixtyViewModel
+import com.example.ui.components.DockDestination
+import com.example.ui.components.FloatingUndoToast
+import com.example.ui.components.FrostedDock
+import com.example.ui.components.SixtySplashOverlay
+import com.example.ui.components.isReduceMotionEnabled
+import com.example.ui.screens.CalendarScreen
+import com.example.ui.screens.HomeScreen
+import com.example.ui.screens.HubScreen
+import com.example.ui.screens.QuickAddSheet
+import com.example.ui.screens.TaskDetailScreen
+import com.example.ui.screens.UpcomingRemindersSheet
+import com.example.ui.theme.SixtyTheme
+import kotlinx.coroutines.launch
+
+class MainActivity : ComponentActivity() {
+
+    private var deepLinkTaskId by mutableStateOf<String?>(null)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        deepLinkTaskId = intent?.getStringExtra(ReminderScheduler.EXTRA_TASK_ID)
+
+        setContent {
+            val viewModel: SixtyViewModel = viewModel()
+            val state by viewModel.uiState.collectAsStateWithLifecycle()
+            val systemDark = isSystemInDarkTheme()
+            val useDarkTheme = when (state.preferences.themeMode) {
+                ThemeMode.DARK -> true
+                ThemeMode.LIGHT -> false
+                ThemeMode.SYSTEM -> systemDark
+            }
+
+            val view = LocalView.current
+            if (!view.isInEditMode) {
+                SideEffect {
+                    WindowCompat.getInsetsController(window, view).apply {
+                        isAppearanceLightStatusBars = !useDarkTheme
+                        isAppearanceLightNavigationBars = !useDarkTheme
+                    }
+                }
+            }
+
+            SixtyTheme(darkTheme = useDarkTheme) {
+                SixtyRootApp(
+                    viewModel = viewModel,
+                    useDarkTheme = useDarkTheme,
+                    pendingDeepLinkTaskId = deepLinkTaskId,
+                    onConsumeDeepLink = { deepLinkTaskId = null }
+                )
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        deepLinkTaskId = intent.getStringExtra(ReminderScheduler.EXTRA_TASK_ID)
+    }
+}
+
+@Composable
+private fun SixtyRootApp(
+    viewModel: SixtyViewModel,
+    useDarkTheme: Boolean,
+    pendingDeepLinkTaskId: String?,
+    onConsumeDeepLink: () -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val toastMessage by viewModel.toastMessage.collectAsStateWithLifecycle()
+    val reduceMotion = remember { isReduceMotionEnabled(context) }
+
+    var showSplash by remember { mutableStateOf(true) }
+    var activeTab by remember { mutableStateOf(DockDestination.HOME) }
+    var selectedCalendarDate by remember { mutableStateOf(DateUtils.todayKey()) }
+    var activeDetailTaskId by remember { mutableStateOf<String?>(null) }
+
+    var showQuickAdd by remember { mutableStateOf(false) }
+    var quickAddCategoryId by remember { mutableStateOf<String?>(null) }
+    var quickAddDateKey by remember { mutableStateOf<String?>(null) }
+    var showRemindersSheet by remember { mutableStateOf(false) }
+
+    var notificationsGranted by remember {
+        mutableStateOf(
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.POST_NOTIFICATIONS
+                ) == PackageManager.PERMISSION_GRANTED
+            } else {
+                true
+            }
+        )
+    }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        notificationsGranted = granted
+        if (granted) viewModel.rescheduleReminders()
+    }
+
+    val requestNotificationsIfNeeded = {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !notificationsGranted) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    val exportJsonLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                runCatching {
+                    val json = viewModel.exportBackupJson()
+                    context.contentResolver.openOutputStream(uri)?.use { out ->
+                        out.write(json.toByteArray(Charsets.UTF_8))
+                    }
+                }.onSuccess {
+                    Toast.makeText(context, "Backup exported", Toast.LENGTH_SHORT).show()
+                }.onFailure {
+                    Toast.makeText(context, "Export failed", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+
+    val importJsonLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                runCatching {
+                    context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                        ?: throw IllegalStateException("Empty file")
+                }.onSuccess { json ->
+                    viewModel.importBackupJson(json)
+                }.onFailure {
+                    Toast.makeText(context, "Could not open backup file", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(toastMessage) {
+        toastMessage?.let { msg ->
+            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+            viewModel.clearToastMessage()
+        }
+    }
+
+    LaunchedEffect(pendingDeepLinkTaskId) {
+        if (!pendingDeepLinkTaskId.isNullOrBlank()) {
+            activeDetailTaskId = pendingDeepLinkTaskId
+            showSplash = false
+            onConsumeDeepLink()
+        }
+    }
+
+    BackHandler(enabled = activeDetailTaskId == null && activeTab != DockDestination.HOME) {
+        activeTab = DockDestination.HOME
+    }
+
+    val detailTaskFlow = remember(activeDetailTaskId) {
+        activeDetailTaskId?.let { viewModel.observeTask(it) }
+    }
+    val detailTaskSnapshot = detailTaskFlow?.collectAsStateWithLifecycle(initialValue = null)?.value
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(SixtyTheme.colors.canvas)
+    ) {
+        AnimatedContent(
+            targetState = activeTab,
+            transitionSpec = {
+                if (reduceMotion) {
+                    fadeIn(tween(1)) togetherWith fadeOut(tween(1))
+                } else {
+                    val forward = targetState.ordinal >= initialState.ordinal
+                    (slideInHorizontally(tween(280, easing = FastOutSlowInEasing)) {
+                        if (forward) it / 4 else -it / 4
+                    } + fadeIn(tween(220))) togetherWith
+                        (slideOutHorizontally(tween(260, easing = FastOutSlowInEasing)) {
+                            if (forward) -it / 5 else it / 5
+                        } + fadeOut(tween(180)))
+                }
+            },
+            label = "mainTabs"
+        ) { tab ->
+            when (tab) {
+                DockDestination.HOME -> HomeScreen(
+                    state = state,
+                    onSearchChange = viewModel::setSearchQuery,
+                    onFilterChange = viewModel::setActiveFilter,
+                    onTaskClick = { taskId -> activeDetailTaskId = taskId },
+                    onTaskCompleteToggle = viewModel::triggerCompleteTask,
+                    onCreateCategory = { name -> viewModel.createCategory(name) },
+                    onOpenQuickAdd = { catId ->
+                        quickAddCategoryId = catId
+                        quickAddDateKey = null
+                        showQuickAdd = true
+                    },
+                    onOpenReminders = { showRemindersSheet = true },
+                    onToggleDarkMode = {
+                        viewModel.setThemeMode(if (useDarkTheme) ThemeMode.LIGHT else ThemeMode.DARK)
+                    },
+                    onCommitTaskOrder = viewModel::commitTaskOrder,
+                    onMoveTaskToCategory = viewModel::moveTaskToCategory,
+                    onMoveTaskUpDown = viewModel::moveTaskUpDown,
+                    onReorderCategories = viewModel::reorderCategories,
+                    onMoveCategoryUpDown = viewModel::moveCategoryUpDown
+                )
+
+                DockDestination.CALENDAR -> CalendarScreen(
+                    state = state,
+                    selectedDateKey = selectedCalendarDate,
+                    onSelectDate = { selectedCalendarDate = it },
+                    onBack = { activeTab = DockDestination.HOME },
+                    onTaskClick = { taskId -> activeDetailTaskId = taskId },
+                    onTaskCompleteToggle = viewModel::triggerCompleteTask,
+                    onAddTaskForDate = { dateKey ->
+                        quickAddCategoryId = null
+                        quickAddDateKey = dateKey
+                        showQuickAdd = true
+                    },
+                    onCommitTaskOrder = viewModel::commitTaskOrder
+                )
+
+                DockDestination.HUB -> HubScreen(
+                    state = state,
+                    onBackToHome = { activeTab = DockDestination.HOME },
+                    onRestoreTask = viewModel::restoreCompletedTask,
+                    onDeleteCompletedTask = viewModel::deleteCompletedTaskPermanently,
+                    onClearAllCompleted = viewModel::clearAllCompleted,
+                    onCreateCategory = { name -> viewModel.createCategory(name) },
+                    onRenameCategory = viewModel::renameCategory,
+                    onReorderCategories = viewModel::reorderCategories,
+                    onMoveCategoryUpDown = viewModel::moveCategoryUpDown,
+                    onDeleteCategoryMoveTasks = viewModel::deleteCategoryMoveTasks,
+                    onDeleteCategoryWithTasks = viewModel::deleteCategoryWithTasks,
+                    onSetDefaultPriority = viewModel::setDefaultPriority,
+                    onSetDefaultReminderOffset = viewModel::setDefaultReminderOffset,
+                    onSetThemeMode = viewModel::setThemeMode,
+                    onExportJson = {
+                        exportJsonLauncher.launch("6ty-backup-${DateUtils.todayKey()}.json")
+                    },
+                    onImportJson = {
+                        importJsonLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                    },
+                    onRequestNotificationPermission = requestNotificationsIfNeeded,
+                    notificationsGranted = notificationsGranted
+                )
+            }
+        }
+
+        FloatingUndoToast(
+            banner = state.undoBanner,
+            onUndo = viewModel::undoCurrentAction,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .windowInsetsPadding(WindowInsets.navigationBars)
+                .padding(bottom = 98.dp)
+        )
+
+        if (activeDetailTaskId == null) {
+            FrostedDock(
+                activeTab = activeTab,
+                onSelectTab = { activeTab = it },
+                onQuickAdd = {
+                    quickAddCategoryId = null
+                    quickAddDateKey = if (activeTab == DockDestination.CALENDAR) selectedCalendarDate else null
+                    showQuickAdd = true
+                },
+                modifier = Modifier.align(Alignment.BottomCenter)
+            )
+        }
+
+        AnimatedVisibility(
+            visible = activeDetailTaskId != null && detailTaskSnapshot != null,
+            enter = if (reduceMotion) fadeIn(tween(1)) else slideInVertically(tween(280, easing = FastOutSlowInEasing)) { it / 6 } + fadeIn(tween(200)),
+            exit = if (reduceMotion) fadeOut(tween(1)) else slideOutVertically(tween(240, easing = FastOutSlowInEasing)) { it / 6 } + fadeOut(tween(180))
+        ) {
+            detailTaskSnapshot?.let { snapshot ->
+                TaskDetailScreen(
+                    taskWithSubTasks = snapshot,
+                    categories = state.categories,
+                    onBack = { activeDetailTaskId = null },
+                    onUpdateTask = viewModel::updateTask,
+                    onCompleteToggle = viewModel::triggerCompleteTask,
+                    onDeleteTask = viewModel::triggerDeleteTask,
+                    onCreateCategoryInline = { name, onCreated -> viewModel.createCategory(name, onCreated) },
+                    onAddSubTask = viewModel::addSubTask,
+                    onToggleSubTask = viewModel::toggleSubTask,
+                    onRenameSubTask = viewModel::renameSubTask,
+                    onDeleteSubTask = viewModel::deleteSubTask,
+                    onReorderSubTasks = viewModel::reorderSubTasks,
+                    onRequestNotificationPermission = requestNotificationsIfNeeded
+                )
+            }
+        }
+
+        if (showQuickAdd) {
+            QuickAddSheet(
+                categories = state.categories,
+                preferences = state.preferences,
+                preselectedCategoryId = quickAddCategoryId,
+                preselectedDateKey = quickAddDateKey,
+                onDismiss = { showQuickAdd = false },
+                onCreateCategoryInline = { name, onCreated -> viewModel.createCategory(name, onCreated) },
+                onCreateTask = { title, catId, priority, desc, dueDate, dueTime, offset, subs ->
+                    viewModel.createTask(
+                        title = title,
+                        categoryId = catId,
+                        priority = priority,
+                        description = desc,
+                        dueDate = dueDate,
+                        dueTime = dueTime,
+                        reminderOffsetMins = offset,
+                        subTaskTitles = subs
+                    )
+                },
+                onRequestNotificationPermission = requestNotificationsIfNeeded
+            )
+        }
+
+        if (showRemindersSheet) {
+            UpcomingRemindersSheet(
+                reminders = state.upcomingReminders,
+                onDismiss = { showRemindersSheet = false },
+                onOpenTask = { taskId -> activeDetailTaskId = taskId }
+            )
+        }
+
+        SixtySplashOverlay(
+            visible = showSplash,
+            onFinished = { showSplash = false }
+        )
+    }
+}

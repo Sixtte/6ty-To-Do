@@ -1,0 +1,1262 @@
+package com.example.ui.screens
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.DarkMode
+import androidx.compose.material.icons.outlined.LightMode
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.CreateNewFolder
+import androidx.compose.material.icons.rounded.DragIndicator
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.ripple
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
+import com.example.data.CategoryEntity
+import com.example.data.Priority
+import com.example.data.TaskEntity
+import com.example.data.TaskWithSubTasks
+import com.example.ui.HomeUiState
+import com.example.ui.QuickFilter
+import com.example.ui.components.DirectionalTextWipe
+import com.example.ui.components.PastelTaskRow
+import com.example.ui.components.SixtyRibbonEmblem
+import com.example.ui.components.isReduceMotionEnabled
+import com.example.ui.theme.SixtyTheme
+import kotlinx.coroutines.delay
+
+private sealed interface HomeListRow {
+    val key: String
+
+    data class CategoryHeaderRow(
+        val category: CategoryEntity,
+        val index: Int,
+        val totalCount: Int
+    ) : HomeListRow {
+        override val key: String = "cat_${category.id}"
+    }
+
+    data class UncategorisedHeaderRow(val label: String = "Uncategorised") : HomeListRow {
+        override val key: String = "cat_uncategorised"
+    }
+
+    data class TaskRowItem(
+        val item: TaskWithSubTasks,
+        val categoryId: String?,
+        val indexInCat: Int,
+        val totalInCat: Int
+    ) : HomeListRow {
+        override val key: String = "task_${item.task.id}"
+    }
+
+    data class EmptyCategoryDropSlot(val categoryId: String) : HomeListRow {
+        override val key: String = "empty_slot_$categoryId"
+    }
+
+    data class CategorySpacer(val id: String) : HomeListRow {
+        override val key: String = "spacer_$id"
+    }
+}
+
+private data class ActiveDrag(
+    val key: String,
+    val isCategory: Boolean,
+    val taskId: String? = null,
+    val categoryId: String? = null
+)
+
+@Composable
+fun HomeScreen(
+    state: HomeUiState,
+    onSearchChange: (String) -> Unit,
+    onFilterChange: (QuickFilter) -> Unit,
+    onTaskClick: (String) -> Unit,
+    onTaskCompleteToggle: (TaskEntity) -> Unit,
+    onCreateCategory: (String) -> Unit,
+    onOpenQuickAdd: (String?) -> Unit,
+    onOpenReminders: () -> Unit,
+    onToggleDarkMode: () -> Unit,
+    onCommitTaskOrder: (String?, List<TaskEntity>) -> Unit,
+    onMoveTaskToCategory: (TaskEntity, String?, Boolean) -> Unit,
+    onMoveTaskUpDown: (String?, List<TaskEntity>, String, Int) -> Unit,
+    onReorderCategories: (List<CategoryEntity>) -> Unit,
+    onMoveCategoryUpDown: (List<CategoryEntity>, String, Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = SixtyTheme.colors
+    val context = LocalContext.current
+    val reduceMotion = remember { isReduceMotionEnabled(context) }
+    val haptics = LocalHapticFeedback.current
+    val listState = rememberLazyListState()
+    val density = LocalDensity.current
+
+    var showCreateCategoryDialog by remember { mutableStateOf(false) }
+    var taskPendingMoveDialog by remember { mutableStateOf<TaskEntity?>(null) }
+
+    val filteredTasks = remember(state.activeTasks, state.searchQuery, state.activeFilter) {
+        val q = state.searchQuery.trim().lowercase()
+        state.activeTasks.filter { tws ->
+            val matchesQuery = if (q.isEmpty()) true else {
+                tws.task.title.lowercase().contains(q) ||
+                    (tws.task.description?.lowercase()?.contains(q) == true) ||
+                    tws.subTasks.any { it.title.lowercase().contains(q) }
+            }
+            val matchesFilter = when (val f = state.activeFilter) {
+                QuickFilter.All -> true
+                is QuickFilter.ByPriority -> tws.task.priorityEnum == f.priority
+                is QuickFilter.ByCategory -> tws.task.categoryId == f.categoryId
+            }
+            matchesQuery && matchesFilter
+        }
+    }
+
+    val uncategorisedTasks = remember(filteredTasks) {
+        filteredTasks.filter { it.task.categoryId == null }.sortedBy { it.task.sortOrder }
+    }
+
+    val hasAnyContent = state.categories.isNotEmpty() || state.activeTasks.isNotEmpty()
+
+    val rows = remember(state.categories, filteredTasks, state.activeFilter, state.searchQuery) {
+        val result = mutableListOf<HomeListRow>()
+        val isFiltered = state.activeFilter != QuickFilter.All || state.searchQuery.isNotBlank()
+
+        val visibleCategories = when (val f = state.activeFilter) {
+            is QuickFilter.ByCategory -> state.categories.filter { it.id == f.categoryId }
+            else -> state.categories
+        }
+
+        visibleCategories.forEachIndexed { catIdx, category ->
+            val catTasks = filteredTasks
+                .filter { it.task.categoryId == category.id }
+                .sortedBy { it.task.sortOrder }
+
+            if (isFiltered && state.activeFilter !is QuickFilter.ByCategory && catTasks.isEmpty()) {
+                return@forEachIndexed
+            }
+
+            result.add(HomeListRow.CategoryHeaderRow(category, catIdx, state.categories.size))
+
+            if (catTasks.isEmpty()) {
+                result.add(HomeListRow.EmptyCategoryDropSlot(category.id))
+            } else {
+                catTasks.forEachIndexed { idx, tws ->
+                    result.add(HomeListRow.TaskRowItem(tws, category.id, idx, catTasks.size))
+                }
+            }
+            result.add(HomeListRow.CategorySpacer(category.id))
+        }
+
+        if (uncategorisedTasks.isNotEmpty() && state.activeFilter !is QuickFilter.ByCategory) {
+            result.add(HomeListRow.UncategorisedHeaderRow())
+            uncategorisedTasks.forEachIndexed { idx, tws ->
+                result.add(HomeListRow.TaskRowItem(tws, null, idx, uncategorisedTasks.size))
+            }
+            result.add(HomeListRow.CategorySpacer("uncat"))
+        }
+
+        result
+    }
+
+    var activeDrag by remember { mutableStateOf<ActiveDrag?>(null) }
+    var dragFingerYInList by remember { mutableFloatStateOf(0f) }
+    var dragOffsetY by remember { mutableFloatStateOf(0f) }
+    var listTopInRoot by remember { mutableFloatStateOf(0f) }
+    var listHeightPx by remember { mutableFloatStateOf(1f) }
+    val itemBounds = remember { mutableStateMapOf<String, Pair<Float, Float>>() }
+    var hoveredCategoryDropId by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(activeDrag != null) {
+        if (activeDrag == null) return@LaunchedEffect
+        val edgePx = with(density) { 80.dp.toPx() }
+        while (activeDrag != null) {
+            val y = dragFingerYInList
+            val speed = when {
+                y < edgePx -> -16f * (1f - (y / edgePx).coerceIn(0f, 1f))
+                y > listHeightPx - edgePx -> 16f * (((y - (listHeightPx - edgePx)) / edgePx).coerceIn(0f, 1f))
+                else -> 0f
+            }
+            if (speed != 0f) {
+                listState.scrollBy(speed)
+            }
+            delay(16)
+        }
+    }
+
+    fun finishDrag() {
+        val drag = activeDrag ?: return
+        val dropY = dragFingerYInList
+
+        if (drag.isCategory && drag.categoryId != null) {
+            val orderedCats = state.categories.toMutableList()
+            val fromIdx = orderedCats.indexOfFirst { it.id == drag.categoryId }
+            if (fromIdx >= 0) {
+                var targetCatIdx = fromIdx
+                var bestDist = Float.MAX_VALUE
+                orderedCats.forEachIndexed { idx, cat ->
+                    val bounds = itemBounds["cat_${cat.id}"]
+                    if (bounds != null) {
+                        val center = (bounds.first + bounds.second) / 2f
+                        val dist = kotlin.math.abs(dropY - center)
+                        if (dist < bestDist) {
+                            bestDist = dist
+                            targetCatIdx = idx
+                        }
+                    }
+                }
+                if (targetCatIdx != fromIdx) {
+                    val moved = orderedCats.removeAt(fromIdx)
+                    orderedCats.add(targetCatIdx, moved)
+                    onReorderCategories(orderedCats)
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                }
+            }
+        } else if (!drag.isCategory && drag.taskId != null) {
+            val task = state.activeTasks.firstOrNull { it.task.id == drag.taskId }?.task
+            if (task != null) {
+                var targetCategoryId = drag.categoryId
+                var foundDropTarget = false
+
+                itemBounds.entries.firstOrNull { (k, b) ->
+                    k.startsWith("empty_slot_") && dropY in (b.first - 24f)..(b.second + 24f)
+                }?.let { (k, _) ->
+                    targetCategoryId = k.removePrefix("empty_slot_")
+                    foundDropTarget = true
+                }
+
+                if (!foundDropTarget) {
+                    itemBounds.entries.firstOrNull { (k, b) ->
+                        k.startsWith("cat_") && k != "cat_uncategorised" && dropY in b.first..b.second
+                    }?.let { (k, _) ->
+                        targetCategoryId = k.removePrefix("cat_")
+                        foundDropTarget = true
+                    }
+                }
+
+                if (!foundDropTarget) {
+                    val taskRowHits = rows.filterIsInstance<HomeListRow.TaskRowItem>()
+                        .mapNotNull { row ->
+                            val b = itemBounds[row.key] ?: return@mapNotNull null
+                            Triple(row, b.first, b.second)
+                        }
+                    val targetRow = taskRowHits.minByOrNull { (_, top, bottom) ->
+                        kotlin.math.abs(dropY - (top + bottom) / 2f)
+                    }
+                    if (targetRow != null) {
+                        val (row, top, bottom) = targetRow
+                        targetCategoryId = row.categoryId
+                        val destTasks = state.activeTasks
+                            .filter { it.task.categoryId == targetCategoryId && it.task.id != task.id }
+                            .map { it.task }
+                            .sortedBy { it.sortOrder }
+                            .toMutableList()
+                        val refIndex = destTasks.indexOfFirst { it.id == row.item.task.id }
+                        val insertIndex = when {
+                            refIndex < 0 -> destTasks.size
+                            dropY > (top + bottom) / 2f -> (refIndex + 1).coerceAtMost(destTasks.size)
+                            else -> refIndex
+                        }
+                        destTasks.add(insertIndex, task)
+                        onCommitTaskOrder(targetCategoryId, destTasks)
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        foundDropTarget = true
+                    }
+                }
+
+                if (foundDropTarget && targetCategoryId != drag.categoryId &&
+                    hoveredCategoryDropId != null
+                ) {
+                    onMoveTaskToCategory(task, targetCategoryId, true)
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                }
+            }
+        }
+
+        activeDrag = null
+        dragOffsetY = 0f
+        hoveredCategoryDropId = null
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(colors.canvas)
+            .testTag("home_screen_root")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .widthIn(max = 680.dp)
+                .align(Alignment.TopCenter)
+                .windowInsetsPadding(WindowInsets.statusBars)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    SixtyRibbonEmblem(
+                        modifier = Modifier.size(width = 44.dp, height = 32.dp),
+                        lightOnDark = colors.isDark
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Column {
+                        Text(
+                            text = "6ty",
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontWeight = FontWeight.Bold,
+                                color = colors.ink
+                            )
+                        )
+                        Text(
+                            text = "60s Planning",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                color = colors.mutedInk
+                            )
+                        )
+                    }
+                }
+
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    // Quick 1-tap Light / Dark mode toggle
+                    Surface(
+                        shape = CircleShape,
+                        color = colors.card,
+                        shadowElevation = 2.dp,
+                        border = BorderStroke(1.dp, colors.pillBorder)
+                    ) {
+                        IconButton(
+                            onClick = onToggleDarkMode,
+                            modifier = Modifier.testTag("home_theme_toggle_button")
+                        ) {
+                            Icon(
+                                imageVector = if (colors.isDark) Icons.Outlined.LightMode else Icons.Outlined.DarkMode,
+                                contentDescription = if (colors.isDark) "Switch to light mode" else "Switch to dark mode",
+                                tint = colors.ink,
+                                modifier = Modifier.size(21.dp)
+                            )
+                        }
+                    }
+
+                    // Circular top-right utility bell button
+                    Box {
+                        Surface(
+                            shape = CircleShape,
+                            color = colors.card,
+                            shadowElevation = 2.dp,
+                            border = BorderStroke(1.dp, colors.pillBorder)
+                        ) {
+                            IconButton(
+                                onClick = onOpenReminders,
+                                modifier = Modifier.testTag("reminders_bell_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Notifications,
+                                    contentDescription = "Upcoming reminders",
+                                    tint = colors.ink,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+                        }
+                        if (state.upcomingReminders.isNotEmpty()) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(top = 8.dp, end = 9.dp)
+                                    .size(9.dp)
+                                    .clip(CircleShape)
+                                    .background(colors.cobalt)
+                                    .border(1.5.dp, colors.card, CircleShape)
+                            )
+                        }
+                    }
+                }
+            }
+
+            DirectionalTextWipe(
+                key = "home_headline",
+                reduceMotion = reduceMotion,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)
+            ) {
+                Text(
+                    text = "Today's Planning",
+                    style = MaterialTheme.typography.headlineMedium.copy(
+                        fontWeight = FontWeight.Bold,
+                        color = colors.ink
+                    )
+                )
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            SearchPillBar(
+                query = state.searchQuery,
+                onQueryChange = onSearchChange,
+                modifier = Modifier.padding(horizontal = 20.dp)
+            )
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                QuickFilterTile(
+                    label = "All",
+                    active = state.activeFilter == QuickFilter.All,
+                    dotColor = null,
+                    testTag = "filter_all",
+                    onClick = { onFilterChange(QuickFilter.All) }
+                )
+                QuickFilterTile(
+                    label = "High",
+                    active = state.activeFilter == QuickFilter.ByPriority(Priority.RED),
+                    dotColor = colors.ragRedDot,
+                    testTag = "filter_high",
+                    onClick = { onFilterChange(QuickFilter.ByPriority(Priority.RED)) }
+                )
+                QuickFilterTile(
+                    label = "Medium",
+                    active = state.activeFilter == QuickFilter.ByPriority(Priority.AMBER),
+                    dotColor = colors.ragAmberDot,
+                    testTag = "filter_medium",
+                    onClick = { onFilterChange(QuickFilter.ByPriority(Priority.AMBER)) }
+                )
+                QuickFilterTile(
+                    label = "Low",
+                    active = state.activeFilter == QuickFilter.ByPriority(Priority.GREEN),
+                    dotColor = colors.ragGreenDot,
+                    testTag = "filter_low",
+                    onClick = { onFilterChange(QuickFilter.ByPriority(Priority.GREEN)) }
+                )
+                state.categories.forEach { cat ->
+                    QuickFilterTile(
+                        label = cat.name,
+                        active = state.activeFilter == QuickFilter.ByCategory(cat.id),
+                        dotColor = colors.teal,
+                        testTag = "filter_cat_${cat.id}",
+                        onClick = { onFilterChange(QuickFilter.ByCategory(cat.id)) }
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            if (!hasAnyContent && state.isLoaded) {
+                BlankFirstLaunchEmptyState(
+                    onCreateCategory = { showCreateCategoryDialog = true },
+                    onAddTask = { onOpenQuickAdd(null) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .padding(horizontal = 24.dp)
+                )
+            } else if (rows.isEmpty() && state.isLoaded) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .padding(horizontal = 32.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(
+                            imageVector = Icons.Rounded.Search,
+                            contentDescription = null,
+                            tint = colors.subtleInk,
+                            modifier = Modifier.size(40.dp)
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Text(
+                            text = "No matching tasks",
+                            style = MaterialTheme.typography.titleMedium.copy(color = colors.ink)
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "Try a different filter or search term.",
+                            style = MaterialTheme.typography.bodySmall.copy(color = colors.mutedInk),
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                }
+            } else {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .onGloballyPositioned { coords ->
+                            listTopInRoot = coords.positionInRoot().y
+                            listHeightPx = coords.size.height.toFloat().coerceAtLeast(1f)
+                        },
+                    contentPadding = PaddingValues(
+                        start = 20.dp,
+                        end = 20.dp,
+                        top = 6.dp,
+                        bottom = 148.dp
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    itemsIndexed(
+                        items = rows,
+                        key = { _, row -> row.key }
+                    ) { _, row ->
+                        when (row) {
+                            is HomeListRow.CategoryHeaderRow -> {
+                                val isDragging = activeDrag?.key == row.key
+                                val isDropHover = hoveredCategoryDropId == row.category.id &&
+                                    activeDrag?.isCategory == false
+                                CategorySectionHeader(
+                                    category = row.category,
+                                    isDragging = isDragging,
+                                    isDropHighlight = isDropHover,
+                                    onAddTask = { onOpenQuickAdd(row.category.id) },
+                                    onMoveUp = if (row.index > 0) {
+                                        { onMoveCategoryUpDown(state.categories, row.category.id, -1) }
+                                    } else null,
+                                    onMoveDown = if (row.index < row.totalCount - 1) {
+                                        { onMoveCategoryUpDown(state.categories, row.category.id, 1) }
+                                    } else null,
+                                    modifier = Modifier
+                                        .zIndex(if (isDragging) 10f else 0f)
+                                        .graphicsLayer {
+                                            if (isDragging) {
+                                                translationY = dragOffsetY
+                                                scaleX = 1.02f
+                                                scaleY = 1.02f
+                                            }
+                                        }
+                                        .onGloballyPositioned { coords ->
+                                            val top = coords.positionInRoot().y - listTopInRoot
+                                            itemBounds[row.key] = top to (top + coords.size.height)
+                                        }
+                                        .pointerInput(row.key, state.categories) {
+                                            detectDragGesturesAfterLongPress(
+                                                onDragStart = { startOffset ->
+                                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                    activeDrag = ActiveDrag(
+                                                        key = row.key,
+                                                        isCategory = true,
+                                                        categoryId = row.category.id
+                                                    )
+                                                    dragOffsetY = 0f
+                                                    val top = itemBounds[row.key]?.first ?: 0f
+                                                    dragFingerYInList = top + startOffset.y
+                                                },
+                                                onDrag = { change, dragAmount ->
+                                                    change.consume()
+                                                    dragOffsetY += dragAmount.y
+                                                    dragFingerYInList += dragAmount.y
+                                                },
+                                                onDragEnd = { finishDrag() },
+                                                onDragCancel = {
+                                                    activeDrag = null
+                                                    dragOffsetY = 0f
+                                                }
+                                            )
+                                        }
+                                )
+                            }
+
+                            is HomeListRow.UncategorisedHeaderRow -> {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = 6.dp, bottom = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = row.label,
+                                        style = MaterialTheme.typography.titleMedium.copy(
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = colors.mutedInk
+                                        )
+                                    )
+                                }
+                            }
+
+                            is HomeListRow.TaskRowItem -> {
+                                val task = row.item.task
+                                val isDragging = activeDrag?.key == row.key
+                                val catTasks = remember(filteredTasks, row.categoryId) {
+                                    filteredTasks
+                                        .filter { it.task.categoryId == row.categoryId }
+                                        .map { it.task }
+                                        .sortedBy { it.sortOrder }
+                                }
+                                PastelTaskRow(
+                                    task = task,
+                                    pendingCompleted = state.pendingCompletedIds.contains(task.id),
+                                    isDragging = isDragging,
+                                    onCheckToggle = { onTaskCompleteToggle(task) },
+                                    onClick = { onTaskClick(task.id) },
+                                    onMoveUp = if (row.indexInCat > 0) {
+                                        { onMoveTaskUpDown(row.categoryId, catTasks, task.id, -1) }
+                                    } else null,
+                                    onMoveDown = if (row.indexInCat < row.totalInCat - 1) {
+                                        { onMoveTaskUpDown(row.categoryId, catTasks, task.id, 1) }
+                                    } else null,
+                                    onOpenMoveDialog = if (state.categories.isNotEmpty()) {
+                                        { taskPendingMoveDialog = task }
+                                    } else null,
+                                    modifier = Modifier
+                                        .zIndex(if (isDragging) 12f else 0f)
+                                        .graphicsLayer {
+                                            if (isDragging) translationY = dragOffsetY
+                                        }
+                                        .onGloballyPositioned { coords ->
+                                            val top = coords.positionInRoot().y - listTopInRoot
+                                            itemBounds[row.key] = top to (top + coords.size.height)
+                                        }
+                                        .pointerInput(row.key, task.categoryId) {
+                                            detectDragGesturesAfterLongPress(
+                                                onDragStart = { startOffset ->
+                                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                    activeDrag = ActiveDrag(
+                                                        key = row.key,
+                                                        isCategory = false,
+                                                        taskId = task.id,
+                                                        categoryId = row.categoryId
+                                                    )
+                                                    dragOffsetY = 0f
+                                                    val top = itemBounds[row.key]?.first ?: 0f
+                                                    dragFingerYInList = top + startOffset.y
+                                                },
+                                                onDrag = { change, dragAmount ->
+                                                    change.consume()
+                                                    dragOffsetY += dragAmount.y
+                                                    dragFingerYInList += dragAmount.y
+                                                    val hitCat = itemBounds.entries.firstOrNull { (k, b) ->
+                                                        (k.startsWith("empty_slot_") || (k.startsWith("cat_") && k != "cat_uncategorised")) &&
+                                                            dragFingerYInList in (b.first - 16f)..(b.second + 16f)
+                                                    }?.key
+                                                        ?.removePrefix("empty_slot_")
+                                                        ?.removePrefix("cat_")
+                                                    hoveredCategoryDropId = hitCat
+                                                },
+                                                onDragEnd = { finishDrag() },
+                                                onDragCancel = {
+                                                    activeDrag = null
+                                                    dragOffsetY = 0f
+                                                    hoveredCategoryDropId = null
+                                                }
+                                            )
+                                        }
+                                )
+                            }
+
+                            is HomeListRow.EmptyCategoryDropSlot -> {
+                                val highlighted = hoveredCategoryDropId == row.categoryId
+                                EmptyCategoryDropZone(
+                                    highlighted = highlighted,
+                                    onTapAdd = { onOpenQuickAdd(row.categoryId) },
+                                    modifier = Modifier.onGloballyPositioned { coords ->
+                                        val top = coords.positionInRoot().y - listTopInRoot
+                                        itemBounds[row.key] = top to (top + coords.size.height)
+                                    }
+                                )
+                            }
+
+                            is HomeListRow.CategorySpacer -> {
+                                Spacer(modifier = Modifier.height(6.dp))
+                            }
+                        }
+                    }
+
+                    item(key = "add_category_footer") {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 6.dp),
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            OutlinedButton(
+                                onClick = { showCreateCategoryDialog = true },
+                                shape = RoundedCornerShape(24.dp),
+                                border = BorderStroke(1.dp, colors.pillBorder),
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    containerColor = colors.card,
+                                    contentColor = colors.cobalt
+                                ),
+                                modifier = Modifier.testTag("home_add_category_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.CreateNewFolder,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("New category")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showCreateCategoryDialog) {
+        CreateCategoryDialog(
+            onDismiss = { showCreateCategoryDialog = false },
+            onCreate = { name ->
+                onCreateCategory(name)
+                showCreateCategoryDialog = false
+            }
+        )
+    }
+
+    taskPendingMoveDialog?.let { task ->
+        MoveTaskCategoryDialog(
+            task = task,
+            categories = state.categories,
+            onDismiss = { taskPendingMoveDialog = null },
+            onSelectCategory = { targetId ->
+                onMoveTaskToCategory(task, targetId, false)
+                taskPendingMoveDialog = null
+            }
+        )
+    }
+}
+
+@Composable
+private fun SearchPillBar(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = SixtyTheme.colors
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(28.dp),
+        color = colors.card,
+        shadowElevation = 2.dp,
+        border = BorderStroke(1.dp, colors.pillBorder)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Search,
+                contentDescription = null,
+                tint = colors.mutedInk,
+                modifier = Modifier.size(20.dp)
+            )
+            Spacer(modifier = Modifier.width(10.dp))
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(vertical = 13.dp),
+                contentAlignment = Alignment.CenterStart
+            ) {
+                if (query.isEmpty()) {
+                    Text(
+                        text = "Search tasks…",
+                        style = MaterialTheme.typography.bodyMedium.copy(color = colors.subtleInk)
+                    )
+                }
+                BasicTextField(
+                    value = query,
+                    onValueChange = onQueryChange,
+                    singleLine = true,
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(color = colors.ink),
+                    cursorBrush = SolidColor(colors.cobalt),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("home_search_input")
+                )
+            }
+            if (query.isNotEmpty()) {
+                IconButton(
+                    onClick = { onQueryChange("") },
+                    modifier = Modifier.testTag("home_search_clear")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = "Clear search",
+                        tint = colors.mutedInk,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun QuickFilterTile(
+    label: String,
+    active: Boolean,
+    dotColor: Color?,
+    testTag: String,
+    onClick: () -> Unit
+) {
+    val colors = SixtyTheme.colors
+    val bg by animateColorAsState(if (active) colors.cobalt else colors.card, tween(180), label = "filterBg")
+    val fg by animateColorAsState(if (active) Color.White else colors.ink, tween(180), label = "filterFg")
+
+    Surface(
+        modifier = Modifier
+            .minimumInteractiveComponentSize()
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = ripple(bounded = true, color = colors.cobalt),
+                role = Role.Tab,
+                onClick = onClick
+            )
+            .testTag(testTag),
+        shape = RoundedCornerShape(16.dp),
+        color = bg,
+        border = if (active) null else BorderStroke(1.dp, colors.pillBorder),
+        shadowElevation = if (active) 3.dp else 1.dp
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (dotColor != null) {
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(if (active) Color.White else dotColor)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+            }
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge.copy(
+                    color = fg,
+                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium
+                ),
+                maxLines = 1
+            )
+        }
+    }
+}
+
+@Composable
+private fun CategorySectionHeader(
+    category: CategoryEntity,
+    isDragging: Boolean,
+    isDropHighlight: Boolean,
+    onAddTask: () -> Unit,
+    onMoveUp: (() -> Unit)?,
+    onMoveDown: (() -> Unit)?,
+    modifier: Modifier = Modifier
+) {
+    val colors = SixtyTheme.colors
+    val a11yActions = remember(onMoveUp, onMoveDown) {
+        buildList {
+            if (onMoveUp != null) add(CustomAccessibilityAction("Move category up") { onMoveUp(); true })
+            if (onMoveDown != null) add(CustomAccessibilityAction("Move category down") { onMoveDown(); true })
+        }
+    }
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(
+                when {
+                    isDragging -> colors.card.copy(alpha = 0.94f)
+                    isDropHighlight -> colors.cobalt.copy(alpha = 0.14f)
+                    else -> Color.Transparent
+                }
+            )
+            .padding(start = 2.dp, end = 0.dp, top = 6.dp, bottom = 0.dp)
+            .semantics {
+                if (a11yActions.isNotEmpty()) customActions = a11yActions
+            },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.weight(1f)
+        ) {
+            Text(
+                text = category.name,
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 17.5.sp,
+                    color = if (isDropHighlight) colors.cobalt else colors.ink
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (isDragging) {
+                Spacer(modifier = Modifier.width(6.dp))
+                Icon(
+                    imageVector = Icons.Rounded.DragIndicator,
+                    contentDescription = null,
+                    tint = colors.cobalt,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        }
+        IconButton(
+            onClick = onAddTask,
+            modifier = Modifier.testTag("add_task_in_${category.id}")
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Add,
+                contentDescription = "Add task to ${category.name}",
+                tint = colors.mutedInk,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun EmptyCategoryDropZone(
+    highlighted: Boolean,
+    onTapAdd: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = SixtyTheme.colors
+    val strokeColor = if (highlighted) colors.cobalt else colors.subtleInk.copy(alpha = 0.7f)
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .minimumInteractiveComponentSize()
+            .height(50.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(if (highlighted) colors.cobalt.copy(alpha = 0.1f) else colors.card.copy(alpha = 0.55f))
+            .clickable(onClick = onTapAdd),
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(modifier = Modifier.matchParentSize()) {
+            drawRoundRect(
+                color = strokeColor,
+                cornerRadius = CornerRadius(14.dp.toPx()),
+                style = Stroke(
+                    width = if (highlighted) 2.dp.toPx() else 1.2.dp.toPx(),
+                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 10f))
+                )
+            )
+        }
+        Text(
+            text = if (highlighted) "Drop task here" else "Empty — tap + or drag a task here",
+            style = MaterialTheme.typography.bodySmall.copy(
+                color = if (highlighted) colors.cobalt else colors.mutedInk,
+                fontWeight = if (highlighted) FontWeight.SemiBold else FontWeight.Normal
+            )
+        )
+    }
+}
+
+@Composable
+private fun BlankFirstLaunchEmptyState(
+    onCreateCategory: () -> Unit,
+    onAddTask: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = SixtyTheme.colors
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Surface(
+            modifier = Modifier.size(84.dp),
+            shape = RoundedCornerShape(26.dp),
+            color = colors.card,
+            shadowElevation = 6.dp,
+            border = BorderStroke(1.dp, colors.pillBorder)
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                SixtyRibbonEmblem(
+                    modifier = Modifier.size(width = 58.dp, height = 42.dp),
+                    lightOnDark = colors.isDark
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(22.dp))
+        Text(
+            text = "Start your 60-second plan",
+            style = MaterialTheme.typography.headlineSmall.copy(
+                fontWeight = FontWeight.Bold,
+                color = colors.ink
+            ),
+            textAlign = TextAlign.Center
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        Text(
+            text = "Create your first category, then add tasks filled in soft Red, Amber, or Green by urgency.",
+            style = MaterialTheme.typography.bodyMedium.copy(
+                color = colors.mutedInk
+            ),
+            textAlign = TextAlign.Center,
+            modifier = Modifier.widthIn(max = 310.dp)
+        )
+        Spacer(modifier = Modifier.height(24.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Button(
+                onClick = onCreateCategory,
+                shape = RoundedCornerShape(26.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = colors.cobalt, contentColor = Color.White),
+                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
+                modifier = Modifier.testTag("empty_create_category_button")
+            ) {
+                Icon(Icons.Rounded.CreateNewFolder, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Create category", fontWeight = FontWeight.SemiBold)
+            }
+            OutlinedButton(
+                onClick = onAddTask,
+                shape = RoundedCornerShape(26.dp),
+                border = BorderStroke(1.dp, colors.pillBorder),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    containerColor = colors.card,
+                    contentColor = colors.ink
+                ),
+                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp),
+                modifier = Modifier.testTag("empty_add_task_button")
+            ) {
+                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Add task", fontWeight = FontWeight.SemiBold)
+            }
+        }
+        Spacer(modifier = Modifier.height(72.dp))
+    }
+}
+
+@Composable
+fun CreateCategoryDialog(
+    initialName: String = "",
+    title: String = "New category",
+    confirmLabel: String = "Create",
+    onDismiss: () -> Unit,
+    onCreate: (String) -> Unit
+) {
+    val colors = SixtyTheme.colors
+    var name by remember(initialName) { mutableStateOf(initialName) }
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = onDismiss,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            shape = RoundedCornerShape(24.dp),
+            color = colors.card,
+            border = BorderStroke(1.dp, colors.pillBorder),
+            shadowElevation = 12.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp)
+                .widthIn(max = 420.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(22.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleLarge.copy(
+                        color = colors.ink,
+                        fontWeight = FontWeight.Bold
+                    )
+                )
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    singleLine = true,
+                    placeholder = { Text("e.g. Work, Personal, Errands") },
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("category_name_input")
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TextButton(onClick = onDismiss) {
+                        Text("Cancel", color = colors.mutedInk)
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Button(
+                        onClick = { if (name.isNotBlank()) onCreate(name.trim()) },
+                        enabled = name.isNotBlank(),
+                        shape = RoundedCornerShape(20.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = colors.cobalt, contentColor = Color.White),
+                        modifier = Modifier.testTag("category_confirm_button")
+                    ) {
+                        Text(confirmLabel)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun MoveTaskCategoryDialog(
+    task: TaskEntity,
+    categories: List<CategoryEntity>,
+    onDismiss: () -> Unit,
+    onSelectCategory: (String?) -> Unit
+) {
+    val colors = SixtyTheme.colors
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = colors.card,
+        titleContentColor = colors.ink,
+        shape = RoundedCornerShape(24.dp),
+        title = { Text(text = "Move to category", style = MaterialTheme.typography.titleLarge) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                categories.forEach { cat ->
+                    val selected = task.categoryId == cat.id
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (selected) colors.cobalt.copy(alpha = 0.14f) else Color.Transparent,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onSelectCategory(cat.id) }
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = cat.name,
+                                style = MaterialTheme.typography.bodyLarge.copy(
+                                    color = if (selected) colors.cobalt else colors.ink,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+                                )
+                            )
+                            if (selected) {
+                                Icon(Icons.Rounded.Check, contentDescription = null, tint = colors.cobalt, modifier = Modifier.size(18.dp))
+                            }
+                        }
+                    }
+                }
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (task.categoryId == null) colors.cobalt.copy(alpha = 0.14f) else Color.Transparent,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onSelectCategory(null) }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "Uncategorised",
+                            style = MaterialTheme.typography.bodyLarge.copy(
+                                color = if (task.categoryId == null) colors.cobalt else colors.mutedInk
+                            )
+                        )
+                        if (task.categoryId == null) {
+                            Icon(Icons.Rounded.Check, contentDescription = null, tint = colors.cobalt, modifier = Modifier.size(18.dp))
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("Close") }
+        }
+    )
+}

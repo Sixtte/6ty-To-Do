@@ -1,0 +1,364 @@
+package com.example
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
+import com.example.data.AppPreferences
+import com.example.data.CategoryEntity
+import com.example.data.Priority
+import com.example.data.SubTaskEntity
+import com.example.data.TaskEntity
+import com.example.data.TaskWithSubTasks
+import com.example.data.ThemeMode
+import com.example.ui.HomeUiState
+import com.example.ui.components.DockDestination
+import com.example.ui.components.FloatingUndoToast
+import com.example.ui.components.FrostedDock
+import com.example.ui.components.UndoBannerState
+import com.example.ui.screens.CalendarScreen
+import com.example.ui.screens.HomeScreen
+import com.example.ui.screens.HubScreen
+import com.example.ui.screens.TaskDetailScreen
+import com.example.ui.theme.SixtyTheme
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36], qualifiers = "w412dp-h915dp-xxhdpi")
+class SixtyUiJourneyTest {
+
+    @get:Rule
+    val composeTestRule = createComposeRule()
+
+    private val sampleCategories = listOf(
+        CategoryEntity("c1", "Work Projects", 0.0, "2026-12-20T00:00:00.000Z"),
+        CategoryEntity("c2", "Personal", 1.0, "2026-12-20T00:00:00.000Z")
+    )
+
+    private val sampleTasks = listOf(
+        TaskWithSubTasks(
+            task = TaskEntity(
+                id = "t1",
+                categoryId = "c1",
+                title = "Finalize brief",
+                priority = Priority.RED.dbValue,
+                dueDate = "2026-12-20",
+                dueTime = "10:00",
+                sortOrder = 0.0,
+                createdAt = "2026-12-20T00:00:00.000Z"
+            ),
+            subTasks = listOf(SubTaskEntity("s1", "t1", "Check KPIs", false, 0.0))
+        ),
+        TaskWithSubTasks(
+            task = TaskEntity(
+                id = "t2",
+                categoryId = "c1",
+                title = "Team standup",
+                priority = Priority.AMBER.dbValue,
+                dueDate = "2026-12-20",
+                dueTime = "11:30",
+                sortOrder = 1.0,
+                createdAt = "2026-12-20T00:00:00.000Z"
+            )
+        ),
+        TaskWithSubTasks(
+            task = TaskEntity(
+                id = "t3",
+                categoryId = "c2",
+                title = "Water plants",
+                priority = Priority.GREEN.dbValue,
+                dueDate = "2026-12-21",
+                sortOrder = 0.0,
+                createdAt = "2026-12-20T00:00:00.000Z"
+            )
+        )
+    )
+
+    @Test
+    fun homeScreen_blankFirstLaunch_displaysEmptyStateAndCreatesCategory() {
+        var createdName: String? = null
+        composeTestRule.setContent {
+            SixtyTheme(darkTheme = false) {
+                HomeScreen(
+                    state = HomeUiState(isLoaded = true),
+                    onSearchChange = {},
+                    onFilterChange = {},
+                    onTaskClick = {},
+                    onTaskCompleteToggle = {},
+                    onCreateCategory = { createdName = it },
+                    onOpenQuickAdd = {},
+                    onOpenReminders = {},
+                    onToggleDarkMode = {},
+                    onCommitTaskOrder = { _, _ -> },
+                    onMoveTaskToCategory = { _, _, _ -> },
+                    onMoveTaskUpDown = { _, _, _, _ -> },
+                    onReorderCategories = {},
+                    onMoveCategoryUpDown = { _, _, _ -> }
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("Start your 60-second plan").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("empty_create_category_button").assertIsDisplayed().performClick()
+        composeTestRule.mainClock.advanceTimeBy(300)
+        composeTestRule.onNodeWithTag("category_name_input").performTextInput("Errands")
+        composeTestRule.mainClock.advanceTimeBy(150)
+        composeTestRule.onNodeWithTag("category_confirm_button").performClick()
+        composeTestRule.mainClock.advanceTimeBy(300)
+        assertEquals("Errands", createdName)
+    }
+
+    @Test
+    fun createCategoryDialog_createsTrimmedCategoryName() {
+        var createdName: String? = null
+        composeTestRule.setContent {
+            SixtyTheme(darkTheme = true) {
+                com.example.ui.screens.CreateCategoryDialog(
+                    onDismiss = {},
+                    onCreate = { createdName = it }
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("category_name_input").performTextInput("  Errands  ")
+        composeTestRule.onNodeWithTag("category_confirm_button").performClick()
+        composeTestRule.waitForIdle()
+        assertEquals("Errands", createdName)
+    }
+
+    @Test
+    fun homeScreen_searchPriorityFilterAndThemeToggleWork() {
+        var toggledDark = false
+        composeTestRule.setContent {
+            var state by remember {
+                mutableStateOf(
+                    HomeUiState(
+                        categories = sampleCategories,
+                        activeTasks = sampleTasks,
+                        isLoaded = true
+                    )
+                )
+            }
+            SixtyTheme(darkTheme = state.preferences.themeMode == ThemeMode.DARK) {
+                HomeScreen(
+                    state = state,
+                    onSearchChange = { q -> state = state.copy(searchQuery = q) },
+                    onFilterChange = { f -> state = state.copy(activeFilter = f) },
+                    onTaskClick = {},
+                    onTaskCompleteToggle = {},
+                    onCreateCategory = {},
+                    onOpenQuickAdd = {},
+                    onOpenReminders = {},
+                    onToggleDarkMode = {
+                        toggledDark = true
+                        state = state.copy(
+                            preferences = state.preferences.copy(
+                                themeMode = if (state.preferences.themeMode == ThemeMode.DARK) ThemeMode.LIGHT else ThemeMode.DARK
+                            )
+                        )
+                    },
+                    onCommitTaskOrder = { _, _ -> },
+                    onMoveTaskToCategory = { _, _, _ -> },
+                    onMoveTaskUpDown = { _, _, _, _ -> },
+                    onReorderCategories = {},
+                    onMoveCategoryUpDown = { _, _, _ -> }
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("task_row_t1").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("task_row_t2").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("task_row_t3").assertIsDisplayed()
+
+        // Filter by High priority -> only Finalize brief remains
+        composeTestRule.onNodeWithTag("filter_high").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("task_row_t1").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("task_row_t2").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("task_row_t3").assertDoesNotExist()
+
+        // Reset to All and search by sub-task text "KPIs"
+        composeTestRule.onNodeWithTag("filter_all").performClick()
+        composeTestRule.onNodeWithTag("home_search_input").performTextInput("KPIs")
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("task_row_t1").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("task_row_t2").assertDoesNotExist()
+
+        // Toggle dark mode from Home header
+        composeTestRule.onNodeWithTag("home_theme_toggle_button").performClick()
+        composeTestRule.waitForIdle()
+        assertTrue(toggledDark)
+    }
+
+    @Test
+    fun floatingDock_switchesBetweenHomeCalendarQuickAddAndHub() {
+        var quickAddCount = 0
+        composeTestRule.setContent {
+            var tab by remember { mutableStateOf(DockDestination.HOME) }
+            SixtyTheme(darkTheme = true) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    FrostedDock(
+                        activeTab = tab,
+                        onSelectTab = { tab = it },
+                        onQuickAdd = { quickAddCount++ },
+                        modifier = Modifier.align(Alignment.BottomCenter)
+                    )
+                }
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("floating_nav_bar").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("dock_calendar").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("Calendar").assertIsDisplayed()
+
+        composeTestRule.onNodeWithTag("dock_quick_add").performClick()
+        composeTestRule.waitForIdle()
+        assertEquals(1, quickAddCount)
+
+        composeTestRule.onNodeWithTag("dock_hub").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("Hub").assertIsDisplayed()
+    }
+
+    @Test
+    fun calendarScreen_displaysMondayStartAndDailyTasks() {
+        composeTestRule.setContent {
+            SixtyTheme(darkTheme = false) {
+                CalendarScreen(
+                    state = HomeUiState(categories = sampleCategories, activeTasks = sampleTasks, isLoaded = true),
+                    selectedDateKey = "2026-12-20",
+                    onSelectDate = {},
+                    onBack = {},
+                    onTaskClick = {},
+                    onTaskCompleteToggle = {},
+                    onAddTaskForDate = {},
+                    onCommitTaskOrder = { _, _ -> }
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("Mo").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Su").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Dec 2026").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("task_row_t1").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("task_row_t3").assertDoesNotExist()
+
+        composeTestRule.onNodeWithTag("calendar_next_month").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("Jan 2027").assertIsDisplayed()
+    }
+
+    @Test
+    fun hubScreen_themeModeSelectorUpdatesToDarkAndSystem() {
+        val selectedModes = mutableListOf<ThemeMode>()
+        composeTestRule.setContent {
+            var prefs by remember { mutableStateOf(AppPreferences(themeMode = ThemeMode.LIGHT)) }
+            SixtyTheme(darkTheme = prefs.themeMode == ThemeMode.DARK) {
+                HubScreen(
+                    state = HomeUiState(categories = sampleCategories, activeTasks = sampleTasks, preferences = prefs, isLoaded = true),
+                    onBackToHome = {},
+                    onRestoreTask = {},
+                    onDeleteCompletedTask = {},
+                    onClearAllCompleted = {},
+                    onCreateCategory = {},
+                    onRenameCategory = { _, _ -> },
+                    onReorderCategories = {},
+                    onMoveCategoryUpDown = { _, _, _ -> },
+                    onDeleteCategoryMoveTasks = { _, _ -> },
+                    onDeleteCategoryWithTasks = {},
+                    onSetDefaultPriority = {},
+                    onSetDefaultReminderOffset = {},
+                    onSetThemeMode = {
+                        selectedModes.add(it)
+                        prefs = prefs.copy(themeMode = it)
+                    },
+                    onExportJson = {},
+                    onImportJson = {},
+                    onRequestNotificationPermission = {},
+                    notificationsGranted = true
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("theme_mode_dark").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("theme_mode_system").performClick()
+        composeTestRule.waitForIdle()
+        assertEquals(listOf(ThemeMode.DARK, ThemeMode.SYSTEM), selectedModes)
+    }
+
+    @Test
+    fun taskDetail_prioritySwitchAndSubTaskAddWork() {
+        var latestPriority: String? = null
+        var addedSubTitle: String? = null
+
+        composeTestRule.setContent {
+            SixtyTheme(darkTheme = true) {
+                TaskDetailScreen(
+                    taskWithSubTasks = sampleTasks.first(),
+                    categories = sampleCategories,
+                    onBack = {},
+                    onUpdateTask = { latestPriority = it.priority },
+                    onCompleteToggle = {},
+                    onDeleteTask = {},
+                    onCreateCategoryInline = { _, _ -> },
+                    onAddSubTask = { _, title -> addedSubTitle = title },
+                    onToggleSubTask = {},
+                    onRenameSubTask = { _, _ -> },
+                    onDeleteSubTask = {},
+                    onReorderSubTasks = {},
+                    onRequestNotificationPermission = {}
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("detail_priority_green").performClick()
+        composeTestRule.waitForIdle()
+        assertEquals(Priority.GREEN.dbValue, latestPriority)
+
+        composeTestRule.onNodeWithTag("detail_new_subtask_input").performScrollTo().performTextInput("Send recap")
+        composeTestRule.onNodeWithTag("detail_add_subtask_button").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+        assertEquals("Send recap", addedSubTitle)
+    }
+
+    @Test
+    fun floatingUndoToast_displaysAndTriggersUndoCallback() {
+        var undoClicked = false
+        composeTestRule.setContent {
+            SixtyTheme(darkTheme = true) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    FloatingUndoToast(
+                        banner = UndoBannerState("u1", "Completed \"Finalize brief\""),
+                        onUndo = { undoClicked = true },
+                        modifier = Modifier.align(Alignment.BottomCenter)
+                    )
+                }
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("undo_toast").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("undo_toast_button").performClick()
+        composeTestRule.waitForIdle()
+        assertTrue(undoClicked)
+    }
+}

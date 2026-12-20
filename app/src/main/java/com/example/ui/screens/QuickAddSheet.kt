@@ -1,0 +1,459 @@
+package com.example.ui.screens
+
+import android.app.DatePickerDialog
+import android.app.TimePickerDialog
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CalendarToday
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.example.data.AppPreferences
+import com.example.data.CategoryEntity
+import com.example.data.DateUtils
+import com.example.data.Priority
+import com.example.data.ReminderOffset
+import com.example.ui.theme.SixtyTheme
+import java.util.Calendar
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun QuickAddSheet(
+    categories: List<CategoryEntity>,
+    preferences: AppPreferences,
+    preselectedCategoryId: String?,
+    preselectedDateKey: String?,
+    onDismiss: () -> Unit,
+    onCreateCategoryInline: (String, (CategoryEntity) -> Unit) -> Unit,
+    onCreateTask: (
+        title: String,
+        categoryId: String?,
+        priority: Priority,
+        description: String?,
+        dueDate: String?,
+        dueTime: String?,
+        reminderOffsetMins: Int?,
+        subTasks: List<String>
+    ) -> Unit,
+    onRequestNotificationPermission: () -> Unit
+) {
+    val colors = SixtyTheme.colors
+    val context = LocalContext.current
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val titleFocus = remember { FocusRequester() }
+
+    var title by remember { mutableStateOf("") }
+    var description by remember { mutableStateOf("") }
+    var priority by remember { mutableStateOf(preferences.defaultPriority) }
+    var categoryId by remember {
+        mutableStateOf(
+            preselectedCategoryId
+                ?: preferences.lastUsedCategoryId?.takeIf { id -> categories.any { it.id == id } }
+                ?: categories.firstOrNull()?.id
+        )
+    }
+    var dueDate by remember { mutableStateOf(preselectedDateKey) }
+    var dueTime by remember { mutableStateOf<String?>(null) }
+    var reminderOffset by remember { mutableStateOf<Int?>(preferences.defaultReminderOffsetMins) }
+    var showCreateCatDialog by remember { mutableStateOf(false) }
+
+    var subTaskDraft by remember { mutableStateOf("") }
+    val subTasks = remember { mutableStateListOf<String>() }
+
+    LaunchedEffect(Unit) {
+        titleFocus.requestFocus()
+    }
+
+    val previewTint by animateColorAsState(
+        targetValue = colors.fillFor(priority),
+        animationSpec = tween(200),
+        label = "quickAddTint"
+    )
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = colors.card,
+        contentColor = colors.ink,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .imePadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Quick Add",
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold, color = colors.ink)
+                )
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = previewTint,
+                    border = BorderStroke(1.dp, colors.borderFor(priority))
+                ) {
+                    Text(
+                        text = priority.label,
+                        style = MaterialTheme.typography.labelMedium.copy(color = colors.ragInk),
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                    )
+                }
+            }
+
+            OutlinedTextField(
+                value = title,
+                onValueChange = { title = it },
+                placeholder = { Text("What needs doing?") },
+                singleLine = true,
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .focusRequester(titleFocus)
+                    .testTag("quick_add_title_input")
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Priority.entries.forEach { p ->
+                    val selected = priority == p
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = if (selected) colors.fillFor(p) else colors.canvas,
+                        border = BorderStroke(
+                            width = if (selected) 1.6.dp else 1.dp,
+                            color = if (selected) colors.dotFor(p) else colors.pillBorder
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .minimumInteractiveComponentSize()
+                            .clip(RoundedCornerShape(16.dp))
+                            .clickable { priority = p }
+                            .testTag("quick_add_priority_${p.dbValue}")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(vertical = 11.dp, horizontal = 8.dp),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(9.dp)
+                                    .clip(CircleShape)
+                                    .background(colors.dotFor(p))
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = p.label,
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    color = if (selected) colors.ragInk else colors.ink,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                )
+                            )
+                        }
+                    }
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Category", style = MaterialTheme.typography.labelMedium.copy(color = colors.mutedInk))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    categories.forEach { cat ->
+                        SelectablePill(
+                            label = cat.name,
+                            selected = categoryId == cat.id,
+                            onClick = { categoryId = cat.id }
+                        )
+                    }
+                    SelectablePill(
+                        label = "None",
+                        selected = categoryId == null,
+                        onClick = { categoryId = null }
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = colors.cobalt.copy(alpha = 0.12f),
+                        border = BorderStroke(1.dp, colors.cobalt.copy(alpha = 0.3f)),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .clip(RoundedCornerShape(16.dp))
+                            .clickable { showCreateCatDialog = true }
+                            .testTag("quick_add_new_category")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Rounded.Add, contentDescription = null, tint = colors.cobalt, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("New", style = MaterialTheme.typography.labelLarge.copy(color = colors.cobalt))
+                        }
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = colors.canvas,
+                    border = BorderStroke(1.dp, colors.pillBorder),
+                    modifier = Modifier
+                        .weight(1f)
+                        .minimumInteractiveComponentSize()
+                        .clip(RoundedCornerShape(16.dp))
+                        .clickable {
+                            val cal = DateUtils.parseDateKey(dueDate) ?: Calendar.getInstance()
+                            DatePickerDialog(
+                                context,
+                                { _, y, m, d -> dueDate = DateUtils.formatDateKey(y, m, d) },
+                                cal.get(Calendar.YEAR),
+                                cal.get(Calendar.MONTH),
+                                cal.get(Calendar.DAY_OF_MONTH)
+                            ).show()
+                        }
+                        .testTag("quick_add_date_button")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Rounded.CalendarToday, contentDescription = null, tint = colors.cobalt, modifier = Modifier.size(17.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = dueDate?.let { DateUtils.formatFriendlyDate(it) } ?: "Due date",
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                color = if (dueDate != null) colors.ink else colors.mutedInk,
+                                fontFeatureSettings = "tnum"
+                            ),
+                            maxLines = 1
+                        )
+                    }
+                }
+
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = colors.canvas,
+                    border = BorderStroke(1.dp, colors.pillBorder),
+                    modifier = Modifier
+                        .weight(1f)
+                        .minimumInteractiveComponentSize()
+                        .clip(RoundedCornerShape(16.dp))
+                        .clickable {
+                            val (h, m) = DateUtils.parseTimeKey(dueTime) ?: (9 to 0)
+                            TimePickerDialog(
+                                context,
+                                { _, hour, min ->
+                                    dueTime = DateUtils.formatTimeKey(hour, min)
+                                    if (dueDate == null) dueDate = DateUtils.todayKey()
+                                },
+                                h, m, false
+                            ).show()
+                        }
+                        .testTag("quick_add_time_button")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Rounded.Schedule, contentDescription = null, tint = colors.cobalt, modifier = Modifier.size(17.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = dueTime?.let { DateUtils.formatFriendlyTime(it) } ?: "Due time",
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                color = if (dueTime != null) colors.ink else colors.mutedInk,
+                                fontFeatureSettings = "tnum"
+                            ),
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+
+            if (dueTime != null) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Rounded.NotificationsActive, contentDescription = null, tint = colors.cobalt, modifier = Modifier.size(18.dp))
+                    ReminderOffset.entries.forEach { preset ->
+                        SelectablePill(
+                            label = preset.label,
+                            selected = reminderOffset == preset.minutes,
+                            onClick = {
+                                if (preset.minutes != null) onRequestNotificationPermission()
+                                reminderOffset = preset.minutes
+                            }
+                        )
+                    }
+                }
+            }
+
+            OutlinedTextField(
+                value = description,
+                onValueChange = { description = it },
+                placeholder = { Text("Description (optional)") },
+                minLines = 2,
+                maxLines = 4,
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            if (subTasks.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    subTasks.forEachIndexed { idx, s ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("• $s", style = MaterialTheme.typography.bodyMedium.copy(color = colors.ink), modifier = Modifier.weight(1f))
+                            IconButton(onClick = { subTasks.removeAt(idx) }) {
+                                Icon(Icons.Rounded.Close, contentDescription = "Remove sub-task", tint = colors.mutedInk, modifier = Modifier.size(16.dp))
+                            }
+                        }
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OutlinedTextField(
+                    value = subTaskDraft,
+                    onValueChange = { subTaskDraft = it },
+                    placeholder = { Text("Add sub-task (optional)") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.weight(1f)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                IconButton(
+                    onClick = {
+                        if (subTaskDraft.isNotBlank()) {
+                            subTasks.add(subTaskDraft.trim())
+                            subTaskDraft = ""
+                        }
+                    },
+                    enabled = subTaskDraft.isNotBlank()
+                ) {
+                    Icon(Icons.Rounded.Add, contentDescription = "Add sub-task", tint = colors.cobalt)
+                }
+            }
+
+            Spacer(modifier = Modifier.height(4.dp))
+
+            Button(
+                onClick = {
+                    if (title.isNotBlank()) {
+                        val allSubs = if (subTaskDraft.isNotBlank()) subTasks + subTaskDraft.trim() else subTasks.toList()
+                        onCreateTask(
+                            title.trim(),
+                            categoryId,
+                            priority,
+                            description.trim().ifEmpty { null },
+                            dueDate,
+                            dueTime,
+                            if (dueTime != null) reminderOffset else null,
+                            allSubs
+                        )
+                        onDismiss()
+                    }
+                },
+                enabled = title.isNotBlank(),
+                shape = RoundedCornerShape(26.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = colors.cobalt, contentColor = Color.White),
+                contentPadding = PaddingValues(vertical = 15.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("quick_add_save_button")
+            ) {
+                Text("Add task", style = MaterialTheme.typography.titleSmall.copy(color = Color.White, fontWeight = FontWeight.Bold))
+            }
+        }
+    }
+
+    if (showCreateCatDialog) {
+        CreateCategoryDialog(
+            onDismiss = { showCreateCatDialog = false },
+            onCreate = { name ->
+                onCreateCategoryInline(name) { created ->
+                    categoryId = created.id
+                }
+                showCreateCatDialog = false
+            }
+        )
+    }
+}

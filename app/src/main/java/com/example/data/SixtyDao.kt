@@ -1,0 +1,148 @@
+package com.example.data
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.Transaction
+import androidx.room.Update
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface SixtyDao {
+    // Categories
+    @Query("SELECT * FROM categories ORDER BY sort_order ASC, created_at ASC")
+    fun observeCategories(): Flow<List<CategoryEntity>>
+
+    @Query("SELECT * FROM categories ORDER BY sort_order ASC, created_at ASC")
+    suspend fun getCategoriesOnce(): List<CategoryEntity>
+
+    @Query("SELECT MAX(sort_order) FROM categories")
+    suspend fun getMaxCategorySortOrder(): Double?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertCategory(category: CategoryEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertCategories(categories: List<CategoryEntity>)
+
+    @Update
+    suspend fun updateCategory(category: CategoryEntity)
+
+    @Update
+    suspend fun updateCategories(categories: List<CategoryEntity>)
+
+    @Query("DELETE FROM categories WHERE id = :id")
+    suspend fun deleteCategoryById(id: String)
+
+    // Tasks
+    @Transaction
+    @Query("SELECT * FROM tasks WHERE is_completed = 0 ORDER BY sort_order ASC, created_at ASC")
+    fun observeActiveTasksWithSubTasks(): Flow<List<TaskWithSubTasks>>
+
+    @Transaction
+    @Query("SELECT * FROM tasks WHERE is_completed = 1 ORDER BY completed_at DESC, created_at DESC")
+    fun observeCompletedTasksWithSubTasks(): Flow<List<TaskWithSubTasks>>
+
+    @Transaction
+    @Query("SELECT * FROM tasks WHERE id = :taskId LIMIT 1")
+    fun observeTaskWithSubTasks(taskId: String): Flow<TaskWithSubTasks?>
+
+    @Transaction
+    @Query("SELECT * FROM tasks WHERE id = :taskId LIMIT 1")
+    suspend fun getTaskWithSubTasksOnce(taskId: String): TaskWithSubTasks?
+
+    @Query("SELECT * FROM tasks ORDER BY sort_order ASC, created_at ASC")
+    suspend fun getAllTasksOnce(): List<TaskEntity>
+
+    @Query("SELECT * FROM tasks WHERE is_completed = 0 AND due_date IS NOT NULL AND due_time IS NOT NULL AND reminder_offset_mins IS NOT NULL")
+    suspend fun getTasksWithRemindersOnce(): List<TaskEntity>
+
+    @Query("SELECT MAX(sort_order) FROM tasks WHERE is_completed = 0 AND ((:categoryId IS NULL AND category_id IS NULL) OR category_id = :categoryId)")
+    suspend fun getMaxTaskSortOrder(categoryId: String?): Double?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertTask(task: TaskEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertTasks(tasks: List<TaskEntity>)
+
+    @Update
+    suspend fun updateTask(task: TaskEntity)
+
+    @Update
+    suspend fun updateTasks(tasks: List<TaskEntity>)
+
+    @Query("DELETE FROM tasks WHERE id = :id")
+    suspend fun deleteTaskById(id: String)
+
+    @Query("DELETE FROM tasks WHERE category_id = :categoryId AND is_completed = 0")
+    suspend fun deleteActiveTasksByCategory(categoryId: String)
+
+    @Query("UPDATE tasks SET category_id = :targetCategoryId WHERE category_id = :sourceCategoryId")
+    suspend fun moveAllTasksToCategory(sourceCategoryId: String, targetCategoryId: String?)
+
+    @Query("DELETE FROM tasks WHERE is_completed = 1")
+    suspend fun clearAllCompletedTasks()
+
+    // Sub-tasks
+    @Query("SELECT * FROM subtasks ORDER BY sort_order ASC")
+    suspend fun getAllSubTasksOnce(): List<SubTaskEntity>
+
+    @Query("SELECT * FROM subtasks WHERE task_id = :taskId ORDER BY sort_order ASC")
+    suspend fun getSubTasksForTaskOnce(taskId: String): List<SubTaskEntity>
+
+    @Query("SELECT MAX(sort_order) FROM subtasks WHERE task_id = :taskId")
+    suspend fun getMaxSubTaskSortOrder(taskId: String): Double?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertSubTask(subTask: SubTaskEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertSubTasks(subTasks: List<SubTaskEntity>)
+
+    @Update
+    suspend fun updateSubTask(subTask: SubTaskEntity)
+
+    @Update
+    suspend fun updateSubTasks(subTasks: List<SubTaskEntity>)
+
+    @Query("DELETE FROM subtasks WHERE id = :id")
+    suspend fun deleteSubTaskById(id: String)
+
+    // Full import replacement
+    @Query("DELETE FROM subtasks")
+    suspend fun deleteAllSubTasks()
+
+    @Query("DELETE FROM tasks")
+    suspend fun deleteAllTasks()
+
+    @Query("DELETE FROM categories")
+    suspend fun deleteAllCategories()
+
+    @Transaction
+    suspend fun replaceAllData(
+        categories: List<CategoryEntity>,
+        tasks: List<TaskEntity>,
+        subtasks: List<SubTaskEntity>
+    ) {
+        deleteAllSubTasks()
+        deleteAllTasks()
+        deleteAllCategories()
+        insertCategories(categories)
+        insertTasks(tasks)
+        insertSubTasks(subtasks)
+    }
+
+    @Transaction
+    suspend fun deleteCategoryAndMoveTasks(categoryId: String, moveToCategoryId: String?) {
+        moveAllTasksToCategory(categoryId, moveToCategoryId)
+        deleteCategoryById(categoryId)
+    }
+
+    @Transaction
+    suspend fun deleteCategoryAndTasks(categoryId: String) {
+        deleteActiveTasksByCategory(categoryId)
+        deleteCategoryById(categoryId)
+    }
+}

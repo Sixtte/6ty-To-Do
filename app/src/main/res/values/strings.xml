@@ -1,0 +1,36 @@
+<resources>
+    <string name="app_name">6ty</string>
+    <string name="brand_subtitle">60s Planning</string>
+    <string name="home_headline">Today\'s Planning</string>
+    <string name="search_placeholder">Search tasks…</string>
+    <string name="filter_all">All</string>
+    <string name="filter_high">High</string>
+    <string name="filter_medium">Medium</string>
+    <string name="filter_low">Low</string>
+    <string name="priority_high_a11y">High priority</string>
+    <string name="priority_medium_a11y">Medium priority</string>
+    <string name="priority_low_a11y">Low priority</string>
+    <string name="empty_home_title">Start your 60-second plan</string>
+    <string name="empty_home_subtitle">Create your first category, then add tasks colour-coded by urgency.</string>
+    <string name="create_first_category">Create category</string>
+    <string name="add_first_task">Add task</string>
+    <string name="calendar_title">Calendar Planning</string>
+    <string name="jump_today">Today</string>
+    <string name="hub_title">Hub &amp; Settings</string>
+    <string name="completed_title">Completed</string>
+    <string name="manage_categories_title">Manage Categories</string>
+    <string name="task_detail_title">Task Details</string>
+    <string name="reminders_title">Upcoming Reminders</string>
+    <string name="reminder_channel_name">Task Reminders</string>
+    <string name="reminder_channel_desc">Local push reminders for scheduled 6ty tasks</string>
+    <string name="undo_action">Undo</string>
+    <string name="nav_home">Home</string>
+    <string name="nav_calendar">Calendar</string>
+    <string name="nav_add">Quick add task</string>
+    <string name="nav_hub">Hub</string>
+    <string name="cd_notifications">Upcoming reminders</string>
+    <string name="cd_back">Back</string>
+    <string name="cd_prev_month">Previous month</string>
+    <string name="cd_next_month">Next month</string>
+    <string name="cd_drag_handle">Drag to reorder</string>
+</resources>

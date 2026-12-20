@@ -1,0 +1,82 @@
+package com.example.data
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+
+private val Context.sixtyDataStore: DataStore<Preferences> by preferencesDataStore(name = "sixty_preferences")
+
+class PreferencesStore(private val context: Context) {
+    private object Keys {
+        val DEFAULT_PRIORITY = stringPreferencesKey("default_priority")
+        val LAST_USED_CATEGORY_ID = stringPreferencesKey("last_used_category_id")
+        val DEFAULT_REMINDER_OFFSET_MINS = intPreferencesKey("default_reminder_offset_mins")
+        val HAS_DEFAULT_REMINDER = booleanPreferencesKey("has_default_reminder")
+        val ONBOARDING_SEEN = booleanPreferencesKey("onboarding_seen")
+        val THEME_MODE = stringPreferencesKey("theme_mode")
+    }
+
+    val preferences: Flow<AppPreferences> = context.sixtyDataStore.data.map { prefs ->
+        val defaultReminder = if (prefs[Keys.HAS_DEFAULT_REMINDER] == true) {
+            prefs[Keys.DEFAULT_REMINDER_OFFSET_MINS]
+        } else {
+            null
+        }
+        AppPreferences(
+            defaultPriority = Priority.fromDb(prefs[Keys.DEFAULT_PRIORITY]),
+            lastUsedCategoryId = prefs[Keys.LAST_USED_CATEGORY_ID],
+            defaultReminderOffsetMins = defaultReminder,
+            onboardingSeen = prefs[Keys.ONBOARDING_SEEN] ?: false,
+            themeMode = ThemeMode.fromDb(prefs[Keys.THEME_MODE])
+        )
+    }
+
+    suspend fun getOnce(): AppPreferences = preferences.first()
+
+    suspend fun setDefaultPriority(priority: Priority) {
+        context.sixtyDataStore.edit { it[Keys.DEFAULT_PRIORITY] = priority.dbValue }
+    }
+
+    suspend fun setLastUsedCategoryId(categoryId: String?) {
+        context.sixtyDataStore.edit {
+            if (categoryId == null) it.remove(Keys.LAST_USED_CATEGORY_ID)
+            else it[Keys.LAST_USED_CATEGORY_ID] = categoryId
+        }
+    }
+
+    suspend fun setDefaultReminderOffset(minutes: Int?) {
+        context.sixtyDataStore.edit {
+            if (minutes == null) {
+                it[Keys.HAS_DEFAULT_REMINDER] = false
+                it.remove(Keys.DEFAULT_REMINDER_OFFSET_MINS)
+            } else {
+                it[Keys.HAS_DEFAULT_REMINDER] = true
+                it[Keys.DEFAULT_REMINDER_OFFSET_MINS] = minutes
+            }
+        }
+    }
+
+    suspend fun setOnboardingSeen(seen: Boolean) {
+        context.sixtyDataStore.edit { it[Keys.ONBOARDING_SEEN] = seen }
+    }
+
+    suspend fun setThemeMode(mode: ThemeMode) {
+        context.sixtyDataStore.edit { it[Keys.THEME_MODE] = mode.dbValue }
+    }
+
+    suspend fun applyAll(prefs: AppPreferences) {
+        setDefaultPriority(prefs.defaultPriority)
+        setLastUsedCategoryId(prefs.lastUsedCategoryId)
+        setDefaultReminderOffset(prefs.defaultReminderOffsetMins)
+        setOnboardingSeen(prefs.onboardingSeen)
+        setThemeMode(prefs.themeMode)
+    }
+}

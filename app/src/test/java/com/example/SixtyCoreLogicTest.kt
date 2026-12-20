@@ -1,0 +1,88 @@
+package com.example
+
+import com.example.data.DateUtils
+import com.example.data.Priority
+import com.example.data.ReminderOffset
+import com.example.data.ThemeMode
+import com.example.data.YearMonthKey
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.util.Calendar
+
+class SixtyCoreLogicTest {
+
+    @Test
+    fun mondayStartGrid_december2026_startsWithNov30() {
+        val grid = DateUtils.buildMondayStartGrid(YearMonthKey(2026, Calendar.DECEMBER))
+        assertTrue("Expected 35 or 42 cells", grid.size == 35 || grid.size == 42)
+        // Dec 1, 2026 is a Tuesday, so first cell on Monday-start grid must be Nov 30, 2026
+        assertEquals("2026-11-30", grid.first().dateKey)
+        assertFalse(grid.first().isCurrentMonth)
+        assertEquals("2026-12-01", grid[1].dateKey)
+        assertTrue(grid[1].isCurrentMonth)
+        assertEquals(31, grid.count { it.isCurrentMonth })
+    }
+
+    @Test
+    fun mondayStartGrid_leapYearFebruary2024_has29Days() {
+        val grid = DateUtils.buildMondayStartGrid(YearMonthKey(2024, Calendar.FEBRUARY))
+        assertEquals(29, grid.count { it.isCurrentMonth })
+        assertTrue(grid.any { it.dateKey == "2024-02-29" && it.isCurrentMonth })
+    }
+
+    @Test
+    fun yearMonthKey_rolloverForwardAndBackward() {
+        val dec = YearMonthKey(2026, Calendar.DECEMBER)
+        val jan = dec.plusMonths(1)
+        assertEquals(2027, jan.year)
+        assertEquals(Calendar.JANUARY, jan.monthZeroBased)
+        val backToDec = jan.plusMonths(-1)
+        assertEquals(dec, backToDec)
+    }
+
+    @Test
+    fun parseTimeAndFormat_handlesValidAndInvalid() {
+        assertEquals(14 to 35, DateUtils.parseTimeKey("14:35"))
+        assertNull(DateUtils.parseTimeKey("25:00"))
+        assertNull(DateUtils.parseTimeKey("bad"))
+        assertEquals("09:05", DateUtils.formatTimeKey(9, 5))
+    }
+
+    @Test
+    fun computeReminderTriggerMillis_subtractsOffsetMinutes() {
+        val atDue = DateUtils.computeReminderTriggerMillis("2027-03-15", "10:00", 0)
+        val minus15 = DateUtils.computeReminderTriggerMillis("2027-03-15", "10:00", 15)
+        val minusHour = DateUtils.computeReminderTriggerMillis("2027-03-15", "10:00", 60)
+        assertNotNull(atDue)
+        assertNotNull(minus15)
+        assertNotNull(minusHour)
+        assertEquals(15L * 60L * 1000L, atDue!! - minus15!!)
+        assertEquals(60L * 60L * 1000L, atDue - minusHour!!)
+        assertNull(DateUtils.computeReminderTriggerMillis("2027-03-15", "10:00", null))
+        assertNull(DateUtils.computeReminderTriggerMillis("2027-03-15", null, 15))
+    }
+
+    @Test
+    fun enums_dbMappingsAndLabels() {
+        assertEquals(Priority.RED, Priority.fromDb("red"))
+        assertEquals(Priority.RED, Priority.fromDb("High"))
+        assertEquals(Priority.GREEN, Priority.fromDb("green"))
+        assertEquals(Priority.AMBER, Priority.fromDb("unknown"))
+
+        assertEquals(ThemeMode.DARK, ThemeMode.fromDb("dark"))
+        assertEquals(ThemeMode.SYSTEM, ThemeMode.fromDb("SYSTEM"))
+        assertEquals(ThemeMode.LIGHT, ThemeMode.fromDb(null))
+
+        assertEquals("No reminder", ReminderOffset.formatCustom(null))
+        assertEquals("At due time", ReminderOffset.formatCustom(0))
+        assertEquals("15 min before", ReminderOffset.formatCustom(15))
+        assertEquals("1 hour before", ReminderOffset.formatCustom(60))
+        assertEquals("2 hours before", ReminderOffset.formatCustom(120))
+        assertEquals("1h 30m before", ReminderOffset.formatCustom(90))
+        assertEquals("1 day before", ReminderOffset.formatCustom(1440))
+    }
+}
