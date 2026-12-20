@@ -9,26 +9,17 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
@@ -36,21 +27,18 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.clipRect
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.example.R
 import com.example.ui.theme.BrandEmerald
 import com.example.ui.theme.BrandGlowMint
 import com.example.ui.theme.BrandTeal
 import com.example.ui.theme.CobaltAccent
 import com.example.ui.theme.CobaltDeep
 import com.example.ui.theme.PeriwinkleWave
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 fun isReduceMotionEnabled(context: Context): Boolean {
@@ -186,8 +174,8 @@ fun LayeredCurvedWaves(
 }
 
 /**
- * Snappy (<= 1.2s) cobalt-to-teal animated splash overlay matching PRD Section 4:
- * Interlocking ribbon converges into 6ty mark, glides left as wordmark wipes in,
+ * Snappy cobalt-to-teal animated splash overlay:
+ * Draws the flat tonal Material You "6ty" monogram strokes sequentially,
  * then layered curved waves sweep upward directly into Home with zero login wall.
  */
 @Composable
@@ -209,9 +197,17 @@ fun SixtySplashOverlay(
             onFinished()
             return@LaunchedEffect
         }
-        logoProgress.animateTo(1f, tween(durationMillis = 360, easing = FastOutSlowInEasing))
-        wordmarkProgress.animateTo(1f, tween(durationMillis = 280, easing = FastOutSlowInEasing))
-        delay(120)
+        coroutineScope {
+            val scaleJob = launch {
+                logoProgress.animateTo(1f, tween(durationMillis = 680, easing = FastOutSlowInEasing))
+            }
+            val drawJob = launch {
+                wordmarkProgress.animateTo(1f, tween(durationMillis = 820, easing = FastOutSlowInEasing))
+            }
+            scaleJob.join()
+            drawJob.join()
+        }
+        delay(180)
         waveSweep.animateTo(1f, tween(durationMillis = 420, easing = FastOutSlowInEasing))
         onFinished()
     }
@@ -232,10 +228,11 @@ fun SixtySplashOverlay(
                 modifier = Modifier.fillMaxSize()
             )
 
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center,
+            SixtyRibbonEmblem(
+                lightOnDark = true,
+                progress = wordmarkProgress.value,
                 modifier = Modifier
+                    .size(width = 196.dp, height = 110.dp)
                     .offset {
                         IntOffset(
                             x = (-26.dp.toPx() * waveSweep.value).roundToInt(),
@@ -244,40 +241,7 @@ fun SixtySplashOverlay(
                     }
                     .alpha(1f - waveSweep.value * 0.9f)
                     .scale(0.92f + 0.08f * logoProgress.value)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(68.dp)
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(Color(0xFF020308)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Image(
-                        painter = painterResource(id = R.drawable.ic_6ty_splash_mark),
-                        contentDescription = "6ty",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                }
-                Spacer(modifier = Modifier.width(14.dp))
-                Box(
-                    modifier = Modifier.drawWithContent {
-                        clipRect(right = size.width * wordmarkProgress.value) {
-                            this@drawWithContent.drawContent()
-                        }
-                    }
-                ) {
-                    Text(
-                        text = "6ty",
-                        style = MaterialTheme.typography.displayLarge.copy(
-                            color = Color.White,
-                            fontWeight = FontWeight.ExtraBold,
-                            fontSize = 36.sp,
-                            letterSpacing = (-1).sp
-                        )
-                    )
-                }
-            }
+            )
         }
     }
 }

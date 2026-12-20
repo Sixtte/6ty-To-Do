@@ -802,55 +802,18 @@ private fun ManageCategoriesScreen(
     deleteTarget?.let { cat ->
         val taskCount = taskCountByCategory[cat.id] ?: 0
         val fallbackCat = categories.firstOrNull { it.id != cat.id }
-        AlertDialog(
-            onDismissRequest = { deleteTarget = null },
-            containerColor = colors.card,
-            titleContentColor = colors.ink,
-            shape = RoundedCornerShape(24.dp),
-            title = { Text("Delete \"${cat.name}\"?", style = MaterialTheme.typography.titleLarge) },
-            text = {
-                Text(
-                    if (taskCount == 0) {
-                        "This empty category will be removed."
-                    } else {
-                        "This category has $taskCount active task${if (taskCount == 1) "" else "s"}. Would you like to move them to ${fallbackCat?.name ?: "Uncategorised"} or delete them?"
-                    },
-                    style = MaterialTheme.typography.bodyMedium.copy(color = colors.mutedInk)
-                )
+        DeleteCategoryDialog(
+            category = cat,
+            taskCount = taskCount,
+            fallbackCategoryName = fallbackCat?.name,
+            onDismiss = { deleteTarget = null },
+            onMoveTasksAndDelete = {
+                onDeleteCategoryMoveTasks(cat.id, fallbackCat?.id)
+                deleteTarget = null
             },
-            confirmButton = {
-                if (taskCount > 0) {
-                    Button(
-                        onClick = {
-                            onDeleteCategoryMoveTasks(cat.id, fallbackCat?.id)
-                            deleteTarget = null
-                        },
-                        shape = RoundedCornerShape(20.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = colors.cobalt, contentColor = Color.White)
-                    ) { Text("Move tasks") }
-                } else {
-                    Button(
-                        onClick = {
-                            onDeleteCategoryWithTasks(cat.id)
-                            deleteTarget = null
-                        },
-                        shape = RoundedCornerShape(20.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = colors.ragRedDot, contentColor = Color.White)
-                    ) { Text("Delete") }
-                }
-            },
-            dismissButton = {
-                Row {
-                    if (taskCount > 0) {
-                        TextButton(
-                            onClick = {
-                                onDeleteCategoryWithTasks(cat.id)
-                                deleteTarget = null
-                            }
-                        ) { Text("Delete tasks", color = colors.ragRedDot) }
-                    }
-                    TextButton(onClick = { deleteTarget = null }) { Text("Cancel", color = colors.mutedInk) }
-                }
+            onDeleteWithTasks = {
+                onDeleteCategoryWithTasks(cat.id)
+                deleteTarget = null
             }
         )
     }

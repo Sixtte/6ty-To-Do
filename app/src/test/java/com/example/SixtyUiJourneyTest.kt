@@ -58,6 +58,7 @@ class SixtyUiJourneyTest {
                 id = "t1",
                 categoryId = "c1",
                 title = "Finalize brief",
+                description = "Include Q4 targets and owner sign-off",
                 priority = Priority.RED.dbValue,
                 dueDate = "2026-12-20",
                 dueTime = "10:00",
@@ -115,7 +116,7 @@ class SixtyUiJourneyTest {
             }
         }
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithText("Start your 60-second plan").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Start with your first task").assertIsDisplayed()
         composeTestRule.onNodeWithTag("empty_create_category_button").assertIsDisplayed().performClick()
         composeTestRule.mainClock.advanceTimeBy(300)
         composeTestRule.onNodeWithTag("category_name_input").performTextInput("Errands")
@@ -185,8 +186,18 @@ class SixtyUiJourneyTest {
         composeTestRule.waitForIdle()
 
         composeTestRule.onNodeWithTag("task_row_t1").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("task_description_t1", useUnmergedTree = true).assertIsDisplayed()
         composeTestRule.onNodeWithTag("task_row_t2").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("task_description_t2", useUnmergedTree = true).assertDoesNotExist()
         composeTestRule.onNodeWithTag("task_row_t3").assertIsDisplayed()
+
+        // Filter bar keeps All + priorities only (no category filter chips)
+        composeTestRule.onNodeWithTag("filter_all").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("filter_high").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("filter_medium").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("filter_low").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("filter_cat_c1").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("filter_cat_c2").assertDoesNotExist()
 
         // Filter by High priority -> only Finalize brief remains
         composeTestRule.onNodeWithTag("filter_high").performClick()
@@ -360,5 +371,49 @@ class SixtyUiJourneyTest {
         composeTestRule.onNodeWithTag("undo_toast_button").performClick()
         composeTestRule.waitForIdle()
         assertTrue(undoClicked)
+    }
+
+    @Test
+    fun homeScreen_deleteCategoryFromHeader_supportsMoveTasksAndDelete() {
+        var movedFromTo: Pair<String, String?>? = null
+        var deletedWithTasksId: String? = null
+        composeTestRule.setContent {
+            SixtyTheme(darkTheme = false) {
+                HomeScreen(
+                    state = HomeUiState(
+                        categories = sampleCategories,
+                        activeTasks = sampleTasks,
+                        isLoaded = true
+                    ),
+                    onSearchChange = {},
+                    onFilterChange = {},
+                    onTaskClick = {},
+                    onTaskCompleteToggle = {},
+                    onCreateCategory = {},
+                    onOpenQuickAdd = {},
+                    onOpenReminders = {},
+                    onToggleDarkMode = {},
+                    onCommitTaskOrder = { _, _ -> },
+                    onMoveTaskToCategory = { _, _, _ -> },
+                    onMoveTaskUpDown = { _, _, _, _ -> },
+                    onReorderCategories = {},
+                    onMoveCategoryUpDown = { _, _, _ -> },
+                    onDeleteCategoryMoveTasks = { catId, targetId -> movedFromTo = catId to targetId },
+                    onDeleteCategoryWithTasks = { catId -> deletedWithTasksId = catId }
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("delete_category_c1").assertIsDisplayed().performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("delete_category_move_tasks_button").assertIsDisplayed().performClick()
+        composeTestRule.waitForIdle()
+        assertEquals("c1" to "c2", movedFromTo)
+
+        composeTestRule.onNodeWithTag("delete_category_c1").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("delete_category_with_tasks_button").assertIsDisplayed().performClick()
+        composeTestRule.waitForIdle()
+        assertEquals("c1", deletedWithTasksId)
     }
 }

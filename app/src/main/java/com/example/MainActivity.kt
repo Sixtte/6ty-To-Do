@@ -265,7 +265,9 @@ private fun SixtyRootApp(
                     onMoveTaskToCategory = viewModel::moveTaskToCategory,
                     onMoveTaskUpDown = viewModel::moveTaskUpDown,
                     onReorderCategories = viewModel::reorderCategories,
-                    onMoveCategoryUpDown = viewModel::moveCategoryUpDown
+                    onMoveCategoryUpDown = viewModel::moveCategoryUpDown,
+                    onDeleteCategoryMoveTasks = viewModel::deleteCategoryMoveTasks,
+                    onDeleteCategoryWithTasks = viewModel::deleteCategoryWithTasks
                 )
 
                 DockDestination.CALENDAR -> CalendarScreen(

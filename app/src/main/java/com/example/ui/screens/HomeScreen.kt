@@ -36,6 +36,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.DarkMode
+import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.rounded.Add
@@ -161,6 +162,8 @@ fun HomeScreen(
     onMoveTaskUpDown: (String?, List<TaskEntity>, String, Int) -> Unit,
     onReorderCategories: (List<CategoryEntity>) -> Unit,
     onMoveCategoryUpDown: (List<CategoryEntity>, String, Int) -> Unit,
+    onDeleteCategoryMoveTasks: (String, String?) -> Unit = { _, _ -> },
+    onDeleteCategoryWithTasks: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val colors = SixtyTheme.colors
@@ -171,6 +174,7 @@ fun HomeScreen(
     val density = LocalDensity.current
 
     var showCreateCategoryDialog by remember { mutableStateOf(false) }
+    var deleteCategoryTarget by remember { mutableStateOf<CategoryEntity?>(null) }
     var taskPendingMoveDialog by remember { mutableStateOf<TaskEntity?>(null) }
 
     val filteredTasks = remember(state.activeTasks, state.searchQuery, state.activeFilter) {
@@ -377,11 +381,20 @@ fun HomeScreen(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    SixtyRibbonEmblem(
-                        modifier = Modifier.size(width = 44.dp, height = 32.dp),
-                        lightOnDark = colors.isDark
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
+                    Surface(
+                        modifier = Modifier.size(40.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        color = colors.cobalt,
+                        shadowElevation = 2.dp
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            SixtyRibbonEmblem(
+                                modifier = Modifier.size(width = 30.dp, height = 17.dp),
+                                lightOnDark = true
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.width(10.dp))
                     Column {
                         Text(
                             text = "6ty",
@@ -391,7 +404,7 @@ fun HomeScreen(
                             )
                         )
                         Text(
-                            text = "60s Planning",
+                            text = "Daily Tasks",
                             style = MaterialTheme.typography.labelSmall.copy(
                                 color = colors.mutedInk
                             )
@@ -518,15 +531,6 @@ fun HomeScreen(
                     testTag = "filter_low",
                     onClick = { onFilterChange(QuickFilter.ByPriority(Priority.GREEN)) }
                 )
-                state.categories.forEach { cat ->
-                    QuickFilterTile(
-                        label = cat.name,
-                        active = state.activeFilter == QuickFilter.ByCategory(cat.id),
-                        dotColor = colors.teal,
-                        testTag = "filter_cat_${cat.id}",
-                        onClick = { onFilterChange(QuickFilter.ByCategory(cat.id)) }
-                    )
-                }
             }
 
             Spacer(modifier = Modifier.height(10.dp))
@@ -600,6 +604,7 @@ fun HomeScreen(
                                     isDragging = isDragging,
                                     isDropHighlight = isDropHover,
                                     onAddTask = { onOpenQuickAdd(row.category.id) },
+                                    onDeleteCategory = { deleteCategoryTarget = row.category },
                                     onMoveUp = if (row.index > 0) {
                                         { onMoveCategoryUpDown(state.categories, row.category.id, -1) }
                                     } else null,
@@ -794,6 +799,25 @@ fun HomeScreen(
         )
     }
 
+    deleteCategoryTarget?.let { cat ->
+        val taskCount = state.activeTasks.count { it.task.categoryId == cat.id }
+        val fallbackCat = state.categories.firstOrNull { it.id != cat.id }
+        DeleteCategoryDialog(
+            category = cat,
+            taskCount = taskCount,
+            fallbackCategoryName = fallbackCat?.name,
+            onDismiss = { deleteCategoryTarget = null },
+            onMoveTasksAndDelete = {
+                onDeleteCategoryMoveTasks(cat.id, fallbackCat?.id)
+                deleteCategoryTarget = null
+            },
+            onDeleteWithTasks = {
+                onDeleteCategoryWithTasks(cat.id)
+                deleteCategoryTarget = null
+            }
+        )
+    }
+
     taskPendingMoveDialog?.let { task ->
         MoveTaskCategoryDialog(
             task = task,
@@ -933,15 +957,17 @@ private fun CategorySectionHeader(
     isDragging: Boolean,
     isDropHighlight: Boolean,
     onAddTask: () -> Unit,
+    onDeleteCategory: () -> Unit,
     onMoveUp: (() -> Unit)?,
     onMoveDown: (() -> Unit)?,
     modifier: Modifier = Modifier
 ) {
     val colors = SixtyTheme.colors
-    val a11yActions = remember(onMoveUp, onMoveDown) {
+    val a11yActions = remember(onMoveUp, onMoveDown, onDeleteCategory) {
         buildList {
             if (onMoveUp != null) add(CustomAccessibilityAction("Move category up") { onMoveUp(); true })
             if (onMoveDown != null) add(CustomAccessibilityAction("Move category down") { onMoveDown(); true })
+            add(CustomAccessibilityAction("Delete category") { onDeleteCategory(); true })
         }
     }
 
@@ -987,16 +1013,29 @@ private fun CategorySectionHeader(
                 )
             }
         }
-        IconButton(
-            onClick = onAddTask,
-            modifier = Modifier.testTag("add_task_in_${category.id}")
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.Add,
-                contentDescription = "Add task to ${category.name}",
-                tint = colors.mutedInk,
-                modifier = Modifier.size(20.dp)
-            )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(
+                onClick = onDeleteCategory,
+                modifier = Modifier.testTag("delete_category_${category.id}")
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.DeleteOutline,
+                    contentDescription = "Delete ${category.name}",
+                    tint = colors.subtleInk,
+                    modifier = Modifier.size(19.dp)
+                )
+            }
+            IconButton(
+                onClick = onAddTask,
+                modifier = Modifier.testTag("add_task_in_${category.id}")
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Add,
+                    contentDescription = "Add task to ${category.name}",
+                    tint = colors.mutedInk,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
         }
     }
 }
@@ -1051,23 +1090,8 @@ private fun BlankFirstLaunchEmptyState(
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Surface(
-            modifier = Modifier.size(84.dp),
-            shape = RoundedCornerShape(26.dp),
-            color = colors.card,
-            shadowElevation = 6.dp,
-            border = BorderStroke(1.dp, colors.pillBorder)
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                SixtyRibbonEmblem(
-                    modifier = Modifier.size(width = 58.dp, height = 42.dp),
-                    lightOnDark = colors.isDark
-                )
-            }
-        }
-        Spacer(modifier = Modifier.height(22.dp))
         Text(
-            text = "Start your 60-second plan",
+            text = "Start with your first task",
             style = MaterialTheme.typography.headlineSmall.copy(
                 fontWeight = FontWeight.Bold,
                 color = colors.ink
@@ -1076,7 +1100,7 @@ private fun BlankFirstLaunchEmptyState(
         )
         Spacer(modifier = Modifier.height(8.dp))
         Text(
-            text = "Create your first category, then add tasks filled in soft Red, Amber, or Green by urgency.",
+            text = "Create a category and add tasks color-coded by priority — Red, Amber, or Green.",
             style = MaterialTheme.typography.bodyMedium.copy(
                 color = colors.mutedInk
             ),
@@ -1180,6 +1204,95 @@ fun CreateCategoryDialog(
                         modifier = Modifier.testTag("category_confirm_button")
                     ) {
                         Text(confirmLabel)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun DeleteCategoryDialog(
+    category: CategoryEntity,
+    taskCount: Int,
+    fallbackCategoryName: String?,
+    onDismiss: () -> Unit,
+    onMoveTasksAndDelete: () -> Unit,
+    onDeleteWithTasks: () -> Unit
+) {
+    val colors = SixtyTheme.colors
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = onDismiss,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            shape = RoundedCornerShape(24.dp),
+            color = colors.card,
+            border = BorderStroke(1.dp, colors.pillBorder),
+            shadowElevation = 12.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp)
+                .widthIn(max = 420.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(22.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                Text(
+                    text = "Delete \"${category.name}\"?",
+                    style = MaterialTheme.typography.titleLarge.copy(
+                        color = colors.ink,
+                        fontWeight = FontWeight.Bold
+                    )
+                )
+                Text(
+                    text = if (taskCount == 0) {
+                        "This empty category will be removed."
+                    } else {
+                        "This category has $taskCount active task${if (taskCount == 1) "" else "s"}. Would you like to move them to ${fallbackCategoryName ?: "Uncategorised"} or delete them?"
+                    },
+                    style = MaterialTheme.typography.bodyMedium.copy(color = colors.mutedInk)
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (taskCount > 0) {
+                        TextButton(
+                            onClick = onDeleteWithTasks,
+                            modifier = Modifier.testTag("delete_category_with_tasks_button")
+                        ) {
+                            Text("Delete tasks", color = colors.ragRedDot)
+                        }
+                        TextButton(onClick = onDismiss) {
+                            Text("Cancel", color = colors.mutedInk)
+                        }
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Button(
+                            onClick = onMoveTasksAndDelete,
+                            shape = RoundedCornerShape(20.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = colors.cobalt, contentColor = Color.White),
+                            modifier = Modifier.testTag("delete_category_move_tasks_button")
+                        ) {
+                            Text("Move tasks")
+                        }
+                    } else {
+                        TextButton(onClick = onDismiss) {
+                            Text("Cancel", color = colors.mutedInk)
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Button(
+                            onClick = onDeleteWithTasks,
+                            shape = RoundedCornerShape(20.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = colors.ragRedDot, contentColor = Color.White),
+                            modifier = Modifier.testTag("delete_category_confirm_button")
+                        ) {
+                            Text("Delete")
+                        }
                     }
                 }
             }

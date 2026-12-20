@@ -103,6 +103,10 @@ fun PastelTaskRow(
         }
     }
 
+    val descriptionText = remember(task.description) {
+        task.description?.trim().orEmpty()
+    }
+
     val checkedVisual = task.isCompleted || pendingCompleted
     val shape = RoundedCornerShape(16.dp)
     val ink = colors.ragInk
@@ -115,6 +119,7 @@ fun PastelTaskRow(
             .semantics(mergeDescendants = false) {
                 contentDescription = buildString {
                     append(task.title)
+                    if (descriptionText.isNotEmpty()) append(", $descriptionText")
                     append(", ")
                     append(priority.a11yLabel)
                     if (subtitle.isNotEmpty()) append(", due $subtitle")
@@ -209,6 +214,20 @@ fun PastelTaskRow(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
+                if (descriptionText.isNotEmpty()) {
+                    Text(
+                        text = descriptionText,
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            color = ink.copy(alpha = if (mutedStyle) 0.60f else 0.78f),
+                            textDecoration = if (checkedVisual) TextDecoration.LineThrough else TextDecoration.None
+                        ),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .padding(top = 2.dp)
+                            .testTag("task_description_${task.id}")
+                    )
+                }
                 if (subtitle.isNotEmpty()) {
                     Text(
                         text = subtitle,
@@ -217,7 +236,8 @@ fun PastelTaskRow(
                             fontFeatureSettings = "tnum"
                         ),
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = if (descriptionText.isNotEmpty()) 2.dp else 0.dp)
                     )
                 }
             }
