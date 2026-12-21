@@ -1,5 +1,5 @@
 {
-  "name": "6ty Second Planning",
+  "name": "6ty Daily Tasks",
   "description": "Offline-first 60-second daily planning app with full-row soft pastel RAG priority coding, drag-and-drop organisation, Monday-start calendar planning, local push reminders, and fluid wave transitions.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]

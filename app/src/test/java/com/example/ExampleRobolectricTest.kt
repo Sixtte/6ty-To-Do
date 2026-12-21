@@ -2,6 +2,8 @@ package com.example
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -16,6 +18,12 @@ class ExampleRobolectricTest {
   fun `read string from context`() {
     val context = ApplicationProvider.getApplicationContext<Context>()
     val appName = context.getString(R.string.app_name)
-    assertTrue("Expected non-blank app_name", appName.isNotBlank())
+    assertEquals("6ty Daily Tasks", appName)
+    assertTrue("Expected launcher icon resource", context.applicationInfo.icon != 0)
+    assertNotNull(context.getDrawable(R.mipmap.ic_launcher))
+    assertNotNull(context.getDrawable(R.mipmap.ic_launcher_round))
+    assertNotNull(context.getDrawable(R.drawable.ic_launcher_foreground))
+    assertNotNull(context.getDrawable(R.drawable.ic_launcher_background))
+    assertNotNull(context.getDrawable(R.drawable.ic_notification_6ty))
   }
 }

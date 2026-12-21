@@ -404,7 +404,7 @@ fun HomeScreen(
                 ) {
                     SixtyRibbonEmblem(
                         modifier = Modifier
-                            .size(width = 48.dp, height = 26.dp)
+                            .size(width = 50.dp, height = 28.dp)
                             .testTag("home_brand_logo"),
                         lightOnDark = false
                     )

@@ -12,7 +12,6 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import com.example.ui.theme.BrandTeal
 import com.example.ui.theme.CobaltAccent
 import com.example.ui.theme.SixtyTheme
 
@@ -29,7 +28,7 @@ internal class SixtyMonogramPaths {
     val yRight = Path()
 
     fun populate(width: Float, height: Float) {
-        val scale = minOf(width / 100f, height / 56f)
+        val scale = minOf(width / 106f, height / 60f)
         val ox = (width - 100f * scale) * 0.5f
         val oy = (height - 56f * scale) * 0.5f
 
@@ -65,7 +64,7 @@ internal class SixtyMonogramPaths {
     }
 
     fun strokeWidthFor(width: Float, height: Float): Float {
-        val scale = minOf(width / 100f, height / 56f)
+        val scale = minOf(width / 106f, height / 60f)
         return 8.45f * scale
     }
 }
@@ -86,11 +85,11 @@ fun SixtyRibbonEmblem(
     val segment = remember { Path() }
 
     val primaryColor = if (lightOnDark) Color.White else if (colors.isDark) Color.White else CobaltAccent
-    val accentColor = if (lightOnDark) Color(0xFF9CF5DE) else BrandTeal
+    val accentColor = if (lightOnDark) Color(0xFF9CF5DE) else colors.teal
 
     Canvas(
         modifier = modifier.semantics {
-            contentDescription = "6ty Second Planning brand mark"
+            contentDescription = "6ty Daily Tasks logo"
         }
     ) {
         paths.populate(size.width, size.height)
