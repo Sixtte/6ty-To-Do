@@ -48,7 +48,7 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
         val notification = NotificationCompat.Builder(context, ReminderScheduler.CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification_6ty)
             .setContentTitle(title)
-            .setContentText("${priority.a11yLabel} • Tap to open in 6ty")
+            .setContentText("${priority.a11yLabel} • Tap to open in 6ty Second Planning")
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
             .setContentIntent(contentIntent)

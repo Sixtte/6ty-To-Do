@@ -127,6 +127,8 @@ class SixtyUiJourneyTest {
             }
         }
         composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("home_brand_logo").assertIsDisplayed()
+        composeTestRule.onNodeWithText("6ty Second Planning").assertDoesNotExist()
         composeTestRule.onNodeWithText("Start with your first task").assertIsDisplayed()
         composeTestRule.onNodeWithTag("empty_create_category_button").assertIsDisplayed().performClick()
         composeTestRule.mainClock.advanceTimeBy(300)

@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "6ty"
+rootProject.name = "6ty Second Planning"
 
 include(":app")

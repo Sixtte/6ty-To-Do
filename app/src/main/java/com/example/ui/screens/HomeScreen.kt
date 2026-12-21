@@ -396,36 +396,27 @@ fun HomeScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Surface(
-                        modifier = Modifier.size(40.dp),
-                        shape = RoundedCornerShape(12.dp),
-                        color = colors.cobalt,
-                        shadowElevation = 2.dp
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            SixtyRibbonEmblem(
-                                modifier = Modifier.size(width = 30.dp, height = 17.dp),
-                                lightOnDark = true
-                            )
-                        }
-                    }
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Column {
-                        Text(
-                            text = "6ty",
-                            style = MaterialTheme.typography.titleMedium.copy(
-                                fontWeight = FontWeight.Bold,
-                                color = colors.ink
-                            )
-                        )
-                        Text(
-                            text = "Daily Tasks",
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                color = colors.mutedInk
-                            )
-                        )
-                    }
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 8.dp),
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    SixtyRibbonEmblem(
+                        modifier = Modifier
+                            .size(width = 48.dp, height = 26.dp)
+                            .testTag("home_brand_logo"),
+                        lightOnDark = false
+                    )
+                    Spacer(modifier = Modifier.height(1.dp))
+                    Text(
+                        text = "Daily Tasks",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            color = colors.mutedInk
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
 
                 Row(

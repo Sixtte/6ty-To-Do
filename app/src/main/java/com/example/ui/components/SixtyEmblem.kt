@@ -90,7 +90,7 @@ fun SixtyRibbonEmblem(
 
     Canvas(
         modifier = modifier.semantics {
-            contentDescription = "6ty brand mark"
+            contentDescription = "6ty Second Planning brand mark"
         }
     ) {
         paths.populate(size.width, size.height)
