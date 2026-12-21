@@ -100,6 +100,34 @@ object DateUtils {
         return SimpleDateFormat("EEEE, MMM d", Locale.getDefault()).format(cal.time)
     }
 
+    fun plusDaysKey(baseDateKey: String, deltaDays: Int): String {
+        val cal = parseDateKey(baseDateKey) ?: Calendar.getInstance()
+        cal.add(Calendar.DAY_OF_YEAR, deltaDays)
+        return formatDateKey(
+            cal.get(Calendar.YEAR),
+            cal.get(Calendar.MONTH),
+            cal.get(Calendar.DAY_OF_MONTH)
+        )
+    }
+
+    fun formatUpcomingGroupDate(dateKey: String): String {
+        val today = todayKey()
+        val tomorrow = plusDaysKey(today, 1)
+        return when (dateKey) {
+            today -> "Today"
+            tomorrow -> "Tomorrow"
+            else -> {
+                val cal = parseDateKey(dateKey) ?: return dateKey
+                val todayCal = Calendar.getInstance()
+                if (cal.get(Calendar.YEAR) != todayCal.get(Calendar.YEAR)) {
+                    SimpleDateFormat("EEE, MMM d, yyyy", Locale.getDefault()).format(cal.time)
+                } else {
+                    SimpleDateFormat("EEE, MMM d", Locale.getDefault()).format(cal.time)
+                }
+            }
+        }
+    }
+
     fun formatCompletedGroupDate(isoUtc: String?): String {
         if (isoUtc.isNullOrBlank()) return "Earlier"
         return try {

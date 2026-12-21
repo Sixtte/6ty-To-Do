@@ -3,6 +3,7 @@ package com.example.ui.screens
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -54,7 +55,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -108,6 +114,7 @@ fun CalendarScreen(
     var displayedMonth by remember { mutableStateOf(DateUtils.yearMonthFromKey(selectedDateKey)) }
     val gridCells = remember(displayedMonth) { DateUtils.buildMondayStartGrid(displayedMonth) }
 
+    val todayKey = remember { DateUtils.todayKey() }
     val tasksByDate = remember(state.activeTasks) {
         state.activeTasks
             .map { it.task }
@@ -115,14 +122,20 @@ fun CalendarScreen(
             .groupBy { it.dueDate!! }
     }
 
-    val selectedDayTaskItems = remember(state.activeTasks, selectedDateKey) {
+    val upcomingGroups = remember(state.activeTasks) {
         state.activeTasks
-            .filter { it.task.dueDate == selectedDateKey }
-            .sortedBy { it.task.sortOrder }
+            .filter { !it.task.dueDate.isNullOrBlank() }
+            .groupBy { it.task.dueDate!! }
+            .entries
+            .sortedBy { it.key }
+            .map { (dateKey, items) ->
+                dateKey to items.sortedBy { it.task.sortOrder }
+            }
     }
-    val selectedDayTasks = remember(selectedDayTaskItems) {
-        selectedDayTaskItems.map { it.task }
+    val totalUpcomingCount = remember(upcomingGroups) {
+        upcomingGroups.sumOf { it.second.size }
     }
+    val selectedDayHasTasks = tasksByDate[selectedDateKey].orEmpty().isNotEmpty()
 
     var draggedTaskId by remember { mutableStateOf<String?>(null) }
     var dragOffsetY by remember { mutableFloatStateOf(0f) }
@@ -311,12 +324,7 @@ fun CalendarScreen(
                                 week.forEach { cell ->
                                     val isSelected = cell.dateKey == selectedDateKey
                                     val dayTasks = tasksByDate[cell.dateKey].orEmpty()
-                                    val dotColors = remember(dayTasks, colors) {
-                                        dayTasks
-                                            .sortedBy { it.priorityEnum.sortRank }
-                                            .take(3)
-                                            .map { colors.dotFor(it.priorityEnum) }
-                                    }
+                                    val hasTasks = dayTasks.isNotEmpty()
                                     val circleColor by animateColorAsState(
                                         targetValue = if (isSelected) colors.cobalt else Color.Transparent,
                                         animationSpec = tween(180),
@@ -343,7 +351,7 @@ fun CalendarScreen(
                                             .semantics {
                                                 contentDescription = buildString {
                                                     append(DateUtils.formatLongDate(cell.dateKey))
-                                                    if (dayTasks.isNotEmpty()) append(", ${dayTasks.size} tasks")
+                                                    if (hasTasks) append(", has tasks (${dayTasks.size})")
                                                     if (isSelected) append(", selected")
                                                 }
                                             },
@@ -355,7 +363,7 @@ fun CalendarScreen(
                                         ) {
                                             Box(
                                                 modifier = Modifier
-                                                    .size(34.dp)
+                                                    .size(32.dp)
                                                     .clip(CircleShape)
                                                     .background(circleColor)
                                                     .then(
@@ -383,19 +391,22 @@ fun CalendarScreen(
                                                 )
                                             }
                                             Spacer(modifier = Modifier.height(2.dp))
-                                            Row(
-                                                horizontalArrangement = Arrangement.spacedBy(3.dp),
-                                                modifier = Modifier.height(5.dp),
-                                                verticalAlignment = Alignment.CenterVertically
+                                            Box(
+                                                modifier = Modifier.height(7.dp),
+                                                contentAlignment = Alignment.Center
                                             ) {
-                                                dotColors.forEach { dotColor ->
-                                                    Box(
-                                                        modifier = Modifier
-                                                            .size(4.5.dp)
-                                                            .clip(CircleShape)
-                                                            .background(
-                                                                if (isSelected) Color.White.copy(alpha = 0.9f) else dotColor
-                                                            )
+                                                if (hasTasks) {
+                                                    BlueRibbonIndicator(
+                                                        color = if (isSelected) {
+                                                            colors.cobalt
+                                                        } else if (!cell.isCurrentMonth) {
+                                                            colors.cobalt.copy(alpha = 0.55f)
+                                                        } else {
+                                                            colors.cobalt
+                                                        },
+                                                        accentColor = if (isSelected) Color.White else colors.cobalt,
+                                                        selected = isSelected,
+                                                        modifier = Modifier.testTag("calendar_ribbon_${cell.dateKey}")
                                                     )
                                                 }
                                             }
@@ -408,7 +419,7 @@ fun CalendarScreen(
                 }
             }
 
-            item(key = "selected_day_header") {
+            item(key = "upcoming_header") {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -416,18 +427,23 @@ fun CalendarScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    DirectionalTextWipe(
-                        key = selectedDateKey,
-                        reduceMotion = reduceMotion,
-                        modifier = Modifier.weight(1f)
-                    ) {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Tasks for ${DateUtils.formatFriendlyDate(selectedDateKey)}",
+                            text = "Upcoming Tasks",
                             style = MaterialTheme.typography.titleMedium.copy(
                                 fontWeight = FontWeight.Bold,
                                 color = colors.ink
                             )
                         )
+                        if (totalUpcomingCount > 0) {
+                            Text(
+                                text = "$totalUpcomingCount scheduled · soonest first",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    color = colors.mutedInk,
+                                    fontFeatureSettings = "tnum"
+                                )
+                            )
+                        }
                     }
                     IconButton(
                         onClick = { onAddTaskForDate(selectedDateKey) },
@@ -442,8 +458,8 @@ fun CalendarScreen(
                 }
             }
 
-            if (selectedDayTasks.isEmpty()) {
-                item(key = "empty_day") {
+            if (upcomingGroups.isEmpty()) {
+                item(key = "empty_upcoming") {
                     Surface(
                         shape = RoundedCornerShape(22.dp),
                         color = colors.card,
@@ -469,7 +485,7 @@ fun CalendarScreen(
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
-                                text = "No tasks due on ${DateUtils.formatFriendlyDate(selectedDateKey)}.",
+                                text = "No upcoming tasks scheduled yet.",
                                 style = MaterialTheme.typography.bodySmall.copy(color = colors.mutedInk),
                                 textAlign = TextAlign.Center
                             )
@@ -488,88 +504,197 @@ fun CalendarScreen(
                     }
                 }
             } else {
-                itemsIndexed(
-                    items = selectedDayTaskItems,
-                    key = { _, item -> "cal_task_${item.task.id}" }
-                ) { _, item ->
-                    val task = item.task
-                    val isDragging = draggedTaskId == task.id
-                    val handleTaskSwipe: (SwipeAction) -> (() -> Unit)? = { action ->
-                        when (action) {
-                            SwipeAction.NONE -> null
-                            SwipeAction.COMPLETE -> { { onTaskCompleteToggle(task) } }
-                            SwipeAction.MANAGE -> { { manageTaskTarget = item } }
-                            SwipeAction.MOVE -> { { taskPendingMoveDialog = task } }
-                            SwipeAction.DELETE -> { { onDeleteTask(item) } }
+                if (!selectedDayHasTasks) {
+                    item(key = "selected_day_empty_hint") {
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = colors.card,
+                            border = BorderStroke(1.dp, colors.pillBorder),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 14.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = "Nothing due on ${DateUtils.formatFriendlyDate(selectedDateKey)}",
+                                    style = MaterialTheme.typography.bodySmall.copy(color = colors.mutedInk),
+                                    modifier = Modifier.weight(1f)
+                                )
+                                TextButton(
+                                    onClick = { onAddTaskForDate(selectedDateKey) },
+                                    modifier = Modifier.testTag("calendar_empty_add_button")
+                                ) {
+                                    Text(
+                                        text = "Add",
+                                        color = colors.cobalt,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                upcomingGroups.forEach { (dateKey, groupItems) ->
+                    val isOverdue = dateKey < todayKey
+                    val isSelectedGroup = dateKey == selectedDateKey
+                    val groupTasks = groupItems.map { it.task }
+
+                    item(key = "cal_grp_$dateKey") {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable {
+                                    onSelectDate(dateKey)
+                                    displayedMonth = DateUtils.yearMonthFromKey(dateKey)
+                                }
+                                .padding(horizontal = 4.dp, vertical = 6.dp)
+                                .testTag("calendar_group_header_$dateKey"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                BlueRibbonIndicator(
+                                    color = if (isOverdue) colors.ragRedDot else colors.cobalt,
+                                    accentColor = if (isOverdue) colors.ragRedDot else colors.cobalt,
+                                    selected = false,
+                                    widthDp = 14f,
+                                    heightDp = 7f
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = if (isOverdue) {
+                                        "Overdue · ${DateUtils.formatFriendlyDate(dateKey)}"
+                                    } else {
+                                        DateUtils.formatUpcomingGroupDate(dateKey)
+                                    },
+                                    style = MaterialTheme.typography.titleSmall.copy(
+                                        fontWeight = if (isSelectedGroup || dateKey == todayKey) FontWeight.Bold else FontWeight.SemiBold,
+                                        color = when {
+                                            isOverdue -> colors.ragRedDot
+                                            isSelectedGroup -> colors.cobalt
+                                            else -> colors.ink
+                                        }
+                                    )
+                                )
+                            }
+
+                            Surface(
+                                shape = CircleShape,
+                                color = when {
+                                    isOverdue -> colors.ragRedDot.copy(alpha = 0.14f)
+                                    isSelectedGroup -> colors.cobalt.copy(alpha = 0.14f)
+                                    else -> colors.mutedInk.copy(alpha = 0.14f)
+                                }
+                            ) {
+                                Text(
+                                    text = groupItems.size.toString(),
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        color = when {
+                                            isOverdue -> colors.ragRedDot
+                                            isSelectedGroup -> colors.cobalt
+                                            else -> colors.mutedInk
+                                        },
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontFeatureSettings = "tnum"
+                                    ),
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                )
+                            }
                         }
                     }
 
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .zIndex(if (isDragging) 10f else 0f)
-                            .graphicsLayer {
-                                if (isDragging) translationY = dragOffsetY
+                    itemsIndexed(
+                        items = groupItems,
+                        key = { _, item -> "cal_task_${item.task.id}" }
+                    ) { _, item ->
+                        val task = item.task
+                        val isDragging = draggedTaskId == task.id
+                        val handleTaskSwipe: (SwipeAction) -> (() -> Unit)? = { action ->
+                            when (action) {
+                                SwipeAction.NONE -> null
+                                SwipeAction.COMPLETE -> { { onTaskCompleteToggle(task) } }
+                                SwipeAction.MANAGE -> { { manageTaskTarget = item } }
+                                SwipeAction.MOVE -> { { taskPendingMoveDialog = task } }
+                                SwipeAction.DELETE -> { { onDeleteTask(item) } }
                             }
-                            .onGloballyPositioned { coords ->
-                                val top = coords.positionInRoot().y - listTopInRoot
-                                itemBounds[task.id] = top to (top + coords.size.height)
-                            }
-                            .pointerInput(task.id, selectedDayTasks) {
-                                detectDragGesturesAfterLongPress(
-                                    onDragStart = { startOffset ->
-                                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        draggedTaskId = task.id
-                                        dragOffsetY = 0f
-                                        dragFingerY = (itemBounds[task.id]?.first ?: 0f) + startOffset.y
-                                    },
-                                    onDrag = { change, amount ->
-                                        change.consume()
-                                        dragOffsetY += amount.y
-                                        dragFingerY += amount.y
-                                    },
-                                    onDragEnd = {
-                                        val dragged = selectedDayTasks.firstOrNull { it.id == draggedTaskId }
-                                        if (dragged != null) {
-                                            val target = selectedDayTasks
-                                                .mapNotNull { t ->
-                                                    val b = itemBounds[t.id] ?: return@mapNotNull null
-                                                    t to kotlin.math.abs(dragFingerY - (b.first + b.second) / 2f)
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .zIndex(if (isDragging) 10f else 0f)
+                                .graphicsLayer {
+                                    if (isDragging) translationY = dragOffsetY
+                                }
+                                .onGloballyPositioned { coords ->
+                                    val top = coords.positionInRoot().y - listTopInRoot
+                                    itemBounds[task.id] = top to (top + coords.size.height)
+                                }
+                                .pointerInput(task.id, groupTasks) {
+                                    detectDragGesturesAfterLongPress(
+                                        onDragStart = { startOffset ->
+                                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            draggedTaskId = task.id
+                                            dragOffsetY = 0f
+                                            dragFingerY = (itemBounds[task.id]?.first ?: 0f) + startOffset.y
+                                        },
+                                        onDrag = { change, amount ->
+                                            change.consume()
+                                            dragOffsetY += amount.y
+                                            dragFingerY += amount.y
+                                        },
+                                        onDragEnd = {
+                                            val dragged = groupTasks.firstOrNull { it.id == draggedTaskId }
+                                            if (dragged != null) {
+                                                val target = groupTasks
+                                                    .mapNotNull { t ->
+                                                        val b = itemBounds[t.id] ?: return@mapNotNull null
+                                                        t to kotlin.math.abs(dragFingerY - (b.first + b.second) / 2f)
+                                                    }
+                                                    .minByOrNull { it.second }?.first
+                                                if (target != null && target.id != dragged.id) {
+                                                    val mutable = groupTasks.toMutableList()
+                                                    mutable.removeAll { it.id == dragged.id }
+                                                    val targetIdx = mutable.indexOfFirst { it.id == target.id }.coerceAtLeast(0)
+                                                    mutable.add(targetIdx, dragged)
+                                                    onCommitTaskOrder(dragged.categoryId, mutable.filter { it.categoryId == dragged.categoryId })
                                                 }
-                                                .minByOrNull { it.second }?.first
-                                            if (target != null && target.id != dragged.id) {
-                                                val mutable = selectedDayTasks.toMutableList()
-                                                mutable.removeAll { it.id == dragged.id }
-                                                val targetIdx = mutable.indexOfFirst { it.id == target.id }.coerceAtLeast(0)
-                                                mutable.add(targetIdx, dragged)
-                                                onCommitTaskOrder(dragged.categoryId, mutable.filter { it.categoryId == dragged.categoryId })
                                             }
+                                            draggedTaskId = null
+                                            dragOffsetY = 0f
+                                        },
+                                        onDragCancel = {
+                                            draggedTaskId = null
+                                            dragOffsetY = 0f
                                         }
-                                        draggedTaskId = null
-                                        dragOffsetY = 0f
-                                    },
-                                    onDragCancel = {
-                                        draggedTaskId = null
-                                        dragOffsetY = 0f
-                                    }
+                                    )
+                                }
+                        ) {
+                            SwipeActionContainer(
+                                shape = RoundedCornerShape(16.dp),
+                                enabled = draggedTaskId == null,
+                                leftSwipeSpec = swipeActionSpec(state.preferences.swipeLeftAction, colors),
+                                onSwipeLeft = handleTaskSwipe(state.preferences.swipeLeftAction),
+                                rightSwipeSpec = swipeActionSpec(state.preferences.swipeRightAction, colors),
+                                onSwipeRight = handleTaskSwipe(state.preferences.swipeRightAction)
+                            ) {
+                                PastelTaskRow(
+                                    task = task,
+                                    pendingCompleted = state.pendingCompletedIds.contains(task.id),
+                                    isDragging = isDragging,
+                                    onCheckToggle = { onTaskCompleteToggle(task) },
+                                    onClick = { onTaskClick(task.id) }
                                 )
                             }
-                    ) {
-                        SwipeActionContainer(
-                            shape = RoundedCornerShape(16.dp),
-                            enabled = draggedTaskId == null,
-                            leftSwipeSpec = swipeActionSpec(state.preferences.swipeLeftAction, colors),
-                            onSwipeLeft = handleTaskSwipe(state.preferences.swipeLeftAction),
-                            rightSwipeSpec = swipeActionSpec(state.preferences.swipeRightAction, colors),
-                            onSwipeRight = handleTaskSwipe(state.preferences.swipeRightAction)
-                        ) {
-                            PastelTaskRow(
-                                task = task,
-                                pendingCompleted = state.pendingCompletedIds.contains(task.id),
-                                isDragging = isDragging,
-                                onCheckToggle = { onTaskCompleteToggle(task) },
-                                onClick = { onTaskClick(task.id) }
-                            )
                         }
                     }
                 }
@@ -615,5 +740,44 @@ fun CalendarScreen(
                 taskPendingMoveDialog = null
             }
         )
+    }
+}
+
+/**
+ * Compact cobalt-blue swallowtail ribbon marker used to highlight dates with scheduled tasks
+ * and anchor upcoming date group headers.
+ */
+@Composable
+private fun BlueRibbonIndicator(
+    color: Color,
+    accentColor: Color,
+    selected: Boolean,
+    widthDp: Float = 18f,
+    heightDp: Float = 6f,
+    modifier: Modifier = Modifier
+) {
+    val fillColor = if (selected) accentColor else color
+    Canvas(modifier = modifier.size(width = widthDp.dp, height = heightDp.dp)) {
+        val w = size.width
+        val h = size.height
+        val notch = w * 0.14f
+        val path = Path().apply {
+            moveTo(0f, 0f)
+            lineTo(w, 0f)
+            lineTo(w - notch, h * 0.5f)
+            lineTo(w, h)
+            lineTo(0f, h)
+            lineTo(notch, h * 0.5f)
+            close()
+        }
+        drawPath(path = path, color = fillColor, style = Fill)
+        if (!selected && widthDp >= 16f) {
+            drawRoundRect(
+                color = Color.White.copy(alpha = 0.25f),
+                topLeft = Offset(notch + 1f, h * 0.18f),
+                size = Size((w - (notch + 1f) * 2f).coerceAtLeast(0f), h * 0.22f),
+                cornerRadius = CornerRadius(2f, 2f)
+            )
+        }
     }
 }

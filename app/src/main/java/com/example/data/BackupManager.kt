@@ -138,7 +138,7 @@ object BackupManager {
                 prefsObj.optInt("default_reminder_offset_mins")
             },
             onboardingSeen = prefsObj?.optBoolean("onboarding_seen", false) ?: false,
-            themeMode = ThemeMode.fromDb(prefsObj?.optString("theme_mode", "light")),
+            themeMode = ThemeMode.fromDb(prefsObj?.optString("theme_mode", "system")),
             swipeLeftAction = SwipeAction.fromDb(
                 prefsObj?.optNullableString("swipe_left_action")
                     ?: prefsObj?.optNullableString("task_swipe_left")

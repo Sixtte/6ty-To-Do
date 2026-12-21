@@ -1,7 +1,5 @@
 package com.example.ui.screens
 
-import android.app.DatePickerDialog
-import android.app.TimePickerDialog
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
@@ -67,7 +65,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -84,8 +81,9 @@ import com.example.data.ReminderOffset
 import com.example.data.SubTaskEntity
 import com.example.data.TaskEntity
 import com.example.data.TaskWithSubTasks
+import com.example.ui.components.SixtyDatePickerDialog
+import com.example.ui.components.SixtyTimePickerDialog
 import com.example.ui.theme.SixtyTheme
-import java.util.Calendar
 
 @Composable
 fun TaskDetailScreen(
@@ -107,7 +105,6 @@ fun TaskDetailScreen(
     BackHandler(onBack = onBack)
 
     val colors = SixtyTheme.colors
-    val context = LocalContext.current
     val task = taskWithSubTasks.task
     val orderedSubs = taskWithSubTasks.orderedSubTasks
 
@@ -118,6 +115,8 @@ fun TaskDetailScreen(
     var showCreateCategory by remember { mutableStateOf(false) }
     var showCustomReminderDialog by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
+    var showDatePicker by remember { mutableStateOf(false) }
+    var showTimePicker by remember { mutableStateOf(false) }
 
     val morphBg by animateColorAsState(
         targetValue = colors.fillFor(task.priorityEnum),
@@ -138,30 +137,11 @@ fun TaskDetailScreen(
     }
 
     fun openDatePicker() {
-        val cal = DateUtils.parseDateKey(task.dueDate) ?: Calendar.getInstance()
-        DatePickerDialog(
-            context,
-            { _, year, month, day ->
-                val key = DateUtils.formatDateKey(year, month, day)
-                onUpdateTask(task.copy(dueDate = key))
-            },
-            cal.get(Calendar.YEAR),
-            cal.get(Calendar.MONTH),
-            cal.get(Calendar.DAY_OF_MONTH)
-        ).show()
+        showDatePicker = true
     }
 
     fun openTimePicker() {
-        val (h, m) = DateUtils.parseTimeKey(task.dueTime) ?: (9 to 0)
-        TimePickerDialog(
-            context,
-            { _, hour, minute ->
-                val key = DateUtils.formatTimeKey(hour, minute)
-                val dateKey = task.dueDate ?: DateUtils.todayKey()
-                onUpdateTask(task.copy(dueDate = dateKey, dueTime = key))
-            },
-            h, m, false
-        ).show()
+        showTimePicker = true
     }
 
     Column(
@@ -714,6 +694,41 @@ fun TaskDetailScreen(
 
             Spacer(modifier = Modifier.height(24.dp))
         }
+    }
+
+    if (showDatePicker) {
+        SixtyDatePickerDialog(
+            initialDateKey = task.dueDate,
+            onDismiss = { showDatePicker = false },
+            onConfirm = { picked ->
+                onUpdateTask(task.copy(dueDate = picked))
+                showDatePicker = false
+            },
+            onClear = if (task.dueDate != null) {
+                {
+                    onUpdateTask(task.copy(dueDate = null, dueTime = null, reminderOffsetMins = null))
+                    showDatePicker = false
+                }
+            } else null
+        )
+    }
+
+    if (showTimePicker) {
+        SixtyTimePickerDialog(
+            initialTimeKey = task.dueTime,
+            onDismiss = { showTimePicker = false },
+            onConfirm = { picked ->
+                val dateKey = task.dueDate ?: DateUtils.todayKey()
+                onUpdateTask(task.copy(dueDate = dateKey, dueTime = picked))
+                showTimePicker = false
+            },
+            onClear = if (task.dueTime != null) {
+                {
+                    onUpdateTask(task.copy(dueTime = null, reminderOffsetMins = null))
+                    showTimePicker = false
+                }
+            } else null
+        )
     }
 
     if (showCreateCategory) {

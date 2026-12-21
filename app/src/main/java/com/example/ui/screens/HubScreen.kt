@@ -120,6 +120,7 @@ fun HubScreen(
     onImportJson: () -> Unit,
     onRequestNotificationPermission: () -> Unit,
     notificationsGranted: Boolean,
+    onOpenCompletedTab: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     var subView by remember { mutableStateOf(HubSubView.MENU) }
@@ -128,7 +129,13 @@ fun HubScreen(
         HubSubView.MENU -> HubMenuContent(
             state = state,
             notificationsGranted = notificationsGranted,
-            onOpenCompleted = { subView = HubSubView.COMPLETED },
+            onOpenCompleted = {
+                if (onOpenCompletedTab != null) {
+                    onOpenCompletedTab()
+                } else {
+                    subView = HubSubView.COMPLETED
+                }
+            },
             onOpenManageCategories = { subView = HubSubView.MANAGE_CATEGORIES },
             onSetDefaultPriority = onSetDefaultPriority,
             onSetDefaultReminderOffset = onSetDefaultReminderOffset,
@@ -553,15 +560,16 @@ private fun HubActionRow(
 }
 
 @Composable
-private fun CompletedTasksScreen(
+fun CompletedTasksScreen(
     state: HomeUiState,
     onBack: () -> Unit,
     onRestoreTask: (TaskEntity) -> Unit,
     onDeleteTask: (TaskEntity) -> Unit,
     onClearAll: () -> Unit,
+    showBackButton: Boolean = true,
     modifier: Modifier = Modifier
 ) {
-    BackHandler(onBack = onBack)
+    BackHandler(enabled = showBackButton, onBack = onBack)
     val colors = SixtyTheme.colors
     var showClearConfirm by remember { mutableStateOf(false) }
 
@@ -579,33 +587,71 @@ private fun CompletedTasksScreen(
             .background(colors.canvas)
             .windowInsetsPadding(WindowInsets.statusBars)
             .widthIn(max = 680.dp)
+            .testTag("completed_screen_root")
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Surface(
-                shape = CircleShape,
-                color = colors.card,
-                border = BorderStroke(1.dp, colors.pillBorder)
+        if (showBackButton) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                IconButton(onClick = onBack, modifier = Modifier.testTag("completed_back_button")) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = colors.ink)
+                Surface(
+                    shape = CircleShape,
+                    color = colors.card,
+                    border = BorderStroke(1.dp, colors.pillBorder)
+                ) {
+                    IconButton(onClick = onBack, modifier = Modifier.testTag("completed_back_button")) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = colors.ink)
+                    }
+                }
+                Text("Completed", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold, color = colors.ink))
+                if (state.completedTasks.isNotEmpty()) {
+                    TextButton(
+                        onClick = { showClearConfirm = true },
+                        modifier = Modifier.testTag("completed_clear_all_button")
+                    ) {
+                        Text("Clear all", color = colors.ragRedDot, fontWeight = FontWeight.SemiBold)
+                    }
+                } else {
+                    Spacer(modifier = Modifier.width(48.dp))
                 }
             }
-            Text("Completed", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold, color = colors.ink))
-            if (state.completedTasks.isNotEmpty()) {
-                TextButton(
-                    onClick = { showClearConfirm = true },
-                    modifier = Modifier.testTag("completed_clear_all_button")
-                ) {
-                    Text("Clear all", color = colors.ragRedDot, fontWeight = FontWeight.SemiBold)
+        } else {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column {
+                    Text(
+                        text = "Completed",
+                        style = MaterialTheme.typography.headlineMedium.copy(
+                            fontWeight = FontWeight.Bold,
+                            color = colors.ink
+                        )
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = if (state.completedTasks.isEmpty()) {
+                            "Finished tasks rest here"
+                        } else {
+                            "${state.completedTasks.size} finished"
+                        },
+                        style = MaterialTheme.typography.bodySmall.copy(color = colors.mutedInk)
+                    )
                 }
-            } else {
-                Spacer(modifier = Modifier.width(48.dp))
+                if (state.completedTasks.isNotEmpty()) {
+                    TextButton(
+                        onClick = { showClearConfirm = true },
+                        modifier = Modifier.testTag("completed_clear_all_button")
+                    ) {
+                        Text("Clear all", color = colors.ragRedDot, fontWeight = FontWeight.SemiBold)
+                    }
+                }
             }
         }
 

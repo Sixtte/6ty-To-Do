@@ -22,6 +22,7 @@ import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
 import com.example.data.AppPreferences
 import com.example.data.CategoryEntity
+import com.example.data.DateUtils
 import com.example.data.Priority
 import com.example.data.SubTaskEntity
 import com.example.data.SwipeAction
@@ -32,12 +33,16 @@ import com.example.ui.HomeUiState
 import com.example.ui.components.DockDestination
 import com.example.ui.components.FloatingUndoToast
 import com.example.ui.components.FrostedDock
+import com.example.ui.components.SixtyDatePickerDialog
+import com.example.ui.components.SixtyTimePickerDialog
 import com.example.ui.components.UndoBannerState
 import com.example.ui.screens.CalendarScreen
+import com.example.ui.screens.CompletedTasksScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.HubScreen
 import com.example.ui.screens.TaskDetailScreen
 import com.example.ui.theme.SixtyTheme
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -226,7 +231,7 @@ class SixtyUiJourneyTest {
     }
 
     @Test
-    fun floatingDock_switchesBetweenHomeCalendarQuickAddAndHub() {
+    fun floatingDock_switchesBetweenHomeCalendarQuickAddCompletedAndHub() {
         var quickAddCount = 0
         composeTestRule.setContent {
             var tab by remember { mutableStateOf(DockDestination.HOME) }
@@ -243,6 +248,14 @@ class SixtyUiJourneyTest {
         }
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("floating_nav_bar").assertIsDisplayed()
+
+        // New task (+) button is centered inside the dock
+        val barBounds = composeTestRule.onNodeWithTag("floating_nav_bar").getUnclippedBoundsInRoot()
+        val addBounds = composeTestRule.onNodeWithTag("dock_quick_add").getUnclippedBoundsInRoot()
+        val barCenterX = (barBounds.left.value + barBounds.right.value) / 2f
+        val addCenterX = (addBounds.left.value + addBounds.right.value) / 2f
+        assertTrue("Expected + button centered: bar=$barCenterX add=$addCenterX", kotlin.math.abs(barCenterX - addCenterX) <= 2f)
+
         composeTestRule.onNodeWithTag("dock_calendar").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithText("Calendar").assertIsDisplayed()
@@ -251,13 +264,17 @@ class SixtyUiJourneyTest {
         composeTestRule.waitForIdle()
         assertEquals(1, quickAddCount)
 
+        composeTestRule.onNodeWithTag("dock_completed").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("Done").assertIsDisplayed()
+
         composeTestRule.onNodeWithTag("dock_hub").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithText("Hub").assertIsDisplayed()
     }
 
     @Test
-    fun calendarScreen_displaysMondayStartAndDailyTasks() {
+    fun calendarScreen_displaysBlueRibbonsAndUpcomingTasksChronologically() {
         composeTestRule.setContent {
             SixtyTheme(darkTheme = false) {
                 CalendarScreen(
@@ -276,12 +293,110 @@ class SixtyUiJourneyTest {
         composeTestRule.onNodeWithText("Mo").assertIsDisplayed()
         composeTestRule.onNodeWithText("Su").assertIsDisplayed()
         composeTestRule.onNodeWithText("Dec 2026").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Upcoming Tasks").assertIsDisplayed()
+
+        // Blue ribbon indicators appear only on dates with scheduled tasks
+        composeTestRule.onNodeWithTag("calendar_ribbon_2026-12-20", useUnmergedTree = true).assertExists()
+        composeTestRule.onNodeWithTag("calendar_ribbon_2026-12-21", useUnmergedTree = true).assertExists()
+        composeTestRule.onNodeWithTag("calendar_ribbon_2026-12-22", useUnmergedTree = true).assertDoesNotExist()
+
+        // Both dates appear chronologically from soonest onwards
+        val firstHeader = composeTestRule.onNodeWithTag("calendar_group_header_2026-12-20")
+        val secondHeader = composeTestRule.onNodeWithTag("calendar_group_header_2026-12-21")
+        firstHeader.assertIsDisplayed()
+        secondHeader.assertIsDisplayed()
+        assertTrue(firstHeader.getUnclippedBoundsInRoot().top < secondHeader.getUnclippedBoundsInRoot().top)
         composeTestRule.onNodeWithTag("task_row_t1").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("task_row_t3").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("task_row_t3").assertIsDisplayed()
 
         composeTestRule.onNodeWithTag("calendar_next_month").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithText("Jan 2027").assertIsDisplayed()
+    }
+
+    @Test
+    fun sixtyPickers_selectDateAndTimeReturnFormattedKeys() {
+        var pickedDate: String? = null
+        var pickedTime: String? = null
+        var showDate by mutableStateOf(true)
+        var showTime by mutableStateOf(false)
+
+        composeTestRule.setContent {
+            SixtyTheme(darkTheme = false) {
+                if (showDate) {
+                    SixtyDatePickerDialog(
+                        initialDateKey = DateUtils.todayKey(),
+                        onDismiss = { showDate = false },
+                        onConfirm = {
+                            pickedDate = it
+                            showDate = false
+                            showTime = true
+                        }
+                    )
+                }
+                if (showTime) {
+                    SixtyTimePickerDialog(
+                        initialTimeKey = "09:00",
+                        onDismiss = { showTime = false },
+                        onConfirm = {
+                            pickedTime = it
+                            showTime = false
+                        }
+                    )
+                }
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("sixty_date_picker_dialog").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("date_picker_tomorrow").performClick()
+        composeTestRule.onNodeWithTag("date_picker_confirm").performClick()
+        composeTestRule.waitForIdle()
+        assertEquals(DateUtils.plusDaysKey(DateUtils.todayKey(), 1), pickedDate)
+
+        composeTestRule.onNodeWithTag("sixty_time_picker_dialog").assertIsDisplayed()
+        composeTestRule.onNodeWithText("9 AM").assertDoesNotExist()
+        composeTestRule.onNodeWithText("12 PM").assertDoesNotExist()
+        composeTestRule.onNodeWithText("3 PM").assertDoesNotExist()
+        composeTestRule.onNodeWithText("6 PM").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("time_picker_min_0").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("time_picker_min_15").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("time_picker_min_30").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("time_picker_min_45").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("time_picker_pm").performClick()
+        composeTestRule.onNodeWithTag("time_picker_min_30").performClick()
+        composeTestRule.onNodeWithTag("time_picker_confirm").performClick()
+        composeTestRule.waitForIdle()
+        assertEquals("21:30", pickedTime)
+    }
+
+    @Test
+    fun completedTasksScreen_asTopLevelTab_hidesBackButtonAndDisplaysTasks() {
+        val completedTask = sampleTasks.first().copy(
+            task = sampleTasks.first().task.copy(
+                isCompleted = true,
+                completedAt = "2026-12-20T12:00:00.000Z"
+            )
+        )
+        composeTestRule.setContent {
+            SixtyTheme(darkTheme = false) {
+                CompletedTasksScreen(
+                    state = HomeUiState(
+                        categories = sampleCategories,
+                        completedTasks = listOf(completedTask),
+                        isLoaded = true
+                    ),
+                    onBack = {},
+                    onRestoreTask = {},
+                    onDeleteTask = {},
+                    onClearAll = {},
+                    showBackButton = false
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("completed_screen_root").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("completed_back_button").assertDoesNotExist()
+        composeTestRule.onNodeWithText("Finalize brief").assertIsDisplayed()
     }
 
     @Test

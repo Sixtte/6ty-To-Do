@@ -1,7 +1,5 @@
 package com.example.ui.screens
 
-import android.app.DatePickerDialog
-import android.app.TimePickerDialog
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -59,7 +57,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -69,8 +66,9 @@ import com.example.data.CategoryEntity
 import com.example.data.DateUtils
 import com.example.data.Priority
 import com.example.data.ReminderOffset
+import com.example.ui.components.SixtyDatePickerDialog
+import com.example.ui.components.SixtyTimePickerDialog
 import com.example.ui.theme.SixtyTheme
-import java.util.Calendar
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -94,7 +92,6 @@ fun QuickAddSheet(
     onRequestNotificationPermission: () -> Unit
 ) {
     val colors = SixtyTheme.colors
-    val context = LocalContext.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val titleFocus = remember { FocusRequester() }
 
@@ -112,6 +109,8 @@ fun QuickAddSheet(
     var dueTime by remember { mutableStateOf<String?>(null) }
     var reminderOffset by remember { mutableStateOf<Int?>(preferences.defaultReminderOffsetMins) }
     var showCreateCatDialog by remember { mutableStateOf(false) }
+    var showDatePicker by remember { mutableStateOf(false) }
+    var showTimePicker by remember { mutableStateOf(false) }
 
     var subTaskDraft by remember { mutableStateOf("") }
     val subTasks = remember { mutableStateListOf<String>() }
@@ -282,16 +281,7 @@ fun QuickAddSheet(
                         .weight(1f)
                         .minimumInteractiveComponentSize()
                         .clip(RoundedCornerShape(16.dp))
-                        .clickable {
-                            val cal = DateUtils.parseDateKey(dueDate) ?: Calendar.getInstance()
-                            DatePickerDialog(
-                                context,
-                                { _, y, m, d -> dueDate = DateUtils.formatDateKey(y, m, d) },
-                                cal.get(Calendar.YEAR),
-                                cal.get(Calendar.MONTH),
-                                cal.get(Calendar.DAY_OF_MONTH)
-                            ).show()
-                        }
+                        .clickable { showDatePicker = true }
                         .testTag("quick_add_date_button")
                 ) {
                     Row(
@@ -319,17 +309,7 @@ fun QuickAddSheet(
                         .weight(1f)
                         .minimumInteractiveComponentSize()
                         .clip(RoundedCornerShape(16.dp))
-                        .clickable {
-                            val (h, m) = DateUtils.parseTimeKey(dueTime) ?: (9 to 0)
-                            TimePickerDialog(
-                                context,
-                                { _, hour, min ->
-                                    dueTime = DateUtils.formatTimeKey(hour, min)
-                                    if (dueDate == null) dueDate = DateUtils.todayKey()
-                                },
-                                h, m, false
-                            ).show()
-                        }
+                        .clickable { showTimePicker = true }
                         .testTag("quick_add_time_button")
                 ) {
                     Row(
@@ -464,6 +444,42 @@ fun QuickAddSheet(
                 }
             }
         }
+    }
+
+    if (showDatePicker) {
+        SixtyDatePickerDialog(
+            initialDateKey = dueDate,
+            onDismiss = { showDatePicker = false },
+            onConfirm = { picked ->
+                dueDate = picked
+                showDatePicker = false
+            },
+            onClear = if (dueDate != null) {
+                {
+                    dueDate = null
+                    dueTime = null
+                    showDatePicker = false
+                }
+            } else null
+        )
+    }
+
+    if (showTimePicker) {
+        SixtyTimePickerDialog(
+            initialTimeKey = dueTime,
+            onDismiss = { showTimePicker = false },
+            onConfirm = { picked ->
+                dueTime = picked
+                if (dueDate == null) dueDate = DateUtils.todayKey()
+                showTimePicker = false
+            },
+            onClear = if (dueTime != null) {
+                {
+                    dueTime = null
+                    showTimePicker = false
+                }
+            } else null
+        )
     }
 
     if (showCreateCatDialog) {

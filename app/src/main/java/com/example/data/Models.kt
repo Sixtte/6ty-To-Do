@@ -134,9 +134,9 @@ enum class ThemeMode(val dbValue: String, val label: String) {
 
     companion object {
         fun fromDb(value: String?): ThemeMode = when (value?.lowercase()) {
+            "light" -> LIGHT
             "dark" -> DARK
-            "system" -> SYSTEM
-            else -> LIGHT
+            else -> SYSTEM
         }
     }
 }
@@ -166,7 +166,7 @@ data class AppPreferences(
     val lastUsedCategoryId: String? = null,
     val defaultReminderOffsetMins: Int? = null,
     val onboardingSeen: Boolean = false,
-    val themeMode: ThemeMode = ThemeMode.LIGHT,
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val swipeLeftAction: SwipeAction = SwipeAction.DELETE,
     val swipeRightAction: SwipeAction = SwipeAction.MANAGE
 )

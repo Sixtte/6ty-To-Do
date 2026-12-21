@@ -73,9 +73,10 @@ class SixtyCoreLogicTest {
         assertEquals(Priority.GREEN, Priority.fromDb("green"))
         assertEquals(Priority.AMBER, Priority.fromDb("unknown"))
 
+        assertEquals(ThemeMode.LIGHT, ThemeMode.fromDb("light"))
         assertEquals(ThemeMode.DARK, ThemeMode.fromDb("dark"))
         assertEquals(ThemeMode.SYSTEM, ThemeMode.fromDb("SYSTEM"))
-        assertEquals(ThemeMode.LIGHT, ThemeMode.fromDb(null))
+        assertEquals(ThemeMode.SYSTEM, ThemeMode.fromDb(null))
 
         assertEquals("No reminder", ReminderOffset.formatCustom(null))
         assertEquals("At due time", ReminderOffset.formatCustom(0))

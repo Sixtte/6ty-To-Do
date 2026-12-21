@@ -58,6 +58,7 @@ import com.example.ui.components.FrostedDock
 import com.example.ui.components.SixtySplashOverlay
 import com.example.ui.components.isReduceMotionEnabled
 import com.example.ui.screens.CalendarScreen
+import com.example.ui.screens.CompletedTasksScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.HubScreen
 import com.example.ui.screens.QuickAddSheet
@@ -291,6 +292,15 @@ private fun SixtyRootApp(
                     onCycleTaskPriority = viewModel::cycleTaskPriority
                 )
 
+                DockDestination.COMPLETED -> CompletedTasksScreen(
+                    state = state,
+                    onBack = { activeTab = DockDestination.HOME },
+                    onRestoreTask = viewModel::restoreCompletedTask,
+                    onDeleteTask = viewModel::deleteCompletedTaskPermanently,
+                    onClearAll = viewModel::clearAllCompleted,
+                    showBackButton = false
+                )
+
                 DockDestination.HUB -> HubScreen(
                     state = state,
                     onBackToHome = { activeTab = DockDestination.HOME },
@@ -315,7 +325,8 @@ private fun SixtyRootApp(
                         importJsonLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
                     },
                     onRequestNotificationPermission = requestNotificationsIfNeeded,
-                    notificationsGranted = notificationsGranted
+                    notificationsGranted = notificationsGranted,
+                    onOpenCompletedTab = { activeTab = DockDestination.COMPLETED }
                 )
             }
         }

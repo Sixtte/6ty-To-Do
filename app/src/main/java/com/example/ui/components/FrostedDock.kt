@@ -1,15 +1,14 @@
 package com.example.ui.components
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -18,19 +17,20 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.TaskAlt
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -52,18 +52,21 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.ui.theme.SixtyTheme
 
 enum class DockDestination {
     HOME,
     CALENDAR,
+    COMPLETED,
     HUB
 }
 
 /**
- * Floating 4-Slot Frosted-Glass Navigation Bar hovering cleanly 18-20dp above the safe bottom area.
- * Adapts smoothly between Light frosted glass and Dark frosted glass.
+ * Floating 5-Slot Frosted-Glass Navigation Bar hovering cleanly 18dp above the safe bottom area,
+ * with the primary New Task (+) button anchored dead-center.
  */
 @Composable
 fun FrostedDock(
@@ -79,12 +82,12 @@ fun FrostedDock(
         modifier = modifier
             .fillMaxWidth()
             .windowInsetsPadding(WindowInsets.navigationBars)
-            .padding(start = 24.dp, end = 24.dp, bottom = 18.dp, top = 6.dp),
+            .padding(start = 18.dp, end = 18.dp, bottom = 18.dp, top = 6.dp),
         contentAlignment = Alignment.Center
     ) {
         Surface(
             modifier = Modifier
-                .widthIn(max = 396.dp)
+                .widthIn(max = 420.dp)
                 .fillMaxWidth()
                 .shadow(
                     elevation = if (colors.isDark) 22.dp else 26.dp,
@@ -105,43 +108,57 @@ fun FrostedDock(
                             colors = listOf(colors.dockFillTop, colors.dockFillBottom)
                         )
                     )
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                    .padding(horizontal = 6.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                DockTabItem(
-                    label = "Home",
-                    active = activeTab == DockDestination.HOME,
-                    activeIcon = Icons.Rounded.Home,
-                    inactiveIcon = Icons.Outlined.Home,
-                    testTag = "dock_home",
-                    onClick = { onSelectTab(DockDestination.HOME) }
-                )
+                Row(
+                    modifier = Modifier.weight(1f),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    DockTabItem(
+                        label = "Home",
+                        active = activeTab == DockDestination.HOME,
+                        activeIcon = Icons.Rounded.Home,
+                        inactiveIcon = Icons.Outlined.Home,
+                        testTag = "dock_home",
+                        onClick = { onSelectTab(DockDestination.HOME) },
+                        modifier = Modifier.weight(1f)
+                    )
 
-                DockTabItem(
-                    label = "Calendar",
-                    active = activeTab == DockDestination.CALENDAR,
-                    activeIcon = Icons.Rounded.CalendarMonth,
-                    inactiveIcon = Icons.Outlined.CalendarMonth,
-                    testTag = "dock_calendar",
-                    onClick = { onSelectTab(DockDestination.CALENDAR) }
-                )
+                    DockTabItem(
+                        label = "Calendar",
+                        active = activeTab == DockDestination.CALENDAR,
+                        activeIcon = Icons.Rounded.CalendarMonth,
+                        inactiveIcon = Icons.Outlined.CalendarMonth,
+                        testTag = "dock_calendar",
+                        onClick = { onSelectTab(DockDestination.CALENDAR) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
 
-                // Quick Add (+) floating slot
+                // Centered New Task (+) action button
                 Box(
                     modifier = Modifier
+                        .padding(horizontal = 4.dp)
                         .minimumInteractiveComponentSize()
-                        .size(48.dp)
+                        .size(50.dp)
+                        .shadow(
+                            elevation = if (colors.isDark) 8.dp else 10.dp,
+                            shape = CircleShape,
+                            ambientColor = colors.cobalt.copy(alpha = 0.45f),
+                            spotColor = colors.cobalt.copy(alpha = 0.55f)
+                        )
                         .clip(CircleShape)
-                        .background(colors.cobalt.copy(alpha = if (colors.isDark) 0.22f else 0.14f))
+                        .background(colors.cobalt)
                         .border(
                             width = 1.dp,
-                            color = colors.cobalt.copy(alpha = if (colors.isDark) 0.35f else 0.30f),
+                            color = Color.White.copy(alpha = if (colors.isDark) 0.18f else 0.35f),
                             shape = CircleShape
                         )
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
-                            indication = ripple(bounded = true, color = colors.cobalt),
+                            indication = ripple(bounded = true, color = Color.White),
                             role = Role.Button,
                             onClick = onQuickAdd
                         )
@@ -152,19 +169,36 @@ fun FrostedDock(
                     Icon(
                         imageVector = Icons.Rounded.Add,
                         contentDescription = null,
-                        tint = colors.cobalt,
-                        modifier = Modifier.size(26.dp)
+                        tint = Color.White,
+                        modifier = Modifier.size(28.dp)
                     )
                 }
 
-                DockTabItem(
-                    label = "Hub",
-                    active = activeTab == DockDestination.HUB,
-                    activeIcon = Icons.Rounded.GridView,
-                    inactiveIcon = Icons.Outlined.GridView,
-                    testTag = "dock_hub",
-                    onClick = { onSelectTab(DockDestination.HUB) }
-                )
+                Row(
+                    modifier = Modifier.weight(1f),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    DockTabItem(
+                        label = "Done",
+                        active = activeTab == DockDestination.COMPLETED,
+                        activeIcon = Icons.Rounded.TaskAlt,
+                        inactiveIcon = Icons.Outlined.CheckCircle,
+                        testTag = "dock_completed",
+                        onClick = { onSelectTab(DockDestination.COMPLETED) },
+                        modifier = Modifier.weight(1f)
+                    )
+
+                    DockTabItem(
+                        label = "Hub",
+                        active = activeTab == DockDestination.HUB,
+                        activeIcon = Icons.Rounded.GridView,
+                        inactiveIcon = Icons.Outlined.GridView,
+                        testTag = "dock_hub",
+                        onClick = { onSelectTab(DockDestination.HUB) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
         }
     }
@@ -177,57 +211,63 @@ private fun DockTabItem(
     activeIcon: ImageVector,
     inactiveIcon: ImageVector,
     testTag: String,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val colors = SixtyTheme.colors
-    val bgColor by animateColorAsState(
-        targetValue = if (active) colors.cobalt else Color.Transparent,
-        label = "dockBg"
+    val indicatorColor by animateColorAsState(
+        targetValue = if (active) colors.cobalt.copy(alpha = if (colors.isDark) 0.24f else 0.14f) else Color.Transparent,
+        animationSpec = tween(180),
+        label = "dockIndicator"
     )
     val contentColor by animateColorAsState(
-        targetValue = if (active) Color.White else colors.dockInactiveIcon,
+        targetValue = if (active) colors.cobalt else colors.dockInactiveIcon,
+        animationSpec = tween(180),
         label = "dockFg"
     )
-    val horizontalPad by animateDpAsState(
-        targetValue = if (active) 16.dp else 12.dp,
-        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-        label = "dockPad"
-    )
 
-    Row(
-        modifier = Modifier
+    Column(
+        modifier = modifier
             .minimumInteractiveComponentSize()
-            .height(48.dp)
-            .clip(RoundedCornerShape(26.dp))
-            .background(bgColor)
+            .height(50.dp)
+            .clip(RoundedCornerShape(22.dp))
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
-                indication = ripple(bounded = true, color = if (active) Color.White else colors.cobalt),
+                indication = ripple(bounded = true, color = colors.cobalt),
                 role = Role.Tab,
                 onClick = onClick
             )
-            .padding(horizontal = horizontalPad)
             .testTag(testTag)
             .semantics { contentDescription = label },
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
     ) {
-        Icon(
-            imageVector = if (active) activeIcon else inactiveIcon,
-            contentDescription = null,
-            tint = contentColor,
-            modifier = Modifier.size(22.dp)
-        )
-        if (active) {
-            Spacer(modifier = Modifier.width(7.dp))
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelLarge.copy(
-                    color = contentColor,
-                    fontWeight = FontWeight.SemiBold
-                ),
-                maxLines = 1
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(14.dp))
+                .background(indicatorColor)
+                .padding(horizontal = 10.dp, vertical = 3.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = if (active) activeIcon else inactiveIcon,
+                contentDescription = null,
+                tint = contentColor,
+                modifier = Modifier.size(21.dp)
             )
         }
+        Spacer(modifier = Modifier.height(1.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(
+                color = contentColor,
+                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                fontSize = 10.5.sp,
+                lineHeight = 12.sp
+            ),
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
