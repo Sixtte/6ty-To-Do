@@ -266,6 +266,7 @@ private fun SixtyRootApp(
                     onMoveTaskUpDown = viewModel::moveTaskUpDown,
                     onReorderCategories = viewModel::reorderCategories,
                     onMoveCategoryUpDown = viewModel::moveCategoryUpDown,
+                    onRenameCategory = viewModel::renameCategory,
                     onDeleteCategoryMoveTasks = viewModel::deleteCategoryMoveTasks,
                     onDeleteCategoryWithTasks = viewModel::deleteCategoryWithTasks
                 )

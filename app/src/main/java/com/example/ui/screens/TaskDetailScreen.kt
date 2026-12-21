@@ -73,6 +73,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
@@ -292,6 +293,7 @@ fun TaskDetailScreen(
                                     titleText = it
                                     if (it.isNotBlank()) onUpdateTask(task.copy(title = it))
                                 },
+                                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                                 textStyle = MaterialTheme.typography.headlineSmall.copy(
                                     color = colors.ragInk,
                                     fontWeight = FontWeight.Bold,
@@ -319,6 +321,7 @@ fun TaskDetailScreen(
                                         descText = it
                                         onUpdateTask(task.copy(description = it.ifBlank { null }))
                                     },
+                                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                                     textStyle = MaterialTheme.typography.bodyMedium.copy(
                                         color = colors.ragInk.copy(alpha = 0.88f)
                                     ),
@@ -683,6 +686,7 @@ fun TaskDetailScreen(
                             onValueChange = { newSubTaskText = it },
                             placeholder = { Text("Add a sub-task…") },
                             singleLine = true,
+                            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier
                                 .weight(1f)
@@ -737,6 +741,7 @@ fun TaskDetailScreen(
                     value = text,
                     onValueChange = { text = it },
                     singleLine = true,
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth()
                 )

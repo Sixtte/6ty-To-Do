@@ -10,11 +10,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
 import com.example.data.AppPreferences
 import com.example.data.CategoryEntity
 import com.example.data.Priority
@@ -374,7 +377,9 @@ class SixtyUiJourneyTest {
     }
 
     @Test
-    fun homeScreen_deleteCategoryFromHeader_supportsMoveTasksAndDelete() {
+    fun homeScreen_longPressCategoryHeader_managesRenameMoveAndDelete() {
+        var renamedTo: Pair<String, String>? = null
+        var movedDelta: Pair<String, Int>? = null
         var movedFromTo: Pair<String, String?>? = null
         var deletedWithTasksId: String? = null
         composeTestRule.setContent {
@@ -397,20 +402,48 @@ class SixtyUiJourneyTest {
                     onMoveTaskToCategory = { _, _, _ -> },
                     onMoveTaskUpDown = { _, _, _, _ -> },
                     onReorderCategories = {},
-                    onMoveCategoryUpDown = { _, _, _ -> },
+                    onMoveCategoryUpDown = { _, catId, delta -> movedDelta = catId to delta },
+                    onRenameCategory = { cat, newName -> renamedTo = cat.id to newName },
                     onDeleteCategoryMoveTasks = { catId, targetId -> movedFromTo = catId to targetId },
                     onDeleteCategoryWithTasks = { catId -> deletedWithTasksId = catId }
                 )
             }
         }
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("delete_category_c1").assertIsDisplayed().performClick()
+
+        // Inline bin icon is gone on Home
+        composeTestRule.onNodeWithTag("delete_category_c1").assertDoesNotExist()
+
+        // Long-press header -> Move down
+        composeTestRule.onNodeWithTag("category_header_c1").performTouchInput { longClick() }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("manage_category_move_down").assertIsDisplayed().performClick()
+        composeTestRule.waitForIdle()
+        assertEquals("c1" to 1, movedDelta)
+
+        // Long-press header -> Rename
+        composeTestRule.onNodeWithTag("category_header_c1").performTouchInput { longClick() }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("manage_category_rename").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("category_name_input").performTextReplacement("Work Q4")
+        composeTestRule.onNodeWithTag("category_confirm_button").performClick()
+        composeTestRule.waitForIdle()
+        assertEquals("c1" to "Work Q4", renamedTo)
+
+        // Long-press header -> Delete -> Move tasks
+        composeTestRule.onNodeWithTag("category_header_c1").performTouchInput { longClick() }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("manage_category_delete").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("delete_category_move_tasks_button").assertIsDisplayed().performClick()
         composeTestRule.waitForIdle()
         assertEquals("c1" to "c2", movedFromTo)
 
-        composeTestRule.onNodeWithTag("delete_category_c1").performClick()
+        // Long-press header -> Delete -> Delete tasks
+        composeTestRule.onNodeWithTag("category_header_c1").performTouchInput { longClick() }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("manage_category_delete").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("delete_category_with_tasks_button").assertIsDisplayed().performClick()
         composeTestRule.waitForIdle()
