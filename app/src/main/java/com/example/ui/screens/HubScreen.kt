@@ -838,6 +838,10 @@ private fun ManageCategoriesScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .onGloballyPositioned { coords ->
+                                val top = coords.positionInRoot().y - listTopInRoot
+                                rowBounds[cat.id] = top to (top + coords.size.height)
+                            }
                             .zIndex(if (isDragging) 10f else 0f)
                             .graphicsLayer {
                                 if (isDragging) {
@@ -845,10 +849,6 @@ private fun ManageCategoriesScreen(
                                     scaleX = 1.02f
                                     scaleY = 1.02f
                                 }
-                            }
-                            .onGloballyPositioned { coords ->
-                                val top = coords.positionInRoot().y - listTopInRoot
-                                rowBounds[cat.id] = top to (top + coords.size.height)
                             }
                             .pointerInput(cat.id, categories) {
                                 detectDragGesturesAfterLongPress(

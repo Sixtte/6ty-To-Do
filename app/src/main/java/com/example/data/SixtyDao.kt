@@ -32,6 +32,16 @@ interface SixtyDao {
     @Update
     suspend fun updateCategories(categories: List<CategoryEntity>)
 
+    @Query("UPDATE categories SET sort_order = :sortOrder WHERE id = :categoryId")
+    suspend fun updateCategorySortOrder(categoryId: String, sortOrder: Double)
+
+    @Transaction
+    suspend fun commitCategoryOrder(orderedCategoryIds: List<String>) {
+        orderedCategoryIds.forEachIndexed { idx, categoryId ->
+            updateCategorySortOrder(categoryId, idx.toDouble())
+        }
+    }
+
     @Query("DELETE FROM categories WHERE id = :id")
     suspend fun deleteCategoryById(id: String)
 
@@ -78,6 +88,16 @@ interface SixtyDao {
 
     @Query("DELETE FROM tasks WHERE category_id = :categoryId AND is_completed = 0")
     suspend fun deleteActiveTasksByCategory(categoryId: String)
+
+    @Query("UPDATE tasks SET category_id = :categoryId, sort_order = :sortOrder WHERE id = :taskId")
+    suspend fun updateTaskCategoryAndOrder(taskId: String, categoryId: String?, sortOrder: Double)
+
+    @Transaction
+    suspend fun commitTaskOrder(categoryId: String?, orderedTaskIds: List<String>) {
+        orderedTaskIds.forEachIndexed { idx, taskId ->
+            updateTaskCategoryAndOrder(taskId, categoryId, idx.toDouble())
+        }
+    }
 
     @Query("UPDATE tasks SET category_id = :targetCategoryId WHERE category_id = :sourceCategoryId")
     suspend fun moveAllTasksToCategory(sourceCategoryId: String, targetCategoryId: String?)

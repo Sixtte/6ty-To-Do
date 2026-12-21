@@ -37,10 +37,7 @@ class SixtyRepository(
     }
 
     suspend fun reorderCategories(orderedCategories: List<CategoryEntity>) {
-        val updated = orderedCategories.mapIndexed { idx, cat ->
-            cat.copy(sortOrder = idx.toDouble())
-        }
-        dao.updateCategories(updated)
+        dao.commitCategoryOrder(orderedCategories.map { it.id })
     }
 
     suspend fun deleteCategoryMoveTasks(categoryId: String, targetCategoryId: String?) {
@@ -182,17 +179,19 @@ class SixtyRepository(
     }
 
     suspend fun commitTaskOrderInCategory(categoryId: String?, orderedTasks: List<TaskEntity>) {
-        val updated = orderedTasks.mapIndexed { idx, task ->
-            task.copy(categoryId = categoryId, sortOrder = idx.toDouble())
-        }
-        dao.updateTasks(updated)
+        dao.commitTaskOrder(categoryId, orderedTasks.map { it.id })
     }
 
     suspend fun moveTaskToCategory(task: TaskEntity, targetCategoryId: String?, insertAtStart: Boolean = false) {
-        val allActive = dao.getAllTasksOnce().filter { !it.isCompleted && it.categoryId == targetCategoryId && it.id != task.id }
+        val allActive = dao.getAllTasksOnce()
+            .filter { !it.isCompleted && it.categoryId == targetCategoryId && it.id != task.id }
             .sortedBy { it.sortOrder }
-        val newList = if (insertAtStart) listOf(task) + allActive else allActive + task
-        commitTaskOrderInCategory(targetCategoryId, newList)
+        val newOrderIds = if (insertAtStart) {
+            listOf(task.id) + allActive.map { it.id }
+        } else {
+            allActive.map { it.id } + task.id
+        }
+        dao.commitTaskOrder(targetCategoryId, newOrderIds)
     }
 
     // Sub-tasks

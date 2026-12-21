@@ -631,13 +631,13 @@ fun CalendarScreen(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .zIndex(if (isDragging) 10f else 0f)
-                                .graphicsLayer {
-                                    if (isDragging) translationY = dragOffsetY
-                                }
                                 .onGloballyPositioned { coords ->
                                     val top = coords.positionInRoot().y - listTopInRoot
                                     itemBounds[task.id] = top to (top + coords.size.height)
+                                }
+                                .zIndex(if (isDragging) 10f else 0f)
+                                .graphicsLayer {
+                                    if (isDragging) translationY = dragOffsetY
                                 }
                                 .pointerInput(task.id, groupTasks) {
                                     detectDragGesturesAfterLongPress(
@@ -655,18 +655,30 @@ fun CalendarScreen(
                                         onDragEnd = {
                                             val dragged = groupTasks.firstOrNull { it.id == draggedTaskId }
                                             if (dragged != null) {
-                                                val target = groupTasks
+                                                val siblings = groupTasks.filter { it.id != dragged.id }
+                                                val targetEntry = siblings
                                                     .mapNotNull { t ->
                                                         val b = itemBounds[t.id] ?: return@mapNotNull null
-                                                        t to kotlin.math.abs(dragFingerY - (b.first + b.second) / 2f)
+                                                        Triple(t, b.first, b.second)
                                                     }
-                                                    .minByOrNull { it.second }?.first
-                                                if (target != null && target.id != dragged.id) {
-                                                    val mutable = groupTasks.toMutableList()
-                                                    mutable.removeAll { it.id == dragged.id }
-                                                    val targetIdx = mutable.indexOfFirst { it.id == target.id }.coerceAtLeast(0)
-                                                    mutable.add(targetIdx, dragged)
-                                                    onCommitTaskOrder(dragged.categoryId, mutable.filter { it.categoryId == dragged.categoryId })
+                                                    .minByOrNull { (_, top, bottom) ->
+                                                        kotlin.math.abs(dragFingerY - (top + bottom) / 2f)
+                                                    }
+                                                if (targetEntry != null) {
+                                                    val (target, top, bottom) = targetEntry
+                                                    val mutable = siblings.toMutableList()
+                                                    val refIdx = mutable.indexOfFirst { it.id == target.id }
+                                                    val insertIdx = if (dragFingerY > (top + bottom) / 2f) {
+                                                        (refIdx + 1).coerceAtMost(mutable.size)
+                                                    } else {
+                                                        refIdx.coerceAtLeast(0)
+                                                    }
+                                                    mutable.add(insertIdx, dragged)
+                                                    val sameCatNew = mutable.filter { it.categoryId == dragged.categoryId }
+                                                    val sameCatOld = groupTasks.filter { it.categoryId == dragged.categoryId }
+                                                    if (sameCatNew.map { it.id } != sameCatOld.map { it.id }) {
+                                                        onCommitTaskOrder(dragged.categoryId, sameCatNew)
+                                                    }
                                                 }
                                             }
                                             draggedTaskId = null

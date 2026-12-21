@@ -196,4 +196,61 @@ class SixtyDatabaseAndRepoTest {
         assertEquals(1, dao.getAllTasksOnce().size)
         assertEquals(1, dao.getAllSubTasksOnce().size)
     }
+
+    @Test
+    fun commitOrder_preservesTaskTitlePriorityAndCategoryName() = runTest {
+        val now = DateUtils.nowIsoUtc()
+        dao.insertCategories(
+            listOf(
+                CategoryEntity("c1", "Work", 0.0, now),
+                CategoryEntity("c2", "Personal", 1.0, now)
+            )
+        )
+        dao.insertTasks(
+            listOf(
+                TaskEntity(
+                    id = "t1",
+                    categoryId = "c1",
+                    title = "Clicks",
+                    description = "Check analytics clicks",
+                    priority = Priority.RED.dbValue,
+                    dueDate = "2026-12-22",
+                    dueTime = "14:30",
+                    sortOrder = 0.0,
+                    createdAt = now
+                ),
+                TaskEntity(
+                    id = "t2",
+                    categoryId = "c2",
+                    title = "Existing",
+                    priority = Priority.GREEN.dbValue,
+                    sortOrder = 0.0,
+                    createdAt = now
+                )
+            )
+        )
+
+        // Move "Clicks" between categories and reorder strictly by ID
+        dao.commitTaskOrder("c2", listOf("t1", "t2"))
+
+        val moved = dao.getTaskWithSubTasksOnce("t1")?.task
+        assertNotNull(moved)
+        assertEquals("c2", moved!!.categoryId)
+        assertEquals(0.0, moved.sortOrder, 0.001)
+        assertEquals("Clicks", moved.title)
+        assertEquals("Check analytics clicks", moved.description)
+        assertEquals(Priority.RED.dbValue, moved.priority)
+        assertEquals("2026-12-22", moved.dueDate)
+        assertEquals("14:30", moved.dueTime)
+
+        val existing = dao.getTaskWithSubTasksOnce("t2")?.task
+        assertEquals(1.0, existing!!.sortOrder, 0.001)
+        assertEquals("Existing", existing.title)
+        assertEquals(Priority.GREEN.dbValue, existing.priority)
+
+        // Reorder categories strictly by ID preserves names
+        dao.commitCategoryOrder(listOf("c2", "c1"))
+        val cats = dao.getCategoriesOnce()
+        assertEquals(listOf("c2" to "Personal", "c1" to "Work"), cats.map { it.id to it.name })
+    }
 }
