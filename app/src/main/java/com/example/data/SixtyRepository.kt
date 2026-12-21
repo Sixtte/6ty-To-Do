@@ -234,6 +234,8 @@ class SixtyRepository(
     suspend fun setDefaultReminderOffset(minutes: Int?) = prefsStore.setDefaultReminderOffset(minutes)
     suspend fun setOnboardingSeen(seen: Boolean) = prefsStore.setOnboardingSeen(seen)
     suspend fun setThemeMode(mode: ThemeMode) = prefsStore.setThemeMode(mode)
+    suspend fun setSwipeLeftAction(action: SwipeAction) = prefsStore.setSwipeLeftAction(action)
+    suspend fun setSwipeRightAction(action: SwipeAction) = prefsStore.setSwipeRightAction(action)
 
     // Backup / Restore
     suspend fun exportBackupJson(): String {

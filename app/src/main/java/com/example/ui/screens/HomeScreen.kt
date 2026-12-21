@@ -7,7 +7,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.horizontalScroll
@@ -37,9 +36,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.DriveFileMove
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.rounded.Add
@@ -101,6 +102,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.example.data.CategoryEntity
 import com.example.data.Priority
+import com.example.data.SwipeAction
 import com.example.data.TaskEntity
 import com.example.data.TaskWithSubTasks
 import com.example.ui.HomeUiState
@@ -108,7 +110,9 @@ import com.example.ui.QuickFilter
 import com.example.ui.components.DirectionalTextWipe
 import com.example.ui.components.PastelTaskRow
 import com.example.ui.components.SixtyRibbonEmblem
+import com.example.ui.components.SwipeActionContainer
 import com.example.ui.components.isReduceMotionEnabled
+import com.example.ui.components.swipeActionSpec
 import com.example.ui.theme.SixtyTheme
 import kotlinx.coroutines.delay
 
@@ -171,6 +175,8 @@ fun HomeScreen(
     onRenameCategory: (CategoryEntity, String) -> Unit = { _, _ -> },
     onDeleteCategoryMoveTasks: (String, String?) -> Unit = { _, _ -> },
     onDeleteCategoryWithTasks: (String) -> Unit = {},
+    onDeleteTask: (TaskWithSubTasks) -> Unit = {},
+    onCycleTaskPriority: (TaskEntity) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val colors = SixtyTheme.colors
@@ -184,6 +190,7 @@ fun HomeScreen(
     var manageCategoryTarget by remember { mutableStateOf<CategoryEntity?>(null) }
     var renameCategoryTarget by remember { mutableStateOf<CategoryEntity?>(null) }
     var deleteCategoryTarget by remember { mutableStateOf<CategoryEntity?>(null) }
+    var manageTaskTarget by remember { mutableStateOf<TaskWithSubTasks?>(null) }
     var taskPendingMoveDialog by remember { mutableStateOf<TaskEntity?>(null) }
 
     val filteredTasks = remember(state.activeTasks, state.searchQuery, state.activeFilter) {
@@ -605,30 +612,89 @@ fun HomeScreen(
                     ) { _, row ->
                         when (row) {
                             is HomeListRow.CategoryHeaderRow -> {
+                                val isDragging = activeDrag?.key == row.key
                                 val isDropHover = hoveredCategoryDropId == row.category.id &&
                                     activeDrag?.isCategory == false
-                                CategorySectionHeader(
-                                    category = row.category,
-                                    isDropHighlight = isDropHover,
-                                    onAddTask = { onOpenQuickAdd(row.category.id) },
-                                    onManageCategory = {
-                                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        manageCategoryTarget = row.category
-                                    },
-                                    onRenameCategory = { renameCategoryTarget = row.category },
-                                    onDeleteCategory = { deleteCategoryTarget = row.category },
-                                    onMoveUp = if (row.index > 0) {
-                                        { onMoveCategoryUpDown(state.categories, row.category.id, -1) }
-                                    } else null,
-                                    onMoveDown = if (row.index < row.totalCount - 1) {
-                                        { onMoveCategoryUpDown(state.categories, row.category.id, 1) }
-                                    } else null,
+
+                                val handleCategorySwipe: (SwipeAction) -> (() -> Unit)? = { action ->
+                                    when (action) {
+                                        SwipeAction.NONE, SwipeAction.COMPLETE -> null
+                                        SwipeAction.MANAGE, SwipeAction.MOVE -> { { manageCategoryTarget = row.category } }
+                                        SwipeAction.DELETE -> { { deleteCategoryTarget = row.category } }
+                                    }
+                                }
+
+                                Box(
                                     modifier = Modifier
+                                        .fillMaxWidth()
+                                        .zIndex(if (isDragging) 12f else 0f)
+                                        .graphicsLayer {
+                                            if (isDragging) {
+                                                translationY = dragOffsetY
+                                                scaleX = 1.02f
+                                                scaleY = 1.02f
+                                            }
+                                        }
                                         .onGloballyPositioned { coords ->
                                             val top = coords.positionInRoot().y - listTopInRoot
                                             itemBounds[row.key] = top to (top + coords.size.height)
                                         }
-                                )
+                                        .pointerInput(row.key, state.categories) {
+                                            detectDragGesturesAfterLongPress(
+                                                onDragStart = { startOffset ->
+                                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                    activeDrag = ActiveDrag(
+                                                        key = row.key,
+                                                        isCategory = true,
+                                                        categoryId = row.category.id
+                                                    )
+                                                    dragOffsetY = 0f
+                                                    val top = itemBounds[row.key]?.first ?: 0f
+                                                    dragFingerYInList = top + startOffset.y
+                                                },
+                                                onDrag = { change, dragAmount ->
+                                                    change.consume()
+                                                    dragOffsetY += dragAmount.y
+                                                    dragFingerYInList += dragAmount.y
+                                                },
+                                                onDragEnd = { finishDrag() },
+                                                onDragCancel = {
+                                                    activeDrag = null
+                                                    dragOffsetY = 0f
+                                                    hoveredCategoryDropId = null
+                                                }
+                                            )
+                                        }
+                                ) {
+                                    SwipeActionContainer(
+                                        shape = RoundedCornerShape(12.dp),
+                                        enabled = activeDrag == null,
+                                        leftSwipeSpec = swipeActionSpec(state.preferences.swipeLeftAction, colors, forCategory = true),
+                                        onSwipeLeft = handleCategorySwipe(state.preferences.swipeLeftAction),
+                                        rightSwipeSpec = swipeActionSpec(state.preferences.swipeRightAction, colors, forCategory = true),
+                                        onSwipeRight = handleCategorySwipe(state.preferences.swipeRightAction),
+                                        modifier = Modifier.testTag("category_header_${row.category.id}")
+                                    ) {
+                                        CategorySectionHeader(
+                                            category = row.category,
+                                            isDragging = isDragging,
+                                            isDropHighlight = isDropHover,
+                                            onAddTask = { onOpenQuickAdd(row.category.id) },
+                                            onManageCategory = {
+                                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                manageCategoryTarget = row.category
+                                            },
+                                            onRenameCategory = { renameCategoryTarget = row.category },
+                                            onDeleteCategory = { deleteCategoryTarget = row.category },
+                                            onMoveUp = if (row.index > 0) {
+                                                { onMoveCategoryUpDown(state.categories, row.category.id, -1) }
+                                            } else null,
+                                            onMoveDown = if (row.index < row.totalCount - 1) {
+                                                { onMoveCategoryUpDown(state.categories, row.category.id, 1) }
+                                            } else null
+                                        )
+                                    }
+                                }
                             }
 
                             is HomeListRow.UncategorisedHeaderRow -> {
@@ -657,22 +723,20 @@ fun HomeScreen(
                                         .map { it.task }
                                         .sortedBy { it.sortOrder }
                                 }
-                                PastelTaskRow(
-                                    task = task,
-                                    pendingCompleted = state.pendingCompletedIds.contains(task.id),
-                                    isDragging = isDragging,
-                                    onCheckToggle = { onTaskCompleteToggle(task) },
-                                    onClick = { onTaskClick(task.id) },
-                                    onMoveUp = if (row.indexInCat > 0) {
-                                        { onMoveTaskUpDown(row.categoryId, catTasks, task.id, -1) }
-                                    } else null,
-                                    onMoveDown = if (row.indexInCat < row.totalInCat - 1) {
-                                        { onMoveTaskUpDown(row.categoryId, catTasks, task.id, 1) }
-                                    } else null,
-                                    onOpenMoveDialog = if (state.categories.isNotEmpty()) {
-                                        { taskPendingMoveDialog = task }
-                                    } else null,
+
+                                val handleTaskSwipe: (SwipeAction) -> (() -> Unit)? = { action ->
+                                    when (action) {
+                                        SwipeAction.NONE -> null
+                                        SwipeAction.COMPLETE -> { { onTaskCompleteToggle(task) } }
+                                        SwipeAction.MANAGE -> { { manageTaskTarget = row.item } }
+                                        SwipeAction.MOVE -> { { taskPendingMoveDialog = task } }
+                                        SwipeAction.DELETE -> { { onDeleteTask(row.item) } }
+                                    }
+                                }
+
+                                Box(
                                     modifier = Modifier
+                                        .fillMaxWidth()
                                         .zIndex(if (isDragging) 12f else 0f)
                                         .graphicsLayer {
                                             if (isDragging) translationY = dragOffsetY
@@ -715,7 +779,33 @@ fun HomeScreen(
                                                 }
                                             )
                                         }
-                                )
+                                ) {
+                                    SwipeActionContainer(
+                                        shape = RoundedCornerShape(16.dp),
+                                        enabled = activeDrag == null,
+                                        leftSwipeSpec = swipeActionSpec(state.preferences.swipeLeftAction, colors),
+                                        onSwipeLeft = handleTaskSwipe(state.preferences.swipeLeftAction),
+                                        rightSwipeSpec = swipeActionSpec(state.preferences.swipeRightAction, colors),
+                                        onSwipeRight = handleTaskSwipe(state.preferences.swipeRightAction)
+                                    ) {
+                                        PastelTaskRow(
+                                            task = task,
+                                            pendingCompleted = state.pendingCompletedIds.contains(task.id),
+                                            isDragging = isDragging,
+                                            onCheckToggle = { onTaskCompleteToggle(task) },
+                                            onClick = { onTaskClick(task.id) },
+                                            onMoveUp = if (row.indexInCat > 0) {
+                                                { onMoveTaskUpDown(row.categoryId, catTasks, task.id, -1) }
+                                            } else null,
+                                            onMoveDown = if (row.indexInCat < row.totalInCat - 1) {
+                                                { onMoveTaskUpDown(row.categoryId, catTasks, task.id, 1) }
+                                            } else null,
+                                            onOpenMoveDialog = if (state.categories.isNotEmpty()) {
+                                                { taskPendingMoveDialog = task }
+                                            } else null
+                                        )
+                                    }
+                                }
                             }
 
                             is HomeListRow.EmptyCategoryDropSlot -> {
@@ -834,6 +924,34 @@ fun HomeScreen(
             onDeleteWithTasks = {
                 onDeleteCategoryWithTasks(cat.id)
                 deleteCategoryTarget = null
+            }
+        )
+    }
+
+    manageTaskTarget?.let { item ->
+        ManageTaskDialog(
+            task = item.task,
+            canMoveCategory = state.categories.isNotEmpty(),
+            onDismiss = { manageTaskTarget = null },
+            onOpenDetails = {
+                manageTaskTarget = null
+                onTaskClick(item.task.id)
+            },
+            onComplete = {
+                manageTaskTarget = null
+                onTaskCompleteToggle(item.task)
+            },
+            onMove = {
+                manageTaskTarget = null
+                taskPendingMoveDialog = item.task
+            },
+            onCyclePriority = {
+                manageTaskTarget = null
+                onCycleTaskPriority(item.task)
+            },
+            onDelete = {
+                manageTaskTarget = null
+                onDeleteTask(item)
             }
         )
     }
@@ -974,6 +1092,7 @@ private fun QuickFilterTile(
 @Composable
 private fun CategorySectionHeader(
     category: CategoryEntity,
+    isDragging: Boolean,
     isDropHighlight: Boolean,
     onAddTask: () -> Unit,
     onManageCategory: () -> Unit,
@@ -999,35 +1118,45 @@ private fun CategorySectionHeader(
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
             .background(
-                if (isDropHighlight) colors.cobalt.copy(alpha = 0.14f) else Color.Transparent
+                when {
+                    isDragging -> colors.card
+                    isDropHighlight -> colors.cobalt.copy(alpha = 0.14f)
+                    else -> Color.Transparent
+                }
             )
-            .combinedClickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = ripple(bounded = true, color = colors.cobalt),
-                onClickLabel = null,
-                onLongClickLabel = "Manage ${category.name}",
-                onClick = {},
-                onLongClick = onManageCategory
+            .then(
+                if (isDragging) Modifier.border(1.dp, colors.cobalt, RoundedCornerShape(12.dp))
+                else Modifier
             )
-            .padding(start = 2.dp, end = 0.dp, top = 6.dp, bottom = 0.dp)
+            .padding(start = 2.dp, end = 0.dp, top = 4.dp, bottom = 4.dp)
             .semantics {
                 if (a11yActions.isNotEmpty()) customActions = a11yActions
-            }
-            .testTag("category_header_${category.id}"),
+            },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Text(
-            text = category.name,
-            style = MaterialTheme.typography.titleMedium.copy(
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 17.5.sp,
-                color = if (isDropHighlight) colors.cobalt else colors.ink
-            ),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.weight(1f)
-        )
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.DragIndicator,
+                contentDescription = "Drag to reorder ${category.name}",
+                tint = if (isDragging) colors.cobalt else colors.subtleInk,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(modifier = Modifier.width(4.dp))
+            Text(
+                text = category.name,
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 17.5.sp,
+                    color = if (isDropHighlight || isDragging) colors.cobalt else colors.ink
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
         IconButton(
             onClick = onAddTask,
             modifier = Modifier.testTag("add_task_in_${category.id}")
@@ -1120,6 +1249,112 @@ private fun ManageCategoryDialog(
                     label = "Delete",
                     tint = colors.ragRedDot,
                     testTag = "manage_category_delete",
+                    onClick = onDelete
+                )
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    TextButton(onClick = onDismiss) {
+                        Text("Close", color = colors.mutedInk)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun ManageTaskDialog(
+    task: TaskEntity,
+    canMoveCategory: Boolean,
+    onDismiss: () -> Unit,
+    onOpenDetails: () -> Unit,
+    onComplete: () -> Unit,
+    onMove: () -> Unit,
+    onCyclePriority: () -> Unit,
+    onDelete: () -> Unit
+) {
+    val colors = SixtyTheme.colors
+    val nextPriority = when (task.priorityEnum) {
+        Priority.RED -> Priority.AMBER
+        Priority.AMBER -> Priority.GREEN
+        Priority.GREEN -> Priority.RED
+    }
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = onDismiss,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            shape = RoundedCornerShape(24.dp),
+            color = colors.card,
+            border = BorderStroke(1.dp, colors.pillBorder),
+            shadowElevation = 12.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp)
+                .widthIn(max = 400.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp, vertical = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    text = task.title,
+                    style = MaterialTheme.typography.titleLarge.copy(
+                        color = colors.ink,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 6.dp)
+                )
+                Text(
+                    text = "Manage task",
+                    style = MaterialTheme.typography.bodySmall.copy(color = colors.mutedInk),
+                    modifier = Modifier.padding(start = 6.dp, bottom = 8.dp)
+                )
+
+                ManageCategoryOptionRow(
+                    icon = Icons.Outlined.Edit,
+                    label = "Open details",
+                    tint = colors.ink,
+                    testTag = "manage_task_open",
+                    onClick = onOpenDetails
+                )
+                ManageCategoryOptionRow(
+                    icon = Icons.Rounded.Check,
+                    label = "Complete",
+                    tint = colors.ragGreenDot,
+                    testTag = "manage_task_complete",
+                    onClick = onComplete
+                )
+                if (canMoveCategory) {
+                    ManageCategoryOptionRow(
+                        icon = Icons.AutoMirrored.Outlined.DriveFileMove,
+                        label = "Move to category",
+                        tint = colors.cobalt,
+                        testTag = "manage_task_move",
+                        onClick = onMove
+                    )
+                }
+                ManageCategoryOptionRow(
+                    icon = Icons.Outlined.Flag,
+                    label = "Priority: ${task.priorityEnum.label} → ${nextPriority.label}",
+                    tint = colors.ink,
+                    testTag = "manage_task_priority",
+                    onClick = onCyclePriority
+                )
+                ManageCategoryOptionRow(
+                    icon = Icons.Outlined.DeleteOutline,
+                    label = "Delete",
+                    tint = colors.ragRedDot,
+                    testTag = "manage_task_delete",
                     onClick = onDelete
                 )
 

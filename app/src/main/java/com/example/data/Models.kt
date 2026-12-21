@@ -141,12 +141,34 @@ enum class ThemeMode(val dbValue: String, val label: String) {
     }
 }
 
+enum class SwipeAction(val dbValue: String, val label: String) {
+    NONE("none", "None"),
+    COMPLETE("complete", "Complete"),
+    MANAGE("manage", "Manage"),
+    MOVE("move", "Move"),
+    DELETE("delete", "Delete");
+
+    companion object {
+        fun fromDb(value: String?, fallback: SwipeAction = NONE): SwipeAction =
+            when (value?.lowercase()) {
+                "none" -> NONE
+                "complete" -> COMPLETE
+                "delete" -> DELETE
+                "manage", "rename", "add_task", "cycle_priority" -> MANAGE
+                "move", "move_category" -> MOVE
+                else -> fallback
+            }
+    }
+}
+
 data class AppPreferences(
     val defaultPriority: Priority = Priority.AMBER,
     val lastUsedCategoryId: String? = null,
     val defaultReminderOffsetMins: Int? = null,
     val onboardingSeen: Boolean = false,
-    val themeMode: ThemeMode = ThemeMode.LIGHT
+    val themeMode: ThemeMode = ThemeMode.LIGHT,
+    val swipeLeftAction: SwipeAction = SwipeAction.DELETE,
+    val swipeRightAction: SwipeAction = SwipeAction.MANAGE
 )
 
 data class BackupPayload(

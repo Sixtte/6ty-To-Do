@@ -9,6 +9,7 @@ import com.example.data.CategoryEntity
 import com.example.data.DateUtils
 import com.example.data.Priority
 import com.example.data.SubTaskEntity
+import com.example.data.SwipeAction
 import com.example.data.TaskEntity
 import com.example.data.TaskWithSubTasks
 import com.example.ui.components.UndoBannerState
@@ -203,6 +204,15 @@ class SixtyViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { repository.updateTask(task) }
     }
 
+    fun cycleTaskPriority(task: TaskEntity) {
+        val next = when (task.priorityEnum) {
+            Priority.RED -> Priority.AMBER
+            Priority.AMBER -> Priority.GREEN
+            Priority.GREEN -> Priority.RED
+        }
+        updateTask(task.copy(priority = next.dbValue))
+    }
+
     /**
      * One-tap check-off with 4.5s Undo toast safety net.
      * Commits completion immediately after toast expires (or immediately if another task is checked).
@@ -371,6 +381,14 @@ class SixtyViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setThemeMode(mode: com.example.data.ThemeMode) {
         viewModelScope.launch { repository.setThemeMode(mode) }
+    }
+
+    fun setSwipeLeftAction(action: SwipeAction) {
+        viewModelScope.launch { repository.setSwipeLeftAction(action) }
+    }
+
+    fun setSwipeRightAction(action: SwipeAction) {
+        viewModelScope.launch { repository.setSwipeRightAction(action) }
     }
 
     // --- Backup / Restore ---

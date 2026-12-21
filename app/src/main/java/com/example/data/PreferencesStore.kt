@@ -22,6 +22,13 @@ class PreferencesStore(private val context: Context) {
         val HAS_DEFAULT_REMINDER = booleanPreferencesKey("has_default_reminder")
         val ONBOARDING_SEEN = booleanPreferencesKey("onboarding_seen")
         val THEME_MODE = stringPreferencesKey("theme_mode")
+        val SWIPE_LEFT_ACTION = stringPreferencesKey("swipe_left_action")
+        val SWIPE_RIGHT_ACTION = stringPreferencesKey("swipe_right_action")
+        // Legacy keys read for graceful upgrade
+        val LEGACY_TASK_SWIPE_LEFT = stringPreferencesKey("task_swipe_left")
+        val LEGACY_TASK_SWIPE_RIGHT = stringPreferencesKey("task_swipe_right")
+        val LEGACY_CATEGORY_SWIPE_LEFT = stringPreferencesKey("category_swipe_left")
+        val LEGACY_CATEGORY_SWIPE_RIGHT = stringPreferencesKey("category_swipe_right")
     }
 
     val preferences: Flow<AppPreferences> = context.sixtyDataStore.data.map { prefs ->
@@ -35,7 +42,19 @@ class PreferencesStore(private val context: Context) {
             lastUsedCategoryId = prefs[Keys.LAST_USED_CATEGORY_ID],
             defaultReminderOffsetMins = defaultReminder,
             onboardingSeen = prefs[Keys.ONBOARDING_SEEN] ?: false,
-            themeMode = ThemeMode.fromDb(prefs[Keys.THEME_MODE])
+            themeMode = ThemeMode.fromDb(prefs[Keys.THEME_MODE]),
+            swipeLeftAction = SwipeAction.fromDb(
+                prefs[Keys.SWIPE_LEFT_ACTION]
+                    ?: prefs[Keys.LEGACY_TASK_SWIPE_LEFT]
+                    ?: prefs[Keys.LEGACY_CATEGORY_SWIPE_LEFT],
+                fallback = SwipeAction.DELETE
+            ),
+            swipeRightAction = SwipeAction.fromDb(
+                prefs[Keys.SWIPE_RIGHT_ACTION]
+                    ?: prefs[Keys.LEGACY_TASK_SWIPE_RIGHT]
+                    ?: prefs[Keys.LEGACY_CATEGORY_SWIPE_RIGHT],
+                fallback = SwipeAction.MANAGE
+            )
         )
     }
 
@@ -72,11 +91,21 @@ class PreferencesStore(private val context: Context) {
         context.sixtyDataStore.edit { it[Keys.THEME_MODE] = mode.dbValue }
     }
 
+    suspend fun setSwipeLeftAction(action: SwipeAction) {
+        context.sixtyDataStore.edit { it[Keys.SWIPE_LEFT_ACTION] = action.dbValue }
+    }
+
+    suspend fun setSwipeRightAction(action: SwipeAction) {
+        context.sixtyDataStore.edit { it[Keys.SWIPE_RIGHT_ACTION] = action.dbValue }
+    }
+
     suspend fun applyAll(prefs: AppPreferences) {
         setDefaultPriority(prefs.defaultPriority)
         setLastUsedCategoryId(prefs.lastUsedCategoryId)
         setDefaultReminderOffset(prefs.defaultReminderOffsetMins)
         setOnboardingSeen(prefs.onboardingSeen)
         setThemeMode(prefs.themeMode)
+        setSwipeLeftAction(prefs.swipeLeftAction)
+        setSwipeRightAction(prefs.swipeRightAction)
     }
 }

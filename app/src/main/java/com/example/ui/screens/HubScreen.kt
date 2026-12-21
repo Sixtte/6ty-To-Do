@@ -44,6 +44,7 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Restore
+import androidx.compose.material.icons.rounded.Swipe
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -82,10 +83,13 @@ import com.example.data.CategoryEntity
 import com.example.data.DateUtils
 import com.example.data.Priority
 import com.example.data.ReminderOffset
+import com.example.data.SwipeAction
 import com.example.data.TaskEntity
 import com.example.data.ThemeMode
 import com.example.ui.HomeUiState
 import com.example.ui.components.PastelTaskRow
+import com.example.ui.components.SwipeActionContainer
+import com.example.ui.components.swipeActionSpec
 import com.example.ui.theme.SixtyTheme
 
 enum class HubSubView {
@@ -110,6 +114,8 @@ fun HubScreen(
     onSetDefaultPriority: (Priority) -> Unit,
     onSetDefaultReminderOffset: (Int?) -> Unit,
     onSetThemeMode: (ThemeMode) -> Unit,
+    onSetSwipeLeftAction: (SwipeAction) -> Unit = {},
+    onSetSwipeRightAction: (SwipeAction) -> Unit = {},
     onExportJson: () -> Unit,
     onImportJson: () -> Unit,
     onRequestNotificationPermission: () -> Unit,
@@ -127,6 +133,8 @@ fun HubScreen(
             onSetDefaultPriority = onSetDefaultPriority,
             onSetDefaultReminderOffset = onSetDefaultReminderOffset,
             onSetThemeMode = onSetThemeMode,
+            onSetSwipeLeftAction = onSetSwipeLeftAction,
+            onSetSwipeRightAction = onSetSwipeRightAction,
             onExportJson = onExportJson,
             onImportJson = onImportJson,
             onRequestNotificationPermission = onRequestNotificationPermission,
@@ -147,6 +155,8 @@ fun HubScreen(
             taskCountByCategory = remember(state.activeTasks) {
                 state.activeTasks.groupBy { it.task.categoryId }.mapValues { it.value.size }
             },
+            swipeLeftAction = state.preferences.swipeLeftAction,
+            swipeRightAction = state.preferences.swipeRightAction,
             onBack = { subView = HubSubView.MENU },
             onCreateCategory = onCreateCategory,
             onRenameCategory = onRenameCategory,
@@ -168,6 +178,8 @@ private fun HubMenuContent(
     onSetDefaultPriority: (Priority) -> Unit,
     onSetDefaultReminderOffset: (Int?) -> Unit,
     onSetThemeMode: (ThemeMode) -> Unit,
+    onSetSwipeLeftAction: (SwipeAction) -> Unit,
+    onSetSwipeRightAction: (SwipeAction) -> Unit,
     onExportJson: () -> Unit,
     onImportJson: () -> Unit,
     onRequestNotificationPermission: () -> Unit,
@@ -279,6 +291,91 @@ private fun HubMenuContent(
                             )
                         }
                     }
+                }
+            }
+        }
+
+        // Swipe Actions configuration card
+        item {
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = colors.card,
+                border = BorderStroke(1.dp, colors.pillBorder),
+                shadowElevation = 2.dp
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Rounded.Swipe,
+                            contentDescription = null,
+                            tint = colors.cobalt,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Column {
+                            Text(
+                                text = "Swipe Actions",
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    color = colors.ink
+                                )
+                            )
+                            Text(
+                                text = "Applies to both categories and tasks. Drag left or right to trigger an action.",
+                                style = MaterialTheme.typography.bodySmall.copy(color = colors.mutedInk)
+                            )
+                        }
+                    }
+
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = "Swipe left",
+                            style = MaterialTheme.typography.labelMedium.copy(color = colors.mutedInk)
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            SwipeAction.entries.forEach { action ->
+                                SelectablePill(
+                                    label = action.label,
+                                    selected = state.preferences.swipeLeftAction == action,
+                                    onClick = { onSetSwipeLeftAction(action) },
+                                    modifier = Modifier.testTag("swipe_left_${action.dbValue}")
+                                )
+                            }
+                        }
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = "Swipe right",
+                            style = MaterialTheme.typography.labelMedium.copy(color = colors.mutedInk)
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            SwipeAction.entries.forEach { action ->
+                                SelectablePill(
+                                    label = action.label,
+                                    selected = state.preferences.swipeRightAction == action,
+                                    onClick = { onSetSwipeRightAction(action) },
+                                    modifier = Modifier.testTag("swipe_right_${action.dbValue}")
+                                )
+                            }
+                        }
+                    }
+                    Text(
+                        text = "Complete applies to tasks. Manage opens quick options for renaming, moving, priority, or deleting.",
+                        style = MaterialTheme.typography.bodySmall.copy(color = colors.subtleInk)
+                    )
                 }
             }
         }
@@ -598,6 +695,8 @@ private fun CompletedTasksScreen(
 private fun ManageCategoriesScreen(
     categories: List<CategoryEntity>,
     taskCountByCategory: Map<String?, Int>,
+    swipeLeftAction: SwipeAction,
+    swipeRightAction: SwipeAction,
     onBack: () -> Unit,
     onCreateCategory: (String) -> Unit,
     onRenameCategory: (CategoryEntity, String) -> Unit,
@@ -683,11 +782,14 @@ private fun ManageCategoriesScreen(
                 itemsIndexed(items = categories, key = { _, cat -> cat.id }) { idx, cat ->
                     val isDragging = draggingCatId == cat.id
                     val count = taskCountByCategory[cat.id] ?: 0
-                    Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = colors.card,
-                        border = BorderStroke(1.dp, if (isDragging) colors.cobalt else colors.pillBorder),
-                        shadowElevation = if (isDragging) 10.dp else 1.dp,
+                    val handleSwipe: (SwipeAction) -> (() -> Unit)? = { action ->
+                        when (action) {
+                            SwipeAction.NONE, SwipeAction.COMPLETE, SwipeAction.MANAGE, SwipeAction.MOVE -> null
+                            SwipeAction.DELETE -> { { deleteTarget = cat } }
+                        }
+                    }
+
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .zIndex(if (isDragging) 10f else 0f)
@@ -741,33 +843,50 @@ private fun ManageCategoriesScreen(
                                 )
                             }
                     ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(start = 10.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                        SwipeActionContainer(
+                            shape = RoundedCornerShape(18.dp),
+                            enabled = draggingCatId == null,
+                            leftSwipeSpec = handleSwipe(swipeLeftAction)?.let { swipeActionSpec(swipeLeftAction, colors, forCategory = true) },
+                            onSwipeLeft = handleSwipe(swipeLeftAction),
+                            rightSwipeSpec = handleSwipe(swipeRightAction)?.let { swipeActionSpec(swipeRightAction, colors, forCategory = true) },
+                            onSwipeRight = handleSwipe(swipeRightAction)
                         ) {
-                            Icon(Icons.Rounded.DragIndicator, contentDescription = "Drag to reorder", tint = colors.subtleInk, modifier = Modifier.size(20.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(cat.name, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold, color = colors.ink))
-                                Text("$count active tasks", style = MaterialTheme.typography.bodySmall.copy(color = colors.mutedInk))
-                            }
-                            if (idx > 0) {
-                                IconButton(onClick = { onMoveCategoryUpDown(categories, cat.id, -1) }) {
-                                    Icon(Icons.Rounded.ArrowUpward, contentDescription = "Move up", tint = colors.mutedInk, modifier = Modifier.size(18.dp))
+                            Surface(
+                                shape = RoundedCornerShape(18.dp),
+                                color = colors.card,
+                                border = BorderStroke(1.dp, if (isDragging) colors.cobalt else colors.pillBorder),
+                                shadowElevation = if (isDragging) 10.dp else 1.dp,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(start = 10.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(Icons.Rounded.DragIndicator, contentDescription = "Drag to reorder", tint = colors.subtleInk, modifier = Modifier.size(20.dp))
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(cat.name, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold, color = colors.ink))
+                                        Text("$count active tasks", style = MaterialTheme.typography.bodySmall.copy(color = colors.mutedInk))
+                                    }
+                                    if (idx > 0) {
+                                        IconButton(onClick = { onMoveCategoryUpDown(categories, cat.id, -1) }) {
+                                            Icon(Icons.Rounded.ArrowUpward, contentDescription = "Move up", tint = colors.mutedInk, modifier = Modifier.size(18.dp))
+                                        }
+                                    }
+                                    if (idx < categories.lastIndex) {
+                                        IconButton(onClick = { onMoveCategoryUpDown(categories, cat.id, 1) }) {
+                                            Icon(Icons.Rounded.ArrowDownward, contentDescription = "Move down", tint = colors.mutedInk, modifier = Modifier.size(18.dp))
+                                        }
+                                    }
+                                    IconButton(onClick = { renameTarget = cat }) {
+                                        Icon(Icons.Rounded.Edit, contentDescription = "Rename ${cat.name}", tint = colors.cobalt, modifier = Modifier.size(18.dp))
+                                    }
+                                    IconButton(onClick = { deleteTarget = cat }) {
+                                        Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete ${cat.name}", tint = colors.ragRedDot, modifier = Modifier.size(18.dp))
+                                    }
                                 }
-                            }
-                            if (idx < categories.lastIndex) {
-                                IconButton(onClick = { onMoveCategoryUpDown(categories, cat.id, 1) }) {
-                                    Icon(Icons.Rounded.ArrowDownward, contentDescription = "Move down", tint = colors.mutedInk, modifier = Modifier.size(18.dp))
-                                }
-                            }
-                            IconButton(onClick = { renameTarget = cat }) {
-                                Icon(Icons.Rounded.Edit, contentDescription = "Rename ${cat.name}", tint = colors.cobalt, modifier = Modifier.size(18.dp))
-                            }
-                            IconButton(onClick = { deleteTarget = cat }) {
-                                Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete ${cat.name}", tint = colors.ragRedDot, modifier = Modifier.size(18.dp))
                             }
                         }
                     }

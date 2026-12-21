@@ -12,6 +12,7 @@ import com.example.data.Priority
 import com.example.data.SixtyDao
 import com.example.data.SixtyDatabase
 import com.example.data.SubTaskEntity
+import com.example.data.SwipeAction
 import com.example.data.TaskEntity
 import com.example.data.ThemeMode
 import kotlinx.coroutines.flow.first
@@ -171,7 +172,9 @@ class SixtyDatabaseAndRepoTest {
                 lastUsedCategoryId = "c1",
                 defaultReminderOffsetMins = 15,
                 onboardingSeen = true,
-                themeMode = ThemeMode.DARK
+                themeMode = ThemeMode.DARK,
+                swipeLeftAction = SwipeAction.MOVE,
+                swipeRightAction = SwipeAction.COMPLETE
             )
         )
 
@@ -181,6 +184,8 @@ class SixtyDatabaseAndRepoTest {
         assertEquals(ThemeMode.DARK, decoded.preferences.themeMode)
         assertEquals(Priority.RED, decoded.preferences.defaultPriority)
         assertEquals(15, decoded.preferences.defaultReminderOffsetMins)
+        assertEquals(SwipeAction.MOVE, decoded.preferences.swipeLeftAction)
+        assertEquals(SwipeAction.COMPLETE, decoded.preferences.swipeRightAction)
         assertEquals("Ship 6ty v1", decoded.tasks.first().title)
         assertEquals("Verify dark mode and floating dock", decoded.tasks.first().description)
         assertEquals("Run tests", decoded.subtasks.first().title)

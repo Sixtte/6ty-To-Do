@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
@@ -35,6 +36,7 @@ import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -129,18 +131,24 @@ fun QuickAddSheet(
         sheetState = sheetState,
         containerColor = colors.card,
         contentColor = colors.ink,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        contentWindowInsets = { WindowInsets(0) }
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
                 .imePadding()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -418,34 +426,42 @@ fun QuickAddSheet(
                 }
             }
 
-            Spacer(modifier = Modifier.height(4.dp))
+            }
 
-            Button(
-                onClick = {
-                    if (title.isNotBlank()) {
-                        val allSubs = if (subTaskDraft.isNotBlank()) subTasks + subTaskDraft.trim() else subTasks.toList()
-                        onCreateTask(
-                            title.trim(),
-                            categoryId,
-                            priority,
-                            description.trim().ifEmpty { null },
-                            dueDate,
-                            dueTime,
-                            if (dueTime != null) reminderOffset else null,
-                            allSubs
-                        )
-                        onDismiss()
-                    }
-                },
-                enabled = title.isNotBlank(),
-                shape = RoundedCornerShape(26.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = colors.cobalt, contentColor = Color.White),
-                contentPadding = PaddingValues(vertical = 15.dp),
+            HorizontalDivider(color = colors.divider, thickness = 1.dp)
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .testTag("quick_add_save_button")
+                    .background(colors.card)
+                    .padding(horizontal = 20.dp, vertical = 12.dp)
             ) {
-                Text("Add task", style = MaterialTheme.typography.titleSmall.copy(color = Color.White, fontWeight = FontWeight.Bold))
+                Button(
+                    onClick = {
+                        if (title.isNotBlank()) {
+                            val allSubs = if (subTaskDraft.isNotBlank()) subTasks + subTaskDraft.trim() else subTasks.toList()
+                            onCreateTask(
+                                title.trim(),
+                                categoryId,
+                                priority,
+                                description.trim().ifEmpty { null },
+                                dueDate,
+                                dueTime,
+                                if (dueTime != null) reminderOffset else null,
+                                allSubs
+                            )
+                            onDismiss()
+                        }
+                    },
+                    enabled = title.isNotBlank(),
+                    shape = RoundedCornerShape(26.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.cobalt, contentColor = Color.White),
+                    contentPadding = PaddingValues(vertical = 14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("quick_add_save_button")
+                ) {
+                    Text("Add task", style = MaterialTheme.typography.titleSmall.copy(color = Color.White, fontWeight = FontWeight.Bold))
+                }
             }
         }
     }

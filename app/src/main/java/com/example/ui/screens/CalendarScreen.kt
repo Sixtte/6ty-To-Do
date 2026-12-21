@@ -72,11 +72,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.example.data.DateUtils
+import com.example.data.SwipeAction
 import com.example.data.TaskEntity
+import com.example.data.TaskWithSubTasks
 import com.example.ui.HomeUiState
 import com.example.ui.components.DirectionalTextWipe
 import com.example.ui.components.PastelTaskRow
+import com.example.ui.components.SwipeActionContainer
 import com.example.ui.components.isReduceMotionEnabled
+import com.example.ui.components.swipeActionSpec
 import com.example.ui.theme.SixtyTheme
 
 private val WEEKDAY_HEADERS = listOf("Mo", "Tu", "We", "Th", "Fr", "Sa", "Su")
@@ -91,6 +95,9 @@ fun CalendarScreen(
     onTaskCompleteToggle: (TaskEntity) -> Unit,
     onAddTaskForDate: (String) -> Unit,
     onCommitTaskOrder: (String?, List<TaskEntity>) -> Unit,
+    onMoveTaskToCategory: (TaskEntity, String?, Boolean) -> Unit = { _, _, _ -> },
+    onDeleteTask: (TaskWithSubTasks) -> Unit = {},
+    onCycleTaskPriority: (TaskEntity) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val colors = SixtyTheme.colors
@@ -108,8 +115,13 @@ fun CalendarScreen(
             .groupBy { it.dueDate!! }
     }
 
-    val selectedDayTasks = remember(tasksByDate, selectedDateKey) {
-        (tasksByDate[selectedDateKey] ?: emptyList()).sortedBy { it.sortOrder }
+    val selectedDayTaskItems = remember(state.activeTasks, selectedDateKey) {
+        state.activeTasks
+            .filter { it.task.dueDate == selectedDateKey }
+            .sortedBy { it.task.sortOrder }
+    }
+    val selectedDayTasks = remember(selectedDayTaskItems) {
+        selectedDayTaskItems.map { it.task }
     }
 
     var draggedTaskId by remember { mutableStateOf<String?>(null) }
@@ -117,6 +129,8 @@ fun CalendarScreen(
     var dragFingerY by remember { mutableFloatStateOf(0f) }
     var listTopInRoot by remember { mutableFloatStateOf(0f) }
     val itemBounds = remember { mutableStateMapOf<String, Pair<Float, Float>>() }
+    var manageTaskTarget by remember { mutableStateOf<TaskWithSubTasks?>(null) }
+    var taskPendingMoveDialog by remember { mutableStateOf<TaskEntity?>(null) }
 
     Column(
         modifier = modifier
@@ -475,17 +489,24 @@ fun CalendarScreen(
                 }
             } else {
                 itemsIndexed(
-                    items = selectedDayTasks,
-                    key = { _, task -> "cal_task_${task.id}" }
-                ) { _, task ->
+                    items = selectedDayTaskItems,
+                    key = { _, item -> "cal_task_${item.task.id}" }
+                ) { _, item ->
+                    val task = item.task
                     val isDragging = draggedTaskId == task.id
-                    PastelTaskRow(
-                        task = task,
-                        pendingCompleted = state.pendingCompletedIds.contains(task.id),
-                        isDragging = isDragging,
-                        onCheckToggle = { onTaskCompleteToggle(task) },
-                        onClick = { onTaskClick(task.id) },
+                    val handleTaskSwipe: (SwipeAction) -> (() -> Unit)? = { action ->
+                        when (action) {
+                            SwipeAction.NONE -> null
+                            SwipeAction.COMPLETE -> { { onTaskCompleteToggle(task) } }
+                            SwipeAction.MANAGE -> { { manageTaskTarget = item } }
+                            SwipeAction.MOVE -> { { taskPendingMoveDialog = task } }
+                            SwipeAction.DELETE -> { { onDeleteTask(item) } }
+                        }
+                    }
+
+                    Box(
                         modifier = Modifier
+                            .fillMaxWidth()
                             .zIndex(if (isDragging) 10f else 0f)
                             .graphicsLayer {
                                 if (isDragging) translationY = dragOffsetY
@@ -533,9 +554,66 @@ fun CalendarScreen(
                                     }
                                 )
                             }
-                    )
+                    ) {
+                        SwipeActionContainer(
+                            shape = RoundedCornerShape(16.dp),
+                            enabled = draggedTaskId == null,
+                            leftSwipeSpec = swipeActionSpec(state.preferences.swipeLeftAction, colors),
+                            onSwipeLeft = handleTaskSwipe(state.preferences.swipeLeftAction),
+                            rightSwipeSpec = swipeActionSpec(state.preferences.swipeRightAction, colors),
+                            onSwipeRight = handleTaskSwipe(state.preferences.swipeRightAction)
+                        ) {
+                            PastelTaskRow(
+                                task = task,
+                                pendingCompleted = state.pendingCompletedIds.contains(task.id),
+                                isDragging = isDragging,
+                                onCheckToggle = { onTaskCompleteToggle(task) },
+                                onClick = { onTaskClick(task.id) }
+                            )
+                        }
+                    }
                 }
             }
         }
+    }
+
+    manageTaskTarget?.let { item ->
+        ManageTaskDialog(
+            task = item.task,
+            canMoveCategory = state.categories.isNotEmpty(),
+            onDismiss = { manageTaskTarget = null },
+            onOpenDetails = {
+                manageTaskTarget = null
+                onTaskClick(item.task.id)
+            },
+            onComplete = {
+                manageTaskTarget = null
+                onTaskCompleteToggle(item.task)
+            },
+            onMove = {
+                manageTaskTarget = null
+                taskPendingMoveDialog = item.task
+            },
+            onCyclePriority = {
+                manageTaskTarget = null
+                onCycleTaskPriority(item.task)
+            },
+            onDelete = {
+                manageTaskTarget = null
+                onDeleteTask(item)
+            }
+        )
+    }
+
+    taskPendingMoveDialog?.let { task ->
+        MoveTaskCategoryDialog(
+            task = task,
+            categories = state.categories,
+            onDismiss = { taskPendingMoveDialog = null },
+            onSelectCategory = { targetId ->
+                onMoveTaskToCategory(task, targetId, false)
+                taskPendingMoveDialog = null
+            }
+        )
     }
 }

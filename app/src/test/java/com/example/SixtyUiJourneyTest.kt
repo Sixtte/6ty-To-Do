@@ -18,10 +18,13 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
 import com.example.data.AppPreferences
 import com.example.data.CategoryEntity
 import com.example.data.Priority
 import com.example.data.SubTaskEntity
+import com.example.data.SwipeAction
 import com.example.data.TaskEntity
 import com.example.data.TaskWithSubTasks
 import com.example.data.ThemeMode
@@ -377,7 +380,7 @@ class SixtyUiJourneyTest {
     }
 
     @Test
-    fun homeScreen_longPressCategoryHeader_managesRenameMoveAndDelete() {
+    fun homeScreen_swipeCategoryHeader_managesRenameMoveAndDelete() {
         var renamedTo: Pair<String, String>? = null
         var movedDelta: Pair<String, Int>? = null
         var movedFromTo: Pair<String, String?>? = null
@@ -388,6 +391,10 @@ class SixtyUiJourneyTest {
                     state = HomeUiState(
                         categories = sampleCategories,
                         activeTasks = sampleTasks,
+                        preferences = AppPreferences(
+                            swipeLeftAction = SwipeAction.DELETE,
+                            swipeRightAction = SwipeAction.MANAGE
+                        ),
                         isLoaded = true
                     ),
                     onSearchChange = {},
@@ -414,15 +421,15 @@ class SixtyUiJourneyTest {
         // Inline bin icon is gone on Home
         composeTestRule.onNodeWithTag("delete_category_c1").assertDoesNotExist()
 
-        // Long-press header -> Move down
-        composeTestRule.onNodeWithTag("category_header_c1").performTouchInput { longClick() }
+        // Swipe right (configured to Manage) -> Move down
+        composeTestRule.onNodeWithTag("category_header_c1").performTouchInput { swipeRight() }
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("manage_category_move_down").assertIsDisplayed().performClick()
         composeTestRule.waitForIdle()
         assertEquals("c1" to 1, movedDelta)
 
-        // Long-press header -> Rename
-        composeTestRule.onNodeWithTag("category_header_c1").performTouchInput { longClick() }
+        // Swipe right -> Rename
+        composeTestRule.onNodeWithTag("category_header_c1").performTouchInput { swipeRight() }
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("manage_category_rename").performClick()
         composeTestRule.waitForIdle()
@@ -431,22 +438,144 @@ class SixtyUiJourneyTest {
         composeTestRule.waitForIdle()
         assertEquals("c1" to "Work Q4", renamedTo)
 
-        // Long-press header -> Delete -> Move tasks
-        composeTestRule.onNodeWithTag("category_header_c1").performTouchInput { longClick() }
-        composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("manage_category_delete").performClick()
+        // Swipe left (configured to Delete) -> Move tasks
+        composeTestRule.onNodeWithTag("category_header_c1").performTouchInput { swipeLeft() }
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("delete_category_move_tasks_button").assertIsDisplayed().performClick()
         composeTestRule.waitForIdle()
         assertEquals("c1" to "c2", movedFromTo)
 
-        // Long-press header -> Delete -> Delete tasks
-        composeTestRule.onNodeWithTag("category_header_c1").performTouchInput { longClick() }
-        composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("manage_category_delete").performClick()
+        // Swipe left -> Delete tasks
+        composeTestRule.onNodeWithTag("category_header_c1").performTouchInput { swipeLeft() }
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("delete_category_with_tasks_button").assertIsDisplayed().performClick()
         composeTestRule.waitForIdle()
         assertEquals("c1", deletedWithTasksId)
+    }
+
+    @Test
+    fun homeScreen_swipeTaskRow_triggersUnifiedActionsAndManageDialog() {
+        var completedTaskId: String? = null
+        var deletedTaskId: String? = null
+        var cycledTaskId: String? = null
+        var prefs by mutableStateOf(
+            AppPreferences(
+                swipeLeftAction = SwipeAction.DELETE,
+                swipeRightAction = SwipeAction.COMPLETE
+            )
+        )
+        composeTestRule.setContent {
+            SixtyTheme(darkTheme = false) {
+                HomeScreen(
+                    state = HomeUiState(
+                        categories = sampleCategories,
+                        activeTasks = sampleTasks,
+                        preferences = prefs,
+                        isLoaded = true
+                    ),
+                    onSearchChange = {},
+                    onFilterChange = {},
+                    onTaskClick = {},
+                    onTaskCompleteToggle = { completedTaskId = it.id },
+                    onCreateCategory = {},
+                    onOpenQuickAdd = {},
+                    onOpenReminders = {},
+                    onToggleDarkMode = {},
+                    onCommitTaskOrder = { _, _ -> },
+                    onMoveTaskToCategory = { _, _, _ -> },
+                    onMoveTaskUpDown = { _, _, _, _ -> },
+                    onReorderCategories = {},
+                    onMoveCategoryUpDown = { _, _, _ -> },
+                    onDeleteTask = { deletedTaskId = it.task.id },
+                    onCycleTaskPriority = { cycledTaskId = it.id }
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        // Swipe right = Complete on task
+        composeTestRule.onNodeWithTag("task_row_t1").performTouchInput { swipeRight() }
+        composeTestRule.waitForIdle()
+        assertEquals("t1", completedTaskId)
+
+        // Complete is ignored on category headers
+        completedTaskId = null
+        composeTestRule.onNodeWithTag("category_header_c1").performTouchInput { swipeRight() }
+        composeTestRule.waitForIdle()
+        assertEquals(null, completedTaskId)
+
+        // Swipe left = Delete on task
+        composeTestRule.onNodeWithTag("task_row_t2").performTouchInput { swipeLeft() }
+        composeTestRule.waitForIdle()
+        assertEquals("t2", deletedTaskId)
+
+        // Reconfigure right swipe to Manage and left swipe to None
+        composeTestRule.runOnIdle {
+            prefs = prefs.copy(
+                swipeLeftAction = SwipeAction.NONE,
+                swipeRightAction = SwipeAction.MANAGE
+            )
+            deletedTaskId = null
+        }
+        composeTestRule.waitForIdle()
+
+        // Swipe right opens ManageTaskDialog -> cycle priority
+        composeTestRule.onNodeWithTag("task_row_t1").performTouchInput { swipeRight() }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("manage_task_priority").assertIsDisplayed().performClick()
+        composeTestRule.waitForIdle()
+        assertEquals("t1", cycledTaskId)
+
+        // Swipe left = None does nothing
+        composeTestRule.onNodeWithTag("task_row_t1").performTouchInput { swipeLeft() }
+        composeTestRule.waitForIdle()
+        assertEquals(null, deletedTaskId)
+    }
+
+    @Test
+    fun hubScreen_unifiedSwipeActionSettingsUpdateBothDirections() {
+        var swipeLeft: SwipeAction? = null
+        var swipeRight: SwipeAction? = null
+
+        composeTestRule.setContent {
+            var prefs by remember { mutableStateOf(AppPreferences()) }
+            SixtyTheme(darkTheme = false) {
+                HubScreen(
+                    state = HomeUiState(categories = sampleCategories, activeTasks = sampleTasks, preferences = prefs, isLoaded = true),
+                    onBackToHome = {},
+                    onRestoreTask = {},
+                    onDeleteCompletedTask = {},
+                    onClearAllCompleted = {},
+                    onCreateCategory = {},
+                    onRenameCategory = { _, _ -> },
+                    onReorderCategories = {},
+                    onMoveCategoryUpDown = { _, _, _ -> },
+                    onDeleteCategoryMoveTasks = { _, _ -> },
+                    onDeleteCategoryWithTasks = {},
+                    onSetDefaultPriority = {},
+                    onSetDefaultReminderOffset = {},
+                    onSetThemeMode = {},
+                    onSetSwipeLeftAction = {
+                        swipeLeft = it
+                        prefs = prefs.copy(swipeLeftAction = it)
+                    },
+                    onSetSwipeRightAction = {
+                        swipeRight = it
+                        prefs = prefs.copy(swipeRightAction = it)
+                    },
+                    onExportJson = {},
+                    onImportJson = {},
+                    onRequestNotificationPermission = {},
+                    notificationsGranted = true
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("swipe_left_move").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("swipe_right_complete").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+
+        assertEquals(SwipeAction.MOVE, swipeLeft)
+        assertEquals(SwipeAction.COMPLETE, swipeRight)
     }
 }

@@ -67,6 +67,8 @@ object BackupManager {
                 }
                 put("onboarding_seen", payload.preferences.onboardingSeen)
                 put("theme_mode", payload.preferences.themeMode.dbValue)
+                put("swipe_left_action", payload.preferences.swipeLeftAction.dbValue)
+                put("swipe_right_action", payload.preferences.swipeRightAction.dbValue)
             })
         }
         return root.toString(2)
@@ -136,7 +138,19 @@ object BackupManager {
                 prefsObj.optInt("default_reminder_offset_mins")
             },
             onboardingSeen = prefsObj?.optBoolean("onboarding_seen", false) ?: false,
-            themeMode = ThemeMode.fromDb(prefsObj?.optString("theme_mode", "light"))
+            themeMode = ThemeMode.fromDb(prefsObj?.optString("theme_mode", "light")),
+            swipeLeftAction = SwipeAction.fromDb(
+                prefsObj?.optNullableString("swipe_left_action")
+                    ?: prefsObj?.optNullableString("task_swipe_left")
+                    ?: prefsObj?.optNullableString("category_swipe_left"),
+                fallback = SwipeAction.DELETE
+            ),
+            swipeRightAction = SwipeAction.fromDb(
+                prefsObj?.optNullableString("swipe_right_action")
+                    ?: prefsObj?.optNullableString("task_swipe_right")
+                    ?: prefsObj?.optNullableString("category_swipe_right"),
+                fallback = SwipeAction.MANAGE
+            )
         )
 
         return BackupPayload(

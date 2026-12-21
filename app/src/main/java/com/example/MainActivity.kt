@@ -268,7 +268,9 @@ private fun SixtyRootApp(
                     onMoveCategoryUpDown = viewModel::moveCategoryUpDown,
                     onRenameCategory = viewModel::renameCategory,
                     onDeleteCategoryMoveTasks = viewModel::deleteCategoryMoveTasks,
-                    onDeleteCategoryWithTasks = viewModel::deleteCategoryWithTasks
+                    onDeleteCategoryWithTasks = viewModel::deleteCategoryWithTasks,
+                    onDeleteTask = viewModel::triggerDeleteTask,
+                    onCycleTaskPriority = viewModel::cycleTaskPriority
                 )
 
                 DockDestination.CALENDAR -> CalendarScreen(
@@ -283,7 +285,10 @@ private fun SixtyRootApp(
                         quickAddDateKey = dateKey
                         showQuickAdd = true
                     },
-                    onCommitTaskOrder = viewModel::commitTaskOrder
+                    onCommitTaskOrder = viewModel::commitTaskOrder,
+                    onMoveTaskToCategory = viewModel::moveTaskToCategory,
+                    onDeleteTask = viewModel::triggerDeleteTask,
+                    onCycleTaskPriority = viewModel::cycleTaskPriority
                 )
 
                 DockDestination.HUB -> HubScreen(
@@ -301,6 +306,8 @@ private fun SixtyRootApp(
                     onSetDefaultPriority = viewModel::setDefaultPriority,
                     onSetDefaultReminderOffset = viewModel::setDefaultReminderOffset,
                     onSetThemeMode = viewModel::setThemeMode,
+                    onSetSwipeLeftAction = viewModel::setSwipeLeftAction,
+                    onSetSwipeRightAction = viewModel::setSwipeRightAction,
                     onExportJson = {
                         exportJsonLauncher.launch("6ty-backup-${DateUtils.todayKey()}.json")
                     },
