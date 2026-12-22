@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">6ty Daily Tasks</string>
+    <string name="app_name">Daily Tasks</string>
     <string name="brand_subtitle">Daily Tasks</string>
     <string name="home_headline">Today\'s Planning</string>
     <string name="search_placeholder">Search tasks…</string>
