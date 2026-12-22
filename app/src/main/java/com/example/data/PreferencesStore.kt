@@ -56,7 +56,7 @@ class PreferencesStore(private val context: Context) {
                     ?: prefs[Keys.LEGACY_CATEGORY_SWIPE_RIGHT],
                 fallback = SwipeAction.MANAGE
             ),
-            showPriorityBadges = prefs[Keys.SHOW_PRIORITY_BADGES] ?: false
+            showPriorityBadges = prefs[Keys.SHOW_PRIORITY_BADGES] ?: true
         )
     }
 

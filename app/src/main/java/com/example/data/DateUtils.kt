@@ -241,6 +241,35 @@ object DateUtils {
         }
     }
 
+    fun isCompletedInLast7Days(isoUtc: String?, referenceToday: String = todayKey()): Boolean {
+        val dayKey = completedLocalDayKey(isoUtc)
+        if (dayKey == "0000-00-00") return false
+        val weekStartKey = plusDaysKey(referenceToday, -6)
+        return dayKey in weekStartKey..referenceToday
+    }
+
+    fun computeBestStreakDays(completedIsoDates: List<String?>): Int {
+        val sortedDays = completedIsoDates
+            .map { completedLocalDayKey(it) }
+            .filter { it != "0000-00-00" }
+            .toSortedSet()
+            .toList()
+        if (sortedDays.isEmpty()) return 0
+
+        var best = 1
+        var current = 1
+        for (i in 1 until sortedDays.size) {
+            val expectedNext = plusDaysKey(sortedDays[i - 1], 1)
+            if (sortedDays[i] == expectedNext) {
+                current++
+                if (current > best) best = current
+            } else {
+                current = 1
+            }
+        }
+        return best
+    }
+
     /**
      * Builds a Monday-start month grid (always 5 or 6 full weeks, 35 or 42 cells).
      */

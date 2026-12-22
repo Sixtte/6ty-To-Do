@@ -876,7 +876,7 @@ fun HomeScreen(
                                             PastelTaskRow(
                                                 task = task,
                                                 subTasks = row.item.subTasks,
-                                                showPriorityBadge = state.preferences.showPriorityBadges,
+                                                showPriorityBadge = true,
                                                 pendingCompleted = state.pendingCompletedIds.contains(task.id),
                                                 isDragging = isDragging,
                                                 onCheckToggle = { onTaskCompleteToggle(task) },

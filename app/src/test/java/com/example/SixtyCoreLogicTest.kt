@@ -121,5 +121,22 @@ class SixtyCoreLogicTest {
         assertEquals(2, series.last().second) // today has 2 completions
         assertEquals(1, series[5].second) // yesterday has 1 completion
         assertEquals(4, series.sumOf { it.second }) // excludes Dec 10
+
+        assertTrue(DateUtils.isCompletedInLast7Days("2026-12-22T12:00:00.000Z", today))
+        assertTrue(DateUtils.isCompletedInLast7Days("2026-12-16T08:00:00.000Z", today))
+        assertFalse(DateUtils.isCompletedInLast7Days("2026-12-15T23:59:59.000Z", today))
+        assertFalse(DateUtils.isCompletedInLast7Days(null, today))
+
+        val historicalDates = listOf(
+            "2026-12-22T10:00:00.000Z",
+            "2026-12-21T10:00:00.000Z",
+            "2026-12-10T10:00:00.000Z",
+            "2026-12-09T10:00:00.000Z",
+            "2026-12-08T10:00:00.000Z",
+            "2026-12-07T10:00:00.000Z",
+            "2026-12-07T18:00:00.000Z"
+        )
+        assertEquals(4, DateUtils.computeBestStreakDays(historicalDates))
+        assertEquals(0, DateUtils.computeBestStreakDays(emptyList()))
     }
 }

@@ -27,14 +27,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CalendarMonth
-import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Insights
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.TaskAlt
+import androidx.compose.material.icons.rounded.Insights
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -80,7 +80,7 @@ import kotlinx.coroutines.launch
 enum class DockDestination {
     HOME,
     CALENDAR,
-    COMPLETED,
+    ACTIVITY,
     HUB
 }
 
@@ -314,14 +314,14 @@ fun FrostedDock(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     DockTabItem(
-                        label = "Done",
-                        active = activeTab == DockDestination.COMPLETED,
-                        activeIcon = Icons.Rounded.TaskAlt,
-                        inactiveIcon = Icons.Outlined.CheckCircle,
-                        testTag = "dock_completed",
-                        onClick = { onSelectTab(DockDestination.COMPLETED) },
+                        label = "Activity",
+                        active = activeTab == DockDestination.ACTIVITY,
+                        activeIcon = Icons.Rounded.Insights,
+                        inactiveIcon = Icons.Outlined.Insights,
+                        testTag = "dock_activity",
+                        onClick = { onSelectTab(DockDestination.ACTIVITY) },
                         onPositioned = { left, right ->
-                            tabBounds[DockDestination.COMPLETED] = left to right
+                            tabBounds[DockDestination.ACTIVITY] = left to right
                         },
                         modifier = Modifier.weight(1f)
                     )

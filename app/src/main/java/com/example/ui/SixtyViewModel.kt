@@ -37,6 +37,23 @@ sealed class PendingUndoAction {
     data class DeleteTask(val snapshot: TaskWithSubTasks) : PendingUndoAction()
 }
 
+data class CategoryActivityStat(
+    val categoryId: String?,
+    val name: String,
+    val colorHex: String?,
+    val iconName: String?,
+    val completedThisWeek: Int,
+    val activeCount: Int
+)
+
+data class StreakBadge(
+    val id: String,
+    val title: String,
+    val subtitle: String,
+    val unlocked: Boolean,
+    val progressLabel: String
+)
+
 data class HomeUiState(
     val categories: List<CategoryEntity> = emptyList(),
     val activeTasks: List<TaskWithSubTasks> = emptyList(),
@@ -91,18 +108,177 @@ data class HomeUiState(
             return if (total <= 0) 0f else (completedTodayCount.toFloat() / total.toFloat()).coerceIn(0f, 1f)
         }
 
-    val currentStreakDays: Int
+    private val allCompletionIsoDates: List<String?>
         get() {
-            val allDates = completedTasks.map { it.task.completedAt }.toMutableList()
-            if (pendingCompletedIds.isNotEmpty()) allDates.add(DateUtils.nowIsoUtc())
-            return DateUtils.computeStreakDays(allDates)
+            val list = completedTasks.map { it.task.completedAt }.toMutableList()
+            repeat(pendingCompletedIds.size) { list.add(DateUtils.nowIsoUtc()) }
+            return list
         }
 
+    val currentStreakDays: Int
+        get() = DateUtils.computeStreakDays(allCompletionIsoDates)
+
+    val bestStreakDays: Int
+        get() = maxOf(DateUtils.computeBestStreakDays(allCompletionIsoDates), currentStreakDays)
+
     val weeklyCompletedCounts: List<Pair<String, Int>>
+        get() = DateUtils.weeklyCompletionSeries(allCompletionIsoDates)
+
+    val weeklyCompletedTasks: List<TaskEntity>
         get() {
-            val allDates = completedTasks.map { it.task.completedAt }.toMutableList()
-            repeat(pendingCompletedIds.size) { allDates.add(DateUtils.nowIsoUtc()) }
-            return DateUtils.weeklyCompletionSeries(allDates)
+            val today = DateUtils.todayKey()
+            val finishedThisWeek = completedTasks
+                .map { it.task }
+                .filter { DateUtils.isCompletedInLast7Days(it.completedAt, today) }
+            val pendingNow = activeTasks
+                .map { it.task }
+                .filter { pendingCompletedIds.contains(it.id) }
+            return finishedThisWeek + pendingNow
+        }
+
+    val weeklyCompletedTotal: Int
+        get() = weeklyCompletedTasks.size
+
+    val weeklyPriorityBreakdown: Map<Priority, Int>
+        get() {
+            val weekly = weeklyCompletedTasks
+            return Priority.entries.associateWith { p -> weekly.count { it.priorityEnum == p } }
+        }
+
+    val activePriorityBreakdown: Map<Priority, Int>
+        get() {
+            val active = activeTasks.map { it.task }.filter { !pendingCompletedIds.contains(it.id) }
+            return Priority.entries.associateWith { p -> active.count { it.priorityEnum == p } }
+        }
+
+    val weeklyCategoryStats: List<CategoryActivityStat>
+        get() {
+            val weekly = weeklyCompletedTasks
+            val open = activeTasks.map { it.task }.filter { !pendingCompletedIds.contains(it.id) }
+            val stats = categories.map { cat ->
+                CategoryActivityStat(
+                    categoryId = cat.id,
+                    name = cat.name,
+                    colorHex = cat.colorHex,
+                    iconName = cat.iconName,
+                    completedThisWeek = weekly.count { it.categoryId == cat.id },
+                    activeCount = open.count { it.categoryId == cat.id }
+                )
+            }.toMutableList()
+
+            val uncatWeekly = weekly.count { it.categoryId == null }
+            val uncatOpen = open.count { it.categoryId == null }
+            if (uncatWeekly > 0 || uncatOpen > 0) {
+                stats.add(
+                    CategoryActivityStat(
+                        categoryId = null,
+                        name = "Uncategorised",
+                        colorHex = null,
+                        iconName = null,
+                        completedThisWeek = uncatWeekly,
+                        activeCount = uncatOpen
+                    )
+                )
+            }
+            return stats.sortedWith(
+                compareByDescending<CategoryActivityStat> { it.completedThisWeek }
+                    .thenByDescending { it.activeCount }
+                    .thenBy { it.name.lowercase() }
+            )
+        }
+
+    val totalXp: Int
+        get() {
+            val allDone = completedTasks.map { it.task } +
+                activeTasks.map { it.task }.filter { pendingCompletedIds.contains(it.id) }
+            return allDone.sumOf {
+                when (it.priorityEnum) {
+                    Priority.RED -> 30
+                    Priority.AMBER -> 20
+                    Priority.GREEN -> 10
+                }
+            }
+        }
+
+    val weeklyXp: Int
+        get() = weeklyCompletedTasks.sumOf {
+            when (it.priorityEnum) {
+                Priority.RED -> 30
+                Priority.AMBER -> 20
+                Priority.GREEN -> 10
+            }
+        }
+
+    val xpPerLevel: Int get() = 150
+
+    val streakLevel: Int
+        get() = (totalXp / xpPerLevel) + 1
+
+    val xpIntoCurrentLevel: Int
+        get() = totalXp % xpPerLevel
+
+    val streakLevelTitle: String
+        get() = when {
+            streakLevel >= 10 -> "Legend"
+            streakLevel >= 7 -> "Unstoppable"
+            streakLevel >= 5 -> "Momentum"
+            streakLevel >= 3 -> "Consistent"
+            streakLevel >= 2 -> "Focused"
+            else -> "Starter"
+        }
+
+    val streakBadges: List<StreakBadge>
+        get() {
+            val allDone = completedTasks.map { it.task } +
+                activeTasks.map { it.task }.filter { pendingCompletedIds.contains(it.id) }
+            val totalDone = allDone.size
+            val highDone = allDone.count { it.priorityEnum == Priority.RED }
+            val distinctCats = allDone.mapNotNull { it.categoryId }.toSet().size
+            val best = bestStreakDays
+            return listOf(
+                StreakBadge(
+                    id = "first_spark",
+                    title = "First Spark",
+                    subtitle = "Complete your 1st task",
+                    unlocked = totalDone >= 1,
+                    progressLabel = "${totalDone.coerceAtMost(1)}/1"
+                ),
+                StreakBadge(
+                    id = "streak_3",
+                    title = "3-Day Flame",
+                    subtitle = "Hit a 3-day streak",
+                    unlocked = best >= 3,
+                    progressLabel = "${best.coerceAtMost(3)}/3d"
+                ),
+                StreakBadge(
+                    id = "streak_7",
+                    title = "Week Warrior",
+                    subtitle = "Hit a 7-day streak",
+                    unlocked = best >= 7,
+                    progressLabel = "${best.coerceAtMost(7)}/7d"
+                ),
+                StreakBadge(
+                    id = "high_impact",
+                    title = "High Impact",
+                    subtitle = "Finish 3 High tasks",
+                    unlocked = highDone >= 3,
+                    progressLabel = "${highDone.coerceAtMost(3)}/3"
+                ),
+                StreakBadge(
+                    id = "all_rounder",
+                    title = "All-Rounder",
+                    subtitle = "Finish in 2+ categories",
+                    unlocked = distinctCats >= 2,
+                    progressLabel = "${distinctCats.coerceAtMost(2)}/2"
+                ),
+                StreakBadge(
+                    id = "momentum_25",
+                    title = "25 Done",
+                    subtitle = "Complete 25 total tasks",
+                    unlocked = totalDone >= 25,
+                    progressLabel = "${totalDone.coerceAtMost(25)}/25"
+                )
+            )
         }
 
     val overdueActiveCount: Int

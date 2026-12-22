@@ -158,7 +158,7 @@ object BackupManager {
                     ?: prefsObj?.optNullableString("category_swipe_right"),
                 fallback = SwipeAction.MANAGE
             ),
-            showPriorityBadges = prefsObj?.optBoolean("show_priority_badges", false) ?: false
+            showPriorityBadges = prefsObj?.optBoolean("show_priority_badges", true) ?: true
         )
 
         return BackupPayload(

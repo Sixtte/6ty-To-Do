@@ -64,6 +64,7 @@ import com.example.ui.screens.HubScreen
 import com.example.ui.screens.QuickAddSheet
 import com.example.ui.screens.TaskDetailScreen
 import com.example.ui.screens.UpcomingRemindersSheet
+import com.example.ui.screens.WeeklyActivityScreen
 import com.example.ui.theme.SixtyTheme
 import kotlinx.coroutines.launch
 
@@ -138,6 +139,7 @@ private fun SixtyRootApp(
 
     var showSplash by remember { mutableStateOf(true) }
     var activeTab by remember { mutableStateOf(DockDestination.HOME) }
+    var showCompletedFromActivity by remember { mutableStateOf(false) }
     var selectedCalendarDate by remember { mutableStateOf(DateUtils.todayKey()) }
     var activeDetailTaskId by remember { mutableStateOf<String?>(null) }
 
@@ -234,7 +236,11 @@ private fun SixtyRootApp(
     }
 
     BackHandler(enabled = activeDetailTaskId == null && activeTab != DockDestination.HOME) {
-        activeTab = DockDestination.HOME
+        if (activeTab == DockDestination.ACTIVITY && showCompletedFromActivity) {
+            showCompletedFromActivity = false
+        } else {
+            activeTab = DockDestination.HOME
+        }
     }
 
     val detailTaskFlow = remember(activeDetailTaskId) {
@@ -316,39 +322,30 @@ private fun SixtyRootApp(
                     onMoveAllOverdueToToday = viewModel::rescheduleAllOverdueToToday
                 )
 
-                DockDestination.COMPLETED -> CompletedTasksScreen(
-                    state = state,
-                    onBack = { activeTab = DockDestination.HOME },
-                    onRestoreTask = viewModel::restoreCompletedTask,
-                    onDeleteTask = viewModel::deleteCompletedTaskPermanently,
-                    onClearAll = viewModel::clearAllCompleted,
-                    onClearOlder = viewModel::clearOlderCompleted,
-                    showBackButton = false
-                )
+                DockDestination.ACTIVITY -> if (showCompletedFromActivity) {
+                    CompletedTasksScreen(
+                        state = state,
+                        onBack = { showCompletedFromActivity = false },
+                        onRestoreTask = viewModel::restoreCompletedTask,
+                        onDeleteTask = viewModel::deleteCompletedTaskPermanently,
+                        onClearAll = viewModel::clearAllCompleted,
+                        onClearOlder = viewModel::clearOlderCompleted,
+                        showBackButton = true
+                    )
+                } else {
+                    WeeklyActivityScreen(
+                        state = state,
+                        onOpenCompleted = { showCompletedFromActivity = true }
+                    )
+                }
 
                 DockDestination.HUB -> HubScreen(
                     state = state,
-                    onBackToHome = { activeTab = DockDestination.HOME },
-                    onRestoreTask = viewModel::restoreCompletedTask,
-                    onDeleteCompletedTask = viewModel::deleteCompletedTaskPermanently,
-                    onClearAllCompleted = viewModel::clearAllCompleted,
-                    onCreateCategory = { name -> viewModel.createCategory(name) },
-                    onRenameCategory = viewModel::renameCategory,
-                    onCreateCategoryWithStyle = { name, colorHex, iconName ->
-                        viewModel.createCategory(name, colorHex, iconName)
-                    },
-                    onUpdateCategoryStyle = viewModel::updateCategoryStyle,
-                    onReorderCategories = viewModel::reorderCategories,
-                    onMoveCategoryUpDown = viewModel::moveCategoryUpDown,
-                    onDeleteCategoryMoveTasks = viewModel::deleteCategoryMoveTasks,
-                    onDeleteCategoryWithTasks = viewModel::deleteCategoryWithTasks,
                     onSetDefaultPriority = viewModel::setDefaultPriority,
                     onSetDefaultReminderOffset = viewModel::setDefaultReminderOffset,
                     onSetThemeMode = viewModel::setThemeMode,
                     onSetSwipeLeftAction = viewModel::setSwipeLeftAction,
                     onSetSwipeRightAction = viewModel::setSwipeRightAction,
-                    onSetShowPriorityBadges = viewModel::setShowPriorityBadges,
-                    onClearOlderCompleted = viewModel::clearOlderCompleted,
                     onExportJson = {
                         exportJsonLauncher.launch("6ty-backup-${DateUtils.todayKey()}.json")
                     },
@@ -356,8 +353,7 @@ private fun SixtyRootApp(
                         importJsonLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
                     },
                     onRequestNotificationPermission = requestNotificationsIfNeeded,
-                    notificationsGranted = notificationsGranted,
-                    onOpenCompletedTab = { activeTab = DockDestination.COMPLETED }
+                    notificationsGranted = notificationsGranted
                 )
             }
         }
@@ -374,7 +370,12 @@ private fun SixtyRootApp(
         if (activeDetailTaskId == null) {
             FrostedDock(
                 activeTab = activeTab,
-                onSelectTab = { activeTab = it },
+                onSelectTab = { nextTab ->
+                    activeTab = nextTab
+                    if (nextTab != DockDestination.ACTIVITY) {
+                        showCompletedFromActivity = false
+                    }
+                },
                 onQuickAdd = {
                     quickAddCategoryId = null
                     quickAddDateKey = if (activeTab == DockDestination.CALENDAR) selectedCalendarDate else null

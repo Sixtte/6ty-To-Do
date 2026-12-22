@@ -65,7 +65,7 @@ fun PastelTaskRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     subTasks: List<SubTaskEntity> = emptyList(),
-    showPriorityBadge: Boolean = false,
+    showPriorityBadge: Boolean = true,
     pendingCompleted: Boolean = false,
     isDragging: Boolean = false,
     mutedStyle: Boolean = false,

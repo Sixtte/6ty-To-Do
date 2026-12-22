@@ -9,12 +9,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
@@ -41,6 +43,7 @@ import com.example.ui.screens.CompletedTasksScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.HubScreen
 import com.example.ui.screens.TaskDetailScreen
+import com.example.ui.screens.WeeklyActivityScreen
 import com.example.ui.theme.SixtyTheme
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import org.junit.Assert.assertEquals
@@ -199,6 +202,7 @@ class SixtyUiJourneyTest {
         composeTestRule.waitForIdle()
 
         composeTestRule.onNodeWithTag("task_row_t1").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("task_priority_badge_t1", useUnmergedTree = true).assertIsDisplayed()
         composeTestRule.onNodeWithTag("task_description_t1", useUnmergedTree = true).assertIsDisplayed()
         composeTestRule.onNodeWithTag("task_row_t2").assertIsDisplayed()
         composeTestRule.onNodeWithTag("task_description_t2", useUnmergedTree = true).assertDoesNotExist()
@@ -233,7 +237,7 @@ class SixtyUiJourneyTest {
     }
 
     @Test
-    fun floatingDock_switchesBetweenHomeCalendarQuickAddCompletedAndHub() {
+    fun floatingDock_switchesBetweenHomeCalendarQuickAddActivityAndHub() {
         var quickAddCount = 0
         composeTestRule.setContent {
             var tab by remember { mutableStateOf(DockDestination.HOME) }
@@ -266,9 +270,9 @@ class SixtyUiJourneyTest {
         composeTestRule.waitForIdle()
         assertEquals(1, quickAddCount)
 
-        composeTestRule.onNodeWithTag("dock_completed").performClick()
+        composeTestRule.onNodeWithTag("dock_activity").performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithText("Done").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Activity").assertIsDisplayed()
 
         composeTestRule.onNodeWithTag("dock_hub").performClick()
         composeTestRule.waitForIdle()
@@ -409,16 +413,6 @@ class SixtyUiJourneyTest {
             SixtyTheme(darkTheme = prefs.themeMode == ThemeMode.DARK) {
                 HubScreen(
                     state = HomeUiState(categories = sampleCategories, activeTasks = sampleTasks, preferences = prefs, isLoaded = true),
-                    onBackToHome = {},
-                    onRestoreTask = {},
-                    onDeleteCompletedTask = {},
-                    onClearAllCompleted = {},
-                    onCreateCategory = {},
-                    onRenameCategory = { _, _ -> },
-                    onReorderCategories = {},
-                    onMoveCategoryUpDown = { _, _, _ -> },
-                    onDeleteCategoryMoveTasks = { _, _ -> },
-                    onDeleteCategoryWithTasks = {},
                     onSetDefaultPriority = {},
                     onSetDefaultReminderOffset = {},
                     onSetThemeMode = {
@@ -433,6 +427,9 @@ class SixtyUiJourneyTest {
             }
         }
         composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("hub_completed_row").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("hub_categories_row").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("hub_priority_badges_switch").assertDoesNotExist()
         composeTestRule.onNodeWithTag("theme_mode_dark").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("theme_mode_system").performClick()
@@ -659,16 +656,6 @@ class SixtyUiJourneyTest {
             SixtyTheme(darkTheme = false) {
                 HubScreen(
                     state = HomeUiState(categories = sampleCategories, activeTasks = sampleTasks, preferences = prefs, isLoaded = true),
-                    onBackToHome = {},
-                    onRestoreTask = {},
-                    onDeleteCompletedTask = {},
-                    onClearAllCompleted = {},
-                    onCreateCategory = {},
-                    onRenameCategory = { _, _ -> },
-                    onReorderCategories = {},
-                    onMoveCategoryUpDown = { _, _, _ -> },
-                    onDeleteCategoryMoveTasks = { _, _ -> },
-                    onDeleteCategoryWithTasks = {},
                     onSetDefaultPriority = {},
                     onSetDefaultReminderOffset = {},
                     onSetThemeMode = {},
@@ -694,5 +681,72 @@ class SixtyUiJourneyTest {
 
         assertEquals(SwipeAction.MOVE, swipeLeft)
         assertEquals(SwipeAction.COMPLETE, swipeRight)
+    }
+
+    @Test
+    fun weeklyActivityScreen_displaysStatsTogglesPrioritiesAndOpensCompleted() {
+        val today = DateUtils.todayKey()
+        val yesterday = DateUtils.plusDaysKey(today, -1)
+        val completedSample = listOf(
+            TaskWithSubTasks(
+                task = TaskEntity(
+                    id = "d1",
+                    categoryId = "c1",
+                    title = "Ship quarterly deck",
+                    priority = Priority.RED.dbValue,
+                    isCompleted = true,
+                    completedAt = "${today}T10:00:00.000Z",
+                    createdAt = "${today}T08:00:00.000Z"
+                )
+            ),
+            TaskWithSubTasks(
+                task = TaskEntity(
+                    id = "d2",
+                    categoryId = "c2",
+                    title = "Morning run",
+                    priority = Priority.AMBER.dbValue,
+                    isCompleted = true,
+                    completedAt = "${yesterday}T07:30:00.000Z",
+                    createdAt = "${yesterday}T06:00:00.000Z"
+                )
+            )
+        )
+        var openedCompleted = false
+
+        composeTestRule.setContent {
+            SixtyTheme(darkTheme = false) {
+                WeeklyActivityScreen(
+                    state = HomeUiState(
+                        categories = sampleCategories,
+                        activeTasks = sampleTasks,
+                        completedTasks = completedSample,
+                        isLoaded = true
+                    ),
+                    onOpenCompleted = { openedCompleted = true }
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("activity_screen_root").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("activity_streak_hero_card").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("activity_list")
+            .performScrollToNode(hasTestTag("activity_weekly_chart_card"))
+        composeTestRule.onNodeWithTag("activity_weekly_chart_card").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("activity_list")
+            .performScrollToNode(hasTestTag("activity_priority_card"))
+        composeTestRule.onNodeWithTag("activity_priority_card").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("activity_priority_mode_open").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("activity_list")
+            .performScrollToNode(hasTestTag("activity_category_card"))
+        composeTestRule.onNodeWithTag("activity_category_card").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("activity_list")
+            .performScrollToNode(hasTestTag("activity_badges_card"))
+        composeTestRule.onNodeWithTag("activity_badges_card").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("activity_list")
+            .performScrollToNode(hasTestTag("activity_open_completed_row"))
+        composeTestRule.onNodeWithTag("activity_open_completed_row").performClick()
+        composeTestRule.waitForIdle()
+        assertTrue(openedCompleted)
     }
 }
