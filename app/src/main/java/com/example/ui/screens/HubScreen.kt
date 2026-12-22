@@ -28,13 +28,17 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.AccessibilityNew
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.CheckCircleOutline
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.DarkMode
@@ -42,8 +46,10 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DragIndicator
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Restore
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Swipe
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -54,6 +60,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -67,6 +75,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -78,8 +87,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.example.data.CategoryEntity
+import com.example.data.CompletedBucket
 import com.example.data.DateUtils
 import com.example.data.Priority
 import com.example.data.ReminderOffset
@@ -89,6 +100,8 @@ import com.example.data.ThemeMode
 import com.example.ui.HomeUiState
 import com.example.ui.components.PastelTaskRow
 import com.example.ui.components.SwipeActionContainer
+import com.example.ui.components.categoryIconVector
+import com.example.ui.components.parseCategoryColor
 import com.example.ui.components.swipeActionSpec
 import com.example.ui.theme.SixtyTheme
 
@@ -121,6 +134,10 @@ fun HubScreen(
     onRequestNotificationPermission: () -> Unit,
     notificationsGranted: Boolean,
     onOpenCompletedTab: (() -> Unit)? = null,
+    onClearOlderCompleted: () -> Unit = {},
+    onSetShowPriorityBadges: (Boolean) -> Unit = {},
+    onCreateCategoryWithStyle: ((String, String?, String?) -> Unit)? = null,
+    onUpdateCategoryStyle: ((CategoryEntity, String?, String?, String?) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     var subView by remember { mutableStateOf(HubSubView.MENU) }
@@ -142,6 +159,7 @@ fun HubScreen(
             onSetThemeMode = onSetThemeMode,
             onSetSwipeLeftAction = onSetSwipeLeftAction,
             onSetSwipeRightAction = onSetSwipeRightAction,
+            onSetShowPriorityBadges = onSetShowPriorityBadges,
             onExportJson = onExportJson,
             onImportJson = onImportJson,
             onRequestNotificationPermission = onRequestNotificationPermission,
@@ -154,6 +172,7 @@ fun HubScreen(
             onRestoreTask = onRestoreTask,
             onDeleteTask = onDeleteCompletedTask,
             onClearAll = onClearAllCompleted,
+            onClearOlder = onClearOlderCompleted,
             modifier = modifier
         )
 
@@ -167,6 +186,8 @@ fun HubScreen(
             onBack = { subView = HubSubView.MENU },
             onCreateCategory = onCreateCategory,
             onRenameCategory = onRenameCategory,
+            onCreateCategoryWithStyle = onCreateCategoryWithStyle,
+            onUpdateCategoryStyle = onUpdateCategoryStyle,
             onReorderCategories = onReorderCategories,
             onMoveCategoryUpDown = onMoveCategoryUpDown,
             onDeleteCategoryMoveTasks = onDeleteCategoryMoveTasks,
@@ -187,6 +208,7 @@ private fun HubMenuContent(
     onSetThemeMode: (ThemeMode) -> Unit,
     onSetSwipeLeftAction: (SwipeAction) -> Unit,
     onSetSwipeRightAction: (SwipeAction) -> Unit,
+    onSetShowPriorityBadges: (Boolean) -> Unit,
     onExportJson: () -> Unit,
     onImportJson: () -> Unit,
     onRequestNotificationPermission: () -> Unit,
@@ -255,6 +277,16 @@ private fun HubMenuContent(
             }
         }
 
+        // Weekly progress & streak card
+        item {
+            WeeklyActivityCard(
+                weeklyCounts = state.weeklyCompletedCounts,
+                streakDays = state.currentStreakDays,
+                completedToday = state.completedTodayCount,
+                totalCompleted = state.completedTasks.size
+            )
+        }
+
         // Appearance (Light / Dark / System) card
         item {
             Surface(
@@ -298,6 +330,59 @@ private fun HubMenuContent(
                             )
                         }
                     }
+                }
+            }
+        }
+
+        // Accessibility card (Priority shape badges)
+        item {
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = colors.card,
+                border = BorderStroke(1.dp, colors.pillBorder),
+                shadowElevation = 2.dp
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f).padding(end = 12.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.AccessibilityNew,
+                            contentDescription = null,
+                            tint = colors.cobalt,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Column {
+                            Text(
+                                text = "Priority Shape Badges",
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    color = colors.ink
+                                )
+                            )
+                            Text(
+                                text = "Show H / M / L symbols on task cards for quick, color-independent reading.",
+                                style = MaterialTheme.typography.bodySmall.copy(color = colors.mutedInk)
+                            )
+                        }
+                    }
+                    Switch(
+                        checked = state.preferences.showPriorityBadges,
+                        onCheckedChange = onSetShowPriorityBadges,
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = Color.White,
+                            checkedTrackColor = colors.cobalt
+                        ),
+                        modifier = Modifier.testTag("hub_priority_badges_switch")
+                    )
                 }
             }
         }
@@ -524,6 +609,176 @@ private fun HubMenuContent(
 }
 
 @Composable
+private fun WeeklyActivityCard(
+    weeklyCounts: List<Pair<String, Int>>,
+    streakDays: Int,
+    completedToday: Int,
+    totalCompleted: Int
+) {
+    val colors = SixtyTheme.colors
+    val maxCount = remember(weeklyCounts) { (weeklyCounts.maxOfOrNull { it.second } ?: 1).coerceAtLeast(1) }
+    val weeklyTotal = remember(weeklyCounts) { weeklyCounts.sumOf { it.second } }
+
+    Surface(
+        shape = RoundedCornerShape(22.dp),
+        color = colors.card,
+        border = BorderStroke(1.dp, colors.pillBorder),
+        shadowElevation = 2.dp,
+        modifier = Modifier.testTag("hub_weekly_activity_card")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Rounded.BarChart,
+                        contentDescription = null,
+                        tint = colors.teal,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Weekly Activity",
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontWeight = FontWeight.Bold,
+                            color = colors.ink
+                        )
+                    )
+                }
+                if (streakDays > 0) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = colors.cobalt.copy(alpha = 0.12f)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.LocalFireDepartment,
+                                contentDescription = null,
+                                tint = colors.ragAmberDot,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Text(
+                                text = "${streakDays}d streak",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    color = colors.cobalt,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFeatureSettings = "tnum"
+                                )
+                            )
+                        }
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                StatChip(label = "Today", value = "$completedToday", modifier = Modifier.weight(1f))
+                StatChip(label = "Last 7d", value = "$weeklyTotal", modifier = Modifier.weight(1f))
+                StatChip(label = "All time", value = "$totalCompleted", modifier = Modifier.weight(1f))
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(82.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.Bottom
+            ) {
+                weeklyCounts.forEachIndexed { index, (dayLabel, count) ->
+                    val isTodayBar = index == weeklyCounts.lastIndex
+                    val barHeightFraction = (count.toFloat() / maxCount.toFloat()).coerceIn(0f, 1f)
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Bottom
+                    ) {
+                        if (count > 0) {
+                            Text(
+                                text = "$count",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    color = if (isTodayBar) colors.cobalt else colors.mutedInk,
+                                    fontSize = 10.sp,
+                                    fontFeatureSettings = "tnum"
+                                )
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                        }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(0.62f)
+                                .height((barHeightFraction * 46f).dp.coerceAtLeast(4.dp))
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(
+                                    when {
+                                        count == 0 -> colors.pillBorder.copy(alpha = 0.7f)
+                                        isTodayBar -> colors.cobalt
+                                        else -> colors.teal
+                                    }
+                                )
+                        )
+                        Spacer(modifier = Modifier.height(5.dp))
+                        Text(
+                            text = dayLabel,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                color = if (isTodayBar) colors.ink else colors.mutedInk,
+                                fontWeight = if (isTodayBar) FontWeight.Bold else FontWeight.Medium
+                            )
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatChip(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier
+) {
+    val colors = SixtyTheme.colors
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(14.dp),
+        color = colors.canvas,
+        border = BorderStroke(1.dp, colors.pillBorder)
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleMedium.copy(
+                    color = colors.ink,
+                    fontWeight = FontWeight.Bold,
+                    fontFeatureSettings = "tnum"
+                )
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall.copy(color = colors.mutedInk)
+            )
+        }
+    }
+}
+
+@Composable
 private fun HubActionRow(
     icon: ImageVector,
     iconTint: Color,
@@ -566,19 +821,34 @@ fun CompletedTasksScreen(
     onRestoreTask: (TaskEntity) -> Unit,
     onDeleteTask: (TaskEntity) -> Unit,
     onClearAll: () -> Unit,
+    onClearOlder: () -> Unit = {},
     showBackButton: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     BackHandler(enabled = showBackButton, onBack = onBack)
     val colors = SixtyTheme.colors
     var showClearConfirm by remember { mutableStateOf(false) }
+    var searchQuery by remember { mutableStateOf("") }
 
-    val grouped = remember(state.completedTasks) {
-        state.completedTasks
-            .map { it.task }
-            .groupBy { DateUtils.completedSortDayKey(it.completedAt) }
+    val filteredCompleted = remember(state.completedTasks, searchQuery) {
+        val q = searchQuery.trim().lowercase()
+        if (q.isEmpty()) state.completedTasks else {
+            state.completedTasks.filter { tws ->
+                tws.task.title.lowercase().contains(q) ||
+                    (tws.task.description?.lowercase()?.contains(q) == true)
+            }
+        }
+    }
+
+    val groupedBuckets = remember(filteredCompleted) {
+        filteredCompleted
+            .groupBy { DateUtils.completedBucketFor(it.task.completedAt) }
             .entries
-            .sortedByDescending { it.key }
+            .sortedBy { it.key.order }
+    }
+
+    val hasOlderThanWeek = remember(state.completedTasks) {
+        state.completedTasks.any { DateUtils.completedBucketFor(it.task.completedAt) == CompletedBucket.EARLIER }
     }
 
     Column(
@@ -622,7 +892,7 @@ fun CompletedTasksScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 10.dp),
+                    .padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
@@ -655,6 +925,89 @@ fun CompletedTasksScreen(
             }
         }
 
+        if (state.completedTasks.isNotEmpty()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(24.dp),
+                    color = colors.card,
+                    border = BorderStroke(1.dp, colors.pillBorder),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 14.dp, end = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Search,
+                            contentDescription = null,
+                            tint = colors.mutedInk,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(vertical = 11.dp),
+                            contentAlignment = Alignment.CenterStart
+                        ) {
+                            if (searchQuery.isEmpty()) {
+                                Text(
+                                    text = "Search completed…",
+                                    style = MaterialTheme.typography.bodyMedium.copy(color = colors.subtleInk)
+                                )
+                            }
+                            BasicTextField(
+                                value = searchQuery,
+                                onValueChange = { searchQuery = it },
+                                singleLine = true,
+                                textStyle = MaterialTheme.typography.bodyMedium.copy(color = colors.ink),
+                                cursorBrush = SolidColor(colors.cobalt),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("completed_search_input")
+                            )
+                        }
+                        if (searchQuery.isNotEmpty()) {
+                            IconButton(
+                                onClick = { searchQuery = "" },
+                                modifier = Modifier.testTag("completed_search_clear")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = "Clear search",
+                                    tint = colors.mutedInk,
+                                    modifier = Modifier.size(17.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+                if (hasOlderThanWeek) {
+                    OutlinedButton(
+                        onClick = onClearOlder,
+                        shape = RoundedCornerShape(20.dp),
+                        border = BorderStroke(1.dp, colors.pillBorder),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                        modifier = Modifier.testTag("completed_clear_older_button")
+                    ) {
+                        Text(
+                            text = "Clear older",
+                            style = MaterialTheme.typography.labelMedium.copy(color = colors.mutedInk)
+                        )
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(4.dp))
+        }
+
         if (state.completedTasks.isEmpty()) {
             Box(
                 modifier = Modifier
@@ -670,6 +1023,19 @@ fun CompletedTasksScreen(
                     Text("Check off a task and it will rest here.", style = MaterialTheme.typography.bodySmall.copy(color = colors.mutedInk), textAlign = TextAlign.Center)
                 }
             }
+        } else if (groupedBuckets.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(Icons.Rounded.Search, contentDescription = null, tint = colors.subtleInk, modifier = Modifier.size(40.dp))
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text("No matching completed tasks", style = MaterialTheme.typography.titleMedium.copy(color = colors.ink))
+                }
+            }
         } else {
             LazyColumn(
                 modifier = Modifier
@@ -678,15 +1044,33 @@ fun CompletedTasksScreen(
                 contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 148.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                grouped.forEach { (dayKey, tasks) ->
-                    item(key = "grp_$dayKey") {
-                        Text(
-                            text = DateUtils.formatCompletedGroupDate(tasks.firstOrNull()?.completedAt),
-                            style = MaterialTheme.typography.titleSmall.copy(color = colors.mutedInk),
-                            modifier = Modifier.padding(top = 8.dp, bottom = 2.dp)
-                        )
+                groupedBuckets.forEach { (bucket, itemsInBucket) ->
+                    item(key = "bucket_${bucket.name}") {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 10.dp, bottom = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = bucket.label,
+                                style = MaterialTheme.typography.titleSmall.copy(
+                                    color = colors.ink,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            )
+                            Text(
+                                text = "${itemsInBucket.size}",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    color = colors.mutedInk,
+                                    fontFeatureSettings = "tnum"
+                                )
+                            )
+                        }
                     }
-                    items(items = tasks, key = { "done_${it.id}" }) { task ->
+                    items(items = itemsInBucket, key = { "done_${it.task.id}" }) { item ->
+                        val task = item.task
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.fillMaxWidth()
@@ -694,7 +1078,10 @@ fun CompletedTasksScreen(
                             Box(modifier = Modifier.weight(1f)) {
                                 PastelTaskRow(
                                     task = task,
+                                    subTasks = item.subTasks,
+                                    showPriorityBadge = state.preferences.showPriorityBadges,
                                     mutedStyle = true,
+                                    showDateSubtitle = bucket != CompletedBucket.TODAY,
                                     onCheckToggle = { onRestoreTask(task) },
                                     onClick = { onRestoreTask(task) }
                                 )
@@ -746,6 +1133,8 @@ private fun ManageCategoriesScreen(
     onBack: () -> Unit,
     onCreateCategory: (String) -> Unit,
     onRenameCategory: (CategoryEntity, String) -> Unit,
+    onCreateCategoryWithStyle: ((String, String?, String?) -> Unit)? = null,
+    onUpdateCategoryStyle: ((CategoryEntity, String?, String?, String?) -> Unit)? = null,
     onReorderCategories: (List<CategoryEntity>) -> Unit,
     onMoveCategoryUpDown: (List<CategoryEntity>, String, Int) -> Unit,
     onDeleteCategoryMoveTasks: (String, String?) -> Unit,
@@ -912,6 +1301,33 @@ private fun ManageCategoriesScreen(
                                 ) {
                                     Icon(Icons.Rounded.DragIndicator, contentDescription = "Drag to reorder", tint = colors.subtleInk, modifier = Modifier.size(20.dp))
                                     Spacer(modifier = Modifier.width(8.dp))
+                                    if (!cat.colorHex.isNullOrBlank() || !cat.iconName.isNullOrBlank()) {
+                                        val tagColor = parseCategoryColor(cat.colorHex, colors.cobalt)
+                                        if (!cat.iconName.isNullOrBlank()) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(28.dp)
+                                                    .clip(RoundedCornerShape(8.dp))
+                                                    .background(tagColor.copy(alpha = 0.16f)),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Icon(
+                                                    imageVector = categoryIconVector(cat.iconOption),
+                                                    contentDescription = null,
+                                                    tint = tagColor,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            }
+                                        } else {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(12.dp)
+                                                    .clip(CircleShape)
+                                                    .background(tagColor)
+                                            )
+                                        }
+                                        Spacer(modifier = Modifier.width(10.dp))
+                                    }
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(cat.name, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold, color = colors.ink))
                                         Text("$count active tasks", style = MaterialTheme.typography.bodySmall.copy(color = colors.mutedInk))
@@ -947,20 +1363,34 @@ private fun ManageCategoriesScreen(
             onCreate = { name ->
                 onCreateCategory(name)
                 showAddDialog = false
-            }
+            },
+            onSaveWithStyle = if (onCreateCategoryWithStyle != null) {
+                { name, colorHex, iconName ->
+                    onCreateCategoryWithStyle(name, colorHex, iconName)
+                    showAddDialog = false
+                }
+            } else null
         )
     }
 
     renameTarget?.let { cat ->
         CreateCategoryDialog(
             initialName = cat.name,
-            title = "Rename category",
+            initialColorHex = cat.colorHex,
+            initialIconName = cat.iconName,
+            title = "Edit category",
             confirmLabel = "Save",
             onDismiss = { renameTarget = null },
             onCreate = { name ->
                 onRenameCategory(cat, name)
                 renameTarget = null
-            }
+            },
+            onSaveWithStyle = if (onUpdateCategoryStyle != null) {
+                { name, colorHex, iconName ->
+                    onUpdateCategoryStyle(cat, name, colorHex, iconName)
+                    renameTarget = null
+                }
+            } else null
         )
     }
 

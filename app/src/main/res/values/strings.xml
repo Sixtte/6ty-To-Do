@@ -33,4 +33,6 @@
     <string name="cd_prev_month">Previous month</string>
     <string name="cd_next_month">Next month</string>
     <string name="cd_drag_handle">Drag to reorder</string>
+    <string name="widget_label">6ty Daily Tasks</string>
+    <string name="widget_desc">Today\'s upcoming tasks with quick check-off and add button</string>
 </resources>

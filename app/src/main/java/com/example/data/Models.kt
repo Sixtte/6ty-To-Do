@@ -8,10 +8,10 @@ import androidx.room.Index
 import androidx.room.PrimaryKey
 import androidx.room.Relation
 
-enum class Priority(val dbValue: String, val label: String, val a11yLabel: String, val sortRank: Int) {
-    RED("red", "High", "High priority", 0),
-    AMBER("amber", "Medium", "Medium priority", 1),
-    GREEN("green", "Low", "Low priority", 2);
+enum class Priority(val dbValue: String, val label: String, val a11yLabel: String, val badgeCode: String, val sortRank: Int) {
+    RED("red", "High", "High priority", "H", 0),
+    AMBER("amber", "Medium", "Medium priority", "M", 1),
+    GREEN("green", "Low", "Low priority", "L", 2);
 
     companion object {
         fun fromDb(value: String?): Priority = when (value?.lowercase()) {
@@ -20,6 +20,53 @@ enum class Priority(val dbValue: String, val label: String, val a11yLabel: Strin
             else -> AMBER
         }
     }
+}
+
+enum class RecurrenceRule(val dbValue: String, val label: String, val shortLabel: String) {
+    NONE("none", "Never", ""),
+    DAILY("daily", "Daily", "Daily"),
+    WEEKDAYS("weekdays", "Weekdays", "Wkdays"),
+    WEEKLY("weekly", "Weekly", "Weekly"),
+    MONTHLY("monthly", "Monthly", "Monthly");
+
+    companion object {
+        fun fromDb(value: String?): RecurrenceRule = when (value?.lowercase()) {
+            "daily" -> DAILY
+            "weekdays" -> WEEKDAYS
+            "weekly" -> WEEKLY
+            "monthly" -> MONTHLY
+            else -> NONE
+        }
+    }
+}
+
+enum class CategoryIconOption(val dbValue: String, val label: String) {
+    FOLDER("folder", "Folder"),
+    WORK("work", "Work"),
+    HOME("home", "Home"),
+    FITNESS("fitness", "Health"),
+    SHOPPING("shopping", "Errands"),
+    HEART("heart", "Personal"),
+    STAR("star", "Focus"),
+    BOOK("book", "Study");
+
+    companion object {
+        fun fromDb(value: String?): CategoryIconOption =
+            entries.firstOrNull { it.dbValue == value?.lowercase() } ?: FOLDER
+    }
+}
+
+object CategoryTagPalette {
+    val hexOptions: List<String> = listOf(
+        "#1E6FFF", // Cobalt
+        "#1BB89A", // Teal
+        "#E05246", // Coral
+        "#D99300", // Amber
+        "#7C5CFA", // Violet
+        "#1F9D55", // Emerald
+        "#D9468F", // Rose
+        "#5D6B82"  // Slate
+    )
 }
 
 enum class ReminderOffset(val minutes: Int?, val label: String) {
@@ -58,8 +105,12 @@ data class CategoryEntity(
     @PrimaryKey val id: String,
     val name: String,
     @ColumnInfo(name = "sort_order") val sortOrder: Double,
-    @ColumnInfo(name = "created_at") val createdAt: String
-)
+    @ColumnInfo(name = "created_at") val createdAt: String,
+    @ColumnInfo(name = "color_hex") val colorHex: String? = null,
+    @ColumnInfo(name = "icon_name") val iconName: String? = null
+) {
+    val iconOption: CategoryIconOption get() = CategoryIconOption.fromDb(iconName)
+}
 
 @Entity(
     tableName = "tasks",
@@ -90,9 +141,11 @@ data class TaskEntity(
     @ColumnInfo(name = "is_completed") val isCompleted: Boolean = false,
     @ColumnInfo(name = "sort_order") val sortOrder: Double = 0.0,
     @ColumnInfo(name = "created_at") val createdAt: String,
-    @ColumnInfo(name = "completed_at") val completedAt: String? = null
+    @ColumnInfo(name = "completed_at") val completedAt: String? = null,
+    @ColumnInfo(name = "recurrence") val recurrence: String = RecurrenceRule.NONE.dbValue
 ) {
     val priorityEnum: Priority get() = Priority.fromDb(priority)
+    val recurrenceEnum: RecurrenceRule get() = RecurrenceRule.fromDb(recurrence)
 }
 
 @Entity(
@@ -168,11 +221,12 @@ data class AppPreferences(
     val onboardingSeen: Boolean = false,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val swipeLeftAction: SwipeAction = SwipeAction.DELETE,
-    val swipeRightAction: SwipeAction = SwipeAction.MANAGE
+    val swipeRightAction: SwipeAction = SwipeAction.MANAGE,
+    val showPriorityBadges: Boolean = false
 )
 
 data class BackupPayload(
-    val version: Int = 1,
+    val version: Int = 2,
     val exportedAt: String,
     val categories: List<CategoryEntity>,
     val tasks: List<TaskEntity>,

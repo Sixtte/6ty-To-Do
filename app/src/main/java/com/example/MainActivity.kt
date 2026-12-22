@@ -70,11 +70,13 @@ import kotlinx.coroutines.launch
 class MainActivity : ComponentActivity() {
 
     private var deepLinkTaskId by mutableStateOf<String?>(null)
+    private var deepLinkQuickAdd by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         deepLinkTaskId = intent?.getStringExtra(ReminderScheduler.EXTRA_TASK_ID)
+        deepLinkQuickAdd = intent?.getBooleanExtra(ReminderScheduler.EXTRA_OPEN_QUICK_ADD, false) == true
 
         setContent {
             val viewModel: SixtyViewModel = viewModel()
@@ -101,7 +103,9 @@ class MainActivity : ComponentActivity() {
                     viewModel = viewModel,
                     useDarkTheme = useDarkTheme,
                     pendingDeepLinkTaskId = deepLinkTaskId,
-                    onConsumeDeepLink = { deepLinkTaskId = null }
+                    pendingOpenQuickAdd = deepLinkQuickAdd,
+                    onConsumeDeepLink = { deepLinkTaskId = null },
+                    onConsumeQuickAdd = { deepLinkQuickAdd = false }
                 )
             }
         }
@@ -111,6 +115,9 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         deepLinkTaskId = intent.getStringExtra(ReminderScheduler.EXTRA_TASK_ID)
+        if (intent.getBooleanExtra(ReminderScheduler.EXTRA_OPEN_QUICK_ADD, false)) {
+            deepLinkQuickAdd = true
+        }
     }
 }
 
@@ -119,7 +126,9 @@ private fun SixtyRootApp(
     viewModel: SixtyViewModel,
     useDarkTheme: Boolean,
     pendingDeepLinkTaskId: String?,
-    onConsumeDeepLink: () -> Unit
+    pendingOpenQuickAdd: Boolean,
+    onConsumeDeepLink: () -> Unit,
+    onConsumeQuickAdd: () -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -214,6 +223,16 @@ private fun SixtyRootApp(
         }
     }
 
+    LaunchedEffect(pendingOpenQuickAdd) {
+        if (pendingOpenQuickAdd) {
+            quickAddCategoryId = null
+            quickAddDateKey = DateUtils.todayKey()
+            showQuickAdd = true
+            showSplash = false
+            onConsumeQuickAdd()
+        }
+    }
+
     BackHandler(enabled = activeDetailTaskId == null && activeTab != DockDestination.HOME) {
         activeTab = DockDestination.HOME
     }
@@ -268,6 +287,10 @@ private fun SixtyRootApp(
                     onReorderCategories = viewModel::reorderCategories,
                     onMoveCategoryUpDown = viewModel::moveCategoryUpDown,
                     onRenameCategory = viewModel::renameCategory,
+                    onCreateCategoryWithStyle = { name, colorHex, iconName ->
+                        viewModel.createCategory(name, colorHex, iconName)
+                    },
+                    onUpdateCategoryStyle = viewModel::updateCategoryStyle,
                     onDeleteCategoryMoveTasks = viewModel::deleteCategoryMoveTasks,
                     onDeleteCategoryWithTasks = viewModel::deleteCategoryWithTasks,
                     onDeleteTask = viewModel::triggerDeleteTask,
@@ -289,7 +312,8 @@ private fun SixtyRootApp(
                     onCommitTaskOrder = viewModel::commitTaskOrder,
                     onMoveTaskToCategory = viewModel::moveTaskToCategory,
                     onDeleteTask = viewModel::triggerDeleteTask,
-                    onCycleTaskPriority = viewModel::cycleTaskPriority
+                    onCycleTaskPriority = viewModel::cycleTaskPriority,
+                    onMoveAllOverdueToToday = viewModel::rescheduleAllOverdueToToday
                 )
 
                 DockDestination.COMPLETED -> CompletedTasksScreen(
@@ -298,6 +322,7 @@ private fun SixtyRootApp(
                     onRestoreTask = viewModel::restoreCompletedTask,
                     onDeleteTask = viewModel::deleteCompletedTaskPermanently,
                     onClearAll = viewModel::clearAllCompleted,
+                    onClearOlder = viewModel::clearOlderCompleted,
                     showBackButton = false
                 )
 
@@ -309,6 +334,10 @@ private fun SixtyRootApp(
                     onClearAllCompleted = viewModel::clearAllCompleted,
                     onCreateCategory = { name -> viewModel.createCategory(name) },
                     onRenameCategory = viewModel::renameCategory,
+                    onCreateCategoryWithStyle = { name, colorHex, iconName ->
+                        viewModel.createCategory(name, colorHex, iconName)
+                    },
+                    onUpdateCategoryStyle = viewModel::updateCategoryStyle,
                     onReorderCategories = viewModel::reorderCategories,
                     onMoveCategoryUpDown = viewModel::moveCategoryUpDown,
                     onDeleteCategoryMoveTasks = viewModel::deleteCategoryMoveTasks,
@@ -318,6 +347,8 @@ private fun SixtyRootApp(
                     onSetThemeMode = viewModel::setThemeMode,
                     onSetSwipeLeftAction = viewModel::setSwipeLeftAction,
                     onSetSwipeRightAction = viewModel::setSwipeRightAction,
+                    onSetShowPriorityBadges = viewModel::setShowPriorityBadges,
+                    onClearOlderCompleted = viewModel::clearOlderCompleted,
                     onExportJson = {
                         exportJsonLauncher.launch("6ty-backup-${DateUtils.todayKey()}.json")
                     },
@@ -366,7 +397,9 @@ private fun SixtyRootApp(
                     onUpdateTask = viewModel::updateTask,
                     onCompleteToggle = viewModel::triggerCompleteTask,
                     onDeleteTask = viewModel::triggerDeleteTask,
-                    onCreateCategoryInline = { name, onCreated -> viewModel.createCategory(name, onCreated) },
+                    onCreateCategoryInline = { name, onCreated ->
+                        viewModel.createCategory(name, onCreated = onCreated)
+                    },
                     onAddSubTask = viewModel::addSubTask,
                     onToggleSubTask = viewModel::toggleSubTask,
                     onRenameSubTask = viewModel::renameSubTask,
@@ -384,8 +417,10 @@ private fun SixtyRootApp(
                 preselectedCategoryId = quickAddCategoryId,
                 preselectedDateKey = quickAddDateKey,
                 onDismiss = { showQuickAdd = false },
-                onCreateCategoryInline = { name, onCreated -> viewModel.createCategory(name, onCreated) },
-                onCreateTask = { title, catId, priority, desc, dueDate, dueTime, offset, subs ->
+                onCreateCategoryInline = { name, onCreated ->
+                    viewModel.createCategory(name, onCreated = onCreated)
+                },
+                onCreateTask = { title, catId, priority, desc, dueDate, dueTime, offset, subs, recurrence ->
                     viewModel.createTask(
                         title = title,
                         categoryId = catId,
@@ -394,7 +429,8 @@ private fun SixtyRootApp(
                         dueDate = dueDate,
                         dueTime = dueTime,
                         reminderOffsetMins = offset,
-                        subTaskTitles = subs
+                        subTaskTitles = subs,
+                        recurrence = recurrence
                     )
                 },
                 onRequestNotificationPermission = requestNotificationsIfNeeded

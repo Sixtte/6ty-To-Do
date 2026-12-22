@@ -34,6 +34,10 @@
             android:exported="false" />
 
         <receiver
+            android:name=".reminders.NotificationActionReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".reminders.BootRescheduleReceiver"
             android:exported="true">
             <intent-filter>
@@ -41,6 +45,20 @@
                 <action android:name="android.intent.action.TIMEZONE_CHANGED" />
                 <action android:name="android.intent.action.TIME_SET" />
             </intent-filter>
+        </receiver>
+
+        <receiver
+            android:name=".widget.SixtyWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.example.widget.ACTION_REFRESH" />
+                <action android:name="com.example.widget.ACTION_COMPLETE_TASK" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/sixty_widget_info" />
         </receiver>
     </application>
 

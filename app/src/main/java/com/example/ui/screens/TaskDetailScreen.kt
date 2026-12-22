@@ -42,10 +42,13 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -77,6 +80,7 @@ import androidx.compose.ui.unit.dp
 import com.example.data.CategoryEntity
 import com.example.data.DateUtils
 import com.example.data.Priority
+import com.example.data.RecurrenceRule
 import com.example.data.ReminderOffset
 import com.example.data.SubTaskEntity
 import com.example.data.TaskEntity
@@ -117,6 +121,7 @@ fun TaskDetailScreen(
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var showDatePicker by remember { mutableStateOf(false) }
     var showTimePicker by remember { mutableStateOf(false) }
+    var showRecurrenceMenu by remember { mutableStateOf(false) }
 
     val morphBg by animateColorAsState(
         targetValue = colors.fillFor(task.priorityEnum),
@@ -231,7 +236,7 @@ fun TaskDetailScreen(
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     Row(
-                        verticalAlignment = Alignment.Top,
+                        verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Box(
@@ -266,53 +271,24 @@ fun TaskDetailScreen(
                             }
                         }
 
-                        Column(modifier = Modifier.weight(1f)) {
-                            BasicTextField(
-                                value = titleText,
-                                onValueChange = {
-                                    titleText = it
-                                    if (it.isNotBlank()) onUpdateTask(task.copy(title = it))
-                                },
-                                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                                textStyle = MaterialTheme.typography.headlineSmall.copy(
-                                    color = colors.ragInk,
-                                    fontWeight = FontWeight.Bold,
-                                    textDecoration = if (task.isCompleted) TextDecoration.LineThrough else TextDecoration.None
-                                ),
-                                cursorBrush = SolidColor(colors.cobalt),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(top = 8.dp)
-                                    .testTag("detail_title_input")
-                            )
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Box(modifier = Modifier.fillMaxWidth()) {
-                                if (descText.isEmpty()) {
-                                    Text(
-                                        text = "Add notes or description…",
-                                        style = MaterialTheme.typography.bodyMedium.copy(
-                                            color = colors.ragInk.copy(alpha = 0.52f)
-                                        )
-                                    )
-                                }
-                                BasicTextField(
-                                    value = descText,
-                                    onValueChange = {
-                                        descText = it
-                                        onUpdateTask(task.copy(description = it.ifBlank { null }))
-                                    },
-                                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                                    textStyle = MaterialTheme.typography.bodyMedium.copy(
-                                        color = colors.ragInk.copy(alpha = 0.88f)
-                                    ),
-                                    cursorBrush = SolidColor(colors.cobalt),
-                                    minLines = 2,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("detail_description_input")
-                                )
-                            }
-                        }
+                        BasicTextField(
+                            value = titleText,
+                            onValueChange = {
+                                titleText = it
+                                if (it.isNotBlank()) onUpdateTask(task.copy(title = it))
+                            },
+                            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                            textStyle = MaterialTheme.typography.headlineSmall.copy(
+                                color = colors.ragInk,
+                                fontWeight = FontWeight.Bold,
+                                textDecoration = if (task.isCompleted) TextDecoration.LineThrough else TextDecoration.None
+                            ),
+                            cursorBrush = SolidColor(colors.cobalt),
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(top = 2.dp)
+                                .testTag("detail_title_input")
+                        )
                     }
 
                     Row(
@@ -327,7 +303,7 @@ fun TaskDetailScreen(
                                 colors.card.copy(alpha = if (colors.isDark) 0.55f else 0.78f)
                             }
                             val pillFg = if (selected) {
-                                if (colors.isDark) Color(0xFF0D131A) else Color.White
+                                if (colors.isDark) colors.canvas else Color.White
                             } else {
                                 colors.ink
                             }
@@ -372,187 +348,38 @@ fun TaskDetailScreen(
                             }
                         }
                     }
-                }
-            }
 
-            Surface(
-                shape = RoundedCornerShape(22.dp),
-                color = colors.card,
-                border = BorderStroke(1.dp, colors.pillBorder),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Rounded.FolderOpen, contentDescription = null, tint = colors.cobalt, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Category", style = MaterialTheme.typography.titleSmall.copy(color = colors.ink))
-                    }
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Row(
+                    HorizontalDivider(color = colors.ragInk.copy(alpha = 0.14f))
+
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            .padding(horizontal = 4.dp)
                     ) {
-                        categories.forEach { cat ->
-                            SelectablePill(
-                                label = cat.name,
-                                selected = task.categoryId == cat.id,
-                                onClick = { onUpdateTask(task.copy(categoryId = cat.id)) }
-                            )
-                        }
-                        SelectablePill(
-                            label = "None",
-                            selected = task.categoryId == null,
-                            onClick = { onUpdateTask(task.copy(categoryId = null)) }
-                        )
-                        Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            color = colors.cobalt.copy(alpha = 0.12f),
-                            border = BorderStroke(1.dp, colors.cobalt.copy(alpha = 0.3f)),
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .clip(RoundedCornerShape(16.dp))
-                                .clickable { showCreateCategory = true }
-                                .testTag("detail_new_category_chip")
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(Icons.Rounded.Add, contentDescription = null, tint = colors.cobalt, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text("New", style = MaterialTheme.typography.labelLarge.copy(color = colors.cobalt))
-                            }
-                        }
-                    }
-                }
-            }
-
-            Surface(
-                shape = RoundedCornerShape(22.dp),
-                color = colors.card,
-                border = BorderStroke(1.dp, colors.pillBorder),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(12.dp))
-                                .clickable { openDatePicker() }
-                                .padding(vertical = 8.dp)
-                                .testTag("detail_due_date_row")
-                        ) {
-                            Icon(Icons.Rounded.CalendarToday, contentDescription = null, tint = colors.cobalt, modifier = Modifier.size(19.dp))
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Column {
-                                Text("Due Date", style = MaterialTheme.typography.labelMedium.copy(color = colors.mutedInk))
-                                Text(
-                                    text = if (!task.dueDate.isNullOrBlank()) {
-                                        "${DateUtils.formatLongDate(task.dueDate)} (${task.dueDate})"
-                                    } else {
-                                        "No date set"
-                                    },
-                                    style = MaterialTheme.typography.bodyLarge.copy(
-                                        color = if (task.dueDate != null) colors.ink else colors.mutedInk,
-                                        fontFeatureSettings = "tnum"
-                                    )
-                                )
-                            }
-                        }
-                        if (task.dueDate != null) {
-                            IconButton(
-                                onClick = {
-                                    onUpdateTask(task.copy(dueDate = null, dueTime = null, reminderOffsetMins = null))
-                                }
-                            ) {
-                                Icon(Icons.Rounded.Close, contentDescription = "Clear due date", tint = colors.mutedInk, modifier = Modifier.size(18.dp))
-                            }
-                        }
-                    }
-
-                    HorizontalDivider(color = colors.divider, modifier = Modifier.padding(vertical = 4.dp))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(12.dp))
-                                .clickable { openTimePicker() }
-                                .padding(vertical = 8.dp)
-                                .testTag("detail_due_time_row")
-                        ) {
-                            Icon(Icons.Rounded.Schedule, contentDescription = null, tint = colors.cobalt, modifier = Modifier.size(19.dp))
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Column {
-                                Text("Due Time (optional)", style = MaterialTheme.typography.labelMedium.copy(color = colors.mutedInk))
-                                Text(
-                                    text = if (!task.dueTime.isNullOrBlank()) {
-                                        DateUtils.formatFriendlyTime(task.dueTime)
-                                    } else {
-                                        "Add time to enable reminder"
-                                    },
-                                    style = MaterialTheme.typography.bodyLarge.copy(
-                                        color = if (task.dueTime != null) colors.ink else colors.mutedInk,
-                                        fontFeatureSettings = "tnum"
-                                    )
-                                )
-                            }
-                        }
-                        if (task.dueTime != null) {
-                            IconButton(onClick = { onUpdateTask(task.copy(dueTime = null, reminderOffsetMins = null)) }) {
-                                Icon(Icons.Rounded.Close, contentDescription = "Clear due time", tint = colors.mutedInk, modifier = Modifier.size(18.dp))
-                            }
-                        }
-                    }
-
-                    if (!task.dueTime.isNullOrBlank()) {
-                        HorizontalDivider(color = colors.divider, modifier = Modifier.padding(vertical = 6.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Rounded.NotificationsActive, contentDescription = null, tint = colors.cobalt, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
+                        if (descText.isEmpty()) {
                             Text(
-                                text = "Remind me: ${ReminderOffset.formatCustom(task.reminderOffsetMins)}",
-                                style = MaterialTheme.typography.titleSmall.copy(color = colors.ink)
+                                text = "Add notes or description…",
+                                style = MaterialTheme.typography.bodyMedium.copy(
+                                    color = colors.ragInk.copy(alpha = 0.52f)
+                                )
                             )
                         }
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Row(
+                        BasicTextField(
+                            value = descText,
+                            onValueChange = {
+                                descText = it
+                                onUpdateTask(task.copy(description = it.ifBlank { null }))
+                            },
+                            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                            textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                color = colors.ragInk.copy(alpha = 0.88f)
+                            ),
+                            cursorBrush = SolidColor(colors.cobalt),
+                            minLines = 2,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            ReminderOffset.entries.forEach { preset ->
-                                SelectablePill(
-                                    label = preset.label,
-                                    selected = task.reminderOffsetMins == preset.minutes,
-                                    onClick = {
-                                        if (preset.minutes != null) onRequestNotificationPermission()
-                                        onUpdateTask(task.copy(reminderOffsetMins = preset.minutes))
-                                    }
-                                )
-                            }
-                            val isCustom = task.reminderOffsetMins != null &&
-                                ReminderOffset.entries.none { it.minutes == task.reminderOffsetMins }
-                            SelectablePill(
-                                label = "Custom…",
-                                selected = isCustom,
-                                onClick = { showCustomReminderDialog = true }
-                            )
-                        }
+                                .testTag("detail_description_input")
+                        )
                     }
                 }
             }
@@ -687,6 +514,283 @@ fun TaskDetailScreen(
                             modifier = Modifier.testTag("detail_add_subtask_button")
                         ) {
                             Icon(Icons.Rounded.Add, contentDescription = "Add sub-task")
+                        }
+                    }
+                }
+            }
+
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = colors.card,
+                border = BorderStroke(1.dp, colors.pillBorder),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.FolderOpen, contentDescription = null, tint = colors.cobalt, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Category", style = MaterialTheme.typography.titleSmall.copy(color = colors.ink))
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        categories.forEach { cat ->
+                            SelectablePill(
+                                label = cat.name,
+                                selected = task.categoryId == cat.id,
+                                onClick = { onUpdateTask(task.copy(categoryId = cat.id)) }
+                            )
+                        }
+                        SelectablePill(
+                            label = "None",
+                            selected = task.categoryId == null,
+                            onClick = { onUpdateTask(task.copy(categoryId = null)) }
+                        )
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = colors.cobalt.copy(alpha = 0.12f),
+                            border = BorderStroke(1.dp, colors.cobalt.copy(alpha = 0.3f)),
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .clip(RoundedCornerShape(16.dp))
+                                .clickable { showCreateCategory = true }
+                                .testTag("detail_new_category_chip")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(Icons.Rounded.Add, contentDescription = null, tint = colors.cobalt, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("New", style = MaterialTheme.typography.labelLarge.copy(color = colors.cobalt))
+                            }
+                        }
+                    }
+                }
+            }
+
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = colors.card,
+                border = BorderStroke(1.dp, colors.pillBorder),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .clickable { openDatePicker() }
+                                        .padding(vertical = 8.dp)
+                                        .testTag("detail_due_date_row")
+                                ) {
+                                    Icon(Icons.Rounded.CalendarToday, contentDescription = null, tint = colors.cobalt, modifier = Modifier.size(19.dp))
+                                    Spacer(modifier = Modifier.width(12.dp))
+                                    Column {
+                                        Text("Due Date", style = MaterialTheme.typography.labelMedium.copy(color = colors.mutedInk))
+                                        Text(
+                                            text = if (!task.dueDate.isNullOrBlank()) {
+                                                DateUtils.formatLongDate(task.dueDate)
+                                            } else {
+                                                "No date set"
+                                            },
+                                            style = MaterialTheme.typography.bodyLarge.copy(
+                                                color = if (task.dueDate != null) colors.ink else colors.mutedInk,
+                                                fontFeatureSettings = "tnum"
+                                            )
+                                        )
+                                    }
+                                }
+                                if (task.dueDate != null) {
+                                    IconButton(
+                                        onClick = {
+                                            onUpdateTask(task.copy(dueDate = null, dueTime = null, reminderOffsetMins = null))
+                                        }
+                                    ) {
+                                        Icon(Icons.Rounded.Close, contentDescription = "Clear due date", tint = colors.mutedInk, modifier = Modifier.size(18.dp))
+                                    }
+                                }
+                            }
+
+                            HorizontalDivider(color = colors.divider, modifier = Modifier.padding(vertical = 4.dp))
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .clickable { openTimePicker() }
+                                        .padding(vertical = 8.dp)
+                                        .testTag("detail_due_time_row")
+                                ) {
+                                    Icon(Icons.Rounded.Schedule, contentDescription = null, tint = colors.cobalt, modifier = Modifier.size(19.dp))
+                                    Spacer(modifier = Modifier.width(12.dp))
+                                    Column {
+                                        Text("Due Time (optional)", style = MaterialTheme.typography.labelMedium.copy(color = colors.mutedInk))
+                                        Text(
+                                            text = if (!task.dueTime.isNullOrBlank()) {
+                                                DateUtils.formatFriendlyTime(task.dueTime)
+                                            } else {
+                                                "Add time for reminder"
+                                            },
+                                            style = MaterialTheme.typography.bodyLarge.copy(
+                                                color = if (task.dueTime != null) colors.ink else colors.mutedInk,
+                                                fontFeatureSettings = "tnum"
+                                            )
+                                        )
+                                    }
+                                }
+                                if (task.dueTime != null) {
+                                    IconButton(onClick = { onUpdateTask(task.copy(dueTime = null, reminderOffsetMins = null)) }) {
+                                        Icon(Icons.Rounded.Close, contentDescription = "Clear due time", tint = colors.mutedInk, modifier = Modifier.size(18.dp))
+                                    }
+                                }
+                            }
+                        }
+
+                        // Recurrence icon button sitting beside Due Date / Due Time
+                        Box {
+                            val isRepeating = task.recurrenceEnum != RecurrenceRule.NONE
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = if (isRepeating) colors.cobalt else colors.canvas,
+                                    border = BorderStroke(1.dp, if (isRepeating) colors.cobalt else colors.pillBorder),
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .clickable { showRecurrenceMenu = true }
+                                        .testTag("detail_repeat_button")
+                                ) {
+                                    Box(
+                                        modifier = Modifier.size(48.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Repeat,
+                                            contentDescription = if (isRepeating) {
+                                                "Repeat: ${task.recurrenceEnum.label}"
+                                            } else {
+                                                "Set repeat schedule"
+                                            },
+                                            tint = if (isRepeating) Color.White else colors.cobalt,
+                                            modifier = Modifier.size(21.dp)
+                                        )
+                                    }
+                                }
+                                if (isRepeating) {
+                                    Text(
+                                        text = task.recurrenceEnum.shortLabel,
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            color = colors.cobalt,
+                                            fontWeight = FontWeight.SemiBold
+                                        ),
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+
+                            DropdownMenu(
+                                expanded = showRecurrenceMenu,
+                                onDismissRequest = { showRecurrenceMenu = false },
+                                containerColor = colors.card
+                            ) {
+                                RecurrenceRule.entries.forEach { rule ->
+                                    val selected = task.recurrenceEnum == rule
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                text = rule.label,
+                                                style = MaterialTheme.typography.bodyMedium.copy(
+                                                    color = if (selected) colors.cobalt else colors.ink,
+                                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
+                                                )
+                                            )
+                                        },
+                                        trailingIcon = if (selected) {
+                                            {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.Check,
+                                                    contentDescription = null,
+                                                    tint = colors.cobalt,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            }
+                                        } else null,
+                                        onClick = {
+                                            val updatedDate = if (rule != RecurrenceRule.NONE && task.dueDate == null) {
+                                                DateUtils.todayKey()
+                                            } else {
+                                                task.dueDate
+                                            }
+                                            onUpdateTask(task.copy(recurrence = rule.dbValue, dueDate = updatedDate))
+                                            showRecurrenceMenu = false
+                                        },
+                                        modifier = Modifier.testTag("detail_repeat_${rule.dbValue}")
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    if (!task.dueTime.isNullOrBlank()) {
+                        HorizontalDivider(color = colors.divider, modifier = Modifier.padding(vertical = 6.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Rounded.NotificationsActive, contentDescription = null, tint = colors.cobalt, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Remind me: ${ReminderOffset.formatCustom(task.reminderOffsetMins)}",
+                                style = MaterialTheme.typography.titleSmall.copy(color = colors.ink)
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            ReminderOffset.entries.forEach { preset ->
+                                SelectablePill(
+                                    label = preset.label,
+                                    selected = task.reminderOffsetMins == preset.minutes,
+                                    onClick = {
+                                        if (preset.minutes != null) onRequestNotificationPermission()
+                                        onUpdateTask(task.copy(reminderOffsetMins = preset.minutes))
+                                    }
+                                )
+                            }
+                            val isCustom = task.reminderOffsetMins != null &&
+                                ReminderOffset.entries.none { it.minutes == task.reminderOffsetMins }
+                            SelectablePill(
+                                label = "Custom…",
+                                selected = isCustom,
+                                onClick = { showCustomReminderDialog = true }
+                            )
                         }
                     }
                 }

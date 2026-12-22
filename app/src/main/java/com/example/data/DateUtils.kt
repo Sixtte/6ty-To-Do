@@ -32,6 +32,12 @@ data class YearMonthKey(val year: Int, val monthZeroBased: Int) {
     }
 }
 
+enum class CompletedBucket(val order: Int, val label: String) {
+    TODAY(0, "Today"),
+    THIS_WEEK(1, "This week"),
+    EARLIER(2, "Earlier")
+}
+
 object DateUtils {
     private fun isoDateFormat(): SimpleDateFormat =
         SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { isLenient = false }
@@ -110,6 +116,33 @@ object DateUtils {
         )
     }
 
+    /**
+     * Computes the next scheduled YYYY-MM-DD key for a recurring task.
+     */
+    fun nextOccurrenceDateKey(baseDateKey: String?, rule: RecurrenceRule, referenceToday: String = todayKey()): String? {
+        if (rule == RecurrenceRule.NONE) return null
+        val anchorKey = if (!baseDateKey.isNullOrBlank()) baseDateKey else referenceToday
+        val cal = parseDateKey(anchorKey) ?: parseDateKey(referenceToday) ?: Calendar.getInstance()
+        when (rule) {
+            RecurrenceRule.NONE -> return null
+            RecurrenceRule.DAILY -> cal.add(Calendar.DAY_OF_YEAR, 1)
+            RecurrenceRule.WEEKDAYS -> {
+                do {
+                    cal.add(Calendar.DAY_OF_YEAR, 1)
+                } while (cal.get(Calendar.DAY_OF_WEEK) == Calendar.SATURDAY ||
+                    cal.get(Calendar.DAY_OF_WEEK) == Calendar.SUNDAY
+                )
+            }
+            RecurrenceRule.WEEKLY -> cal.add(Calendar.DAY_OF_YEAR, 7)
+            RecurrenceRule.MONTHLY -> cal.add(Calendar.MONTH, 1)
+        }
+        return formatDateKey(
+            cal.get(Calendar.YEAR),
+            cal.get(Calendar.MONTH),
+            cal.get(Calendar.DAY_OF_MONTH)
+        )
+    }
+
     fun formatUpcomingGroupDate(dateKey: String): String {
         val today = todayKey()
         val tomorrow = plusDaysKey(today, 1)
@@ -135,8 +168,7 @@ object DateUtils {
             val cal = Calendar.getInstance().apply { time = date }
             val dayKey = isoDateFormat().format(date)
             val today = todayKey()
-            val yesterdayCal = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, -1) }
-            val yesterday = isoDateFormat().format(yesterdayCal.time)
+            val yesterday = plusDaysKey(today, -1)
             when (dayKey) {
                 today -> "Today"
                 yesterday -> "Yesterday"
@@ -147,9 +179,66 @@ object DateUtils {
         }
     }
 
-    fun completedSortDayKey(isoUtc: String?): String {
+    fun completedLocalDayKey(isoUtc: String?): String {
         if (isoUtc.isNullOrBlank()) return "0000-00-00"
-        return isoUtc.take(10)
+        return try {
+            val date = isoUtcDateTimeFormat().parse(isoUtc) ?: return isoUtc.take(10)
+            isoDateFormat().format(date)
+        } catch (_: Exception) {
+            isoUtc.take(10)
+        }
+    }
+
+    fun completedSortDayKey(isoUtc: String?): String = completedLocalDayKey(isoUtc)
+
+    fun completedBucketFor(isoUtc: String?, referenceToday: String = todayKey()): CompletedBucket {
+        val dayKey = completedLocalDayKey(isoUtc)
+        if (dayKey == referenceToday) return CompletedBucket.TODAY
+        val weekStartKey = plusDaysKey(referenceToday, -6)
+        return if (dayKey >= weekStartKey && dayKey <= referenceToday) {
+            CompletedBucket.THIS_WEEK
+        } else {
+            CompletedBucket.EARLIER
+        }
+    }
+
+    fun computeStreakDays(completedIsoDates: List<String?>, referenceToday: String = todayKey()): Int {
+        val days = completedIsoDates
+            .map { completedLocalDayKey(it) }
+            .filter { it != "0000-00-00" && it <= referenceToday }
+            .toSet()
+        if (days.isEmpty()) return 0
+
+        var cursor = if (referenceToday in days) {
+            referenceToday
+        } else {
+            val yesterday = plusDaysKey(referenceToday, -1)
+            if (yesterday in days) yesterday else return 0
+        }
+
+        var streak = 0
+        while (cursor in days) {
+            streak++
+            cursor = plusDaysKey(cursor, -1)
+        }
+        return streak
+    }
+
+    fun weeklyCompletionSeries(
+        completedIsoDates: List<String?>,
+        referenceToday: String = todayKey()
+    ): List<Pair<String, Int>> {
+        val countsByDay = completedIsoDates
+            .map { completedLocalDayKey(it) }
+            .groupingBy { it }
+            .eachCount()
+        val labelFormat = SimpleDateFormat("EEE", Locale.getDefault())
+        return (6 downTo 0).map { daysAgo ->
+            val key = plusDaysKey(referenceToday, -daysAgo)
+            val cal = parseDateKey(key)
+            val shortLabel = cal?.let { labelFormat.format(it.time).take(1) } ?: "•"
+            shortLabel to (countsByDay[key] ?: 0)
+        }
     }
 
     /**
@@ -166,7 +255,6 @@ object DateUtils {
             set(Calendar.SECOND, 0)
             set(Calendar.MILLISECOND, 0)
         }
-        // Calendar.MONDAY = 2, ..., Calendar.SUNDAY = 1
         val dow = firstOfMonth.get(Calendar.DAY_OF_WEEK)
         val mondayOffset = if (dow == Calendar.SUNDAY) 6 else dow - Calendar.MONDAY
         val daysInMonth = firstOfMonth.getActualMaximum(Calendar.DAY_OF_MONTH)

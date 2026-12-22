@@ -17,6 +17,8 @@ object BackupManager {
                         put("name", cat.name)
                         put("sort_order", cat.sortOrder)
                         put("created_at", cat.createdAt)
+                        if (cat.colorHex != null) put("color_hex", cat.colorHex) else put("color_hex", JSONObject.NULL)
+                        if (cat.iconName != null) put("icon_name", cat.iconName) else put("icon_name", JSONObject.NULL)
                     })
                 }
             })
@@ -37,6 +39,7 @@ object BackupManager {
                         put("sort_order", task.sortOrder)
                         put("created_at", task.createdAt)
                         if (task.completedAt != null) put("completed_at", task.completedAt) else put("completed_at", JSONObject.NULL)
+                        put("recurrence", task.recurrence)
                     })
                 }
             })
@@ -69,6 +72,7 @@ object BackupManager {
                 put("theme_mode", payload.preferences.themeMode.dbValue)
                 put("swipe_left_action", payload.preferences.swipeLeftAction.dbValue)
                 put("swipe_right_action", payload.preferences.swipeRightAction.dbValue)
+                put("show_priority_badges", payload.preferences.showPriorityBadges)
             })
         }
         return root.toString(2)
@@ -85,7 +89,9 @@ object BackupManager {
                     id = obj.getString("id"),
                     name = obj.getString("name"),
                     sortOrder = obj.optDouble("sort_order", i.toDouble()),
-                    createdAt = obj.optString("created_at", DateUtils.nowIsoUtc())
+                    createdAt = obj.optString("created_at", DateUtils.nowIsoUtc()),
+                    colorHex = obj.optNullableString("color_hex"),
+                    iconName = obj.optNullableString("icon_name")
                 )
             )
         }
@@ -108,7 +114,8 @@ object BackupManager {
                     isCompleted = obj.optBoolean("is_completed", false),
                     sortOrder = obj.optDouble("sort_order", i.toDouble()),
                     createdAt = obj.optString("created_at", DateUtils.nowIsoUtc()),
-                    completedAt = obj.optNullableString("completed_at")
+                    completedAt = obj.optNullableString("completed_at"),
+                    recurrence = RecurrenceRule.fromDb(obj.optNullableString("recurrence")).dbValue
                 )
             )
         }
@@ -150,11 +157,12 @@ object BackupManager {
                     ?: prefsObj?.optNullableString("task_swipe_right")
                     ?: prefsObj?.optNullableString("category_swipe_right"),
                 fallback = SwipeAction.MANAGE
-            )
+            ),
+            showPriorityBadges = prefsObj?.optBoolean("show_priority_badges", false) ?: false
         )
 
         return BackupPayload(
-            version = root.optInt("version", 1),
+            version = root.optInt("version", 2),
             exportedAt = root.optString("exported_at", DateUtils.nowIsoUtc()),
             categories = categories,
             tasks = tasks,

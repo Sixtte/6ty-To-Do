@@ -65,6 +65,9 @@ interface SixtyDao {
     @Query("SELECT * FROM tasks ORDER BY sort_order ASC, created_at ASC")
     suspend fun getAllTasksOnce(): List<TaskEntity>
 
+    @Query("SELECT * FROM tasks WHERE is_completed = 0 ORDER BY due_date ASC, due_time ASC, sort_order ASC")
+    suspend fun getActiveTasksOnce(): List<TaskEntity>
+
     @Query("SELECT * FROM tasks WHERE is_completed = 0 AND due_date IS NOT NULL AND due_time IS NOT NULL AND reminder_offset_mins IS NOT NULL")
     suspend fun getTasksWithRemindersOnce(): List<TaskEntity>
 
@@ -102,8 +105,14 @@ interface SixtyDao {
     @Query("UPDATE tasks SET category_id = :targetCategoryId WHERE category_id = :sourceCategoryId")
     suspend fun moveAllTasksToCategory(sourceCategoryId: String, targetCategoryId: String?)
 
+    @Query("UPDATE tasks SET due_date = :todayKey WHERE is_completed = 0 AND due_date IS NOT NULL AND due_date < :todayKey")
+    suspend fun rescheduleOverdueTasks(todayKey: String): Int
+
     @Query("DELETE FROM tasks WHERE is_completed = 1")
     suspend fun clearAllCompletedTasks()
+
+    @Query("DELETE FROM tasks WHERE is_completed = 1 AND (completed_at IS NULL OR substr(completed_at, 1, 10) < :cutoffDateKey)")
+    suspend fun clearCompletedTasksBefore(cutoffDateKey: String): Int
 
     // Sub-tasks
     @Query("SELECT * FROM subtasks ORDER BY sort_order ASC")

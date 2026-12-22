@@ -8,6 +8,7 @@ import com.example.data.AppPreferences
 import com.example.data.CategoryEntity
 import com.example.data.DateUtils
 import com.example.data.Priority
+import com.example.data.RecurrenceRule
 import com.example.data.SubTaskEntity
 import com.example.data.SwipeAction
 import com.example.data.TaskEntity
@@ -32,7 +33,7 @@ sealed interface QuickFilter {
 }
 
 sealed class PendingUndoAction {
-    data class CompleteTask(val task: TaskEntity) : PendingUndoAction()
+    data class CompleteTask(val task: TaskEntity, val spawnedTaskId: String? = null) : PendingUndoAction()
     data class DeleteTask(val snapshot: TaskWithSubTasks) : PendingUndoAction()
 }
 
@@ -62,6 +63,56 @@ data class HomeUiState(
                     if (trigger != null && trigger > now) task to trigger else null
                 }
                 .sortedBy { it.second }
+        }
+
+    val completedTodayCount: Int
+        get() {
+            val today = DateUtils.todayKey()
+            return completedTasks.count { DateUtils.completedLocalDayKey(it.task.completedAt) == today } +
+                pendingCompletedIds.size
+        }
+
+    val activeDueTodayCount: Int
+        get() {
+            val today = DateUtils.todayKey()
+            return activeTasks.count {
+                !pendingCompletedIds.contains(it.task.id) &&
+                    !it.task.dueDate.isNullOrBlank() &&
+                    it.task.dueDate <= today
+            }
+        }
+
+    val totalTodayTarget: Int
+        get() = completedTodayCount + activeDueTodayCount
+
+    val dailyProgressFraction: Float
+        get() {
+            val total = totalTodayTarget
+            return if (total <= 0) 0f else (completedTodayCount.toFloat() / total.toFloat()).coerceIn(0f, 1f)
+        }
+
+    val currentStreakDays: Int
+        get() {
+            val allDates = completedTasks.map { it.task.completedAt }.toMutableList()
+            if (pendingCompletedIds.isNotEmpty()) allDates.add(DateUtils.nowIsoUtc())
+            return DateUtils.computeStreakDays(allDates)
+        }
+
+    val weeklyCompletedCounts: List<Pair<String, Int>>
+        get() {
+            val allDates = completedTasks.map { it.task.completedAt }.toMutableList()
+            repeat(pendingCompletedIds.size) { allDates.add(DateUtils.nowIsoUtc()) }
+            return DateUtils.weeklyCompletionSeries(allDates)
+        }
+
+    val overdueActiveCount: Int
+        get() {
+            val today = DateUtils.todayKey()
+            return activeTasks.count {
+                !pendingCompletedIds.contains(it.task.id) &&
+                    !it.task.dueDate.isNullOrBlank() &&
+                    it.task.dueDate < today
+            }
         }
 }
 
@@ -102,7 +153,6 @@ class SixtyViewModel(application: Application) : AndroidViewModel(application) {
         val pendingIds = values[6] as Set<String>
         val undoBanner = values[7] as UndoBannerState?
 
-        // Clean up filter if selected category was deleted
         val safeFilter = if (activeFilter is QuickFilter.ByCategory &&
             categories.none { it.id == activeFilter.categoryId }
         ) {
@@ -147,17 +197,31 @@ class SixtyViewModel(application: Application) : AndroidViewModel(application) {
     fun observeTask(taskId: String) = repository.observeTask(taskId)
 
     // --- Categories ---
-    fun createCategory(name: String, onCreated: ((CategoryEntity) -> Unit)? = null) {
+    fun createCategory(
+        name: String,
+        colorHex: String? = null,
+        iconName: String? = null,
+        onCreated: ((CategoryEntity) -> Unit)? = null
+    ) {
         val trimmed = name.trim()
         if (trimmed.isEmpty()) return
         viewModelScope.launch {
-            val cat = repository.createCategory(trimmed)
+            val cat = repository.createCategory(trimmed, colorHex, iconName)
             onCreated?.invoke(cat)
         }
     }
 
     fun renameCategory(category: CategoryEntity, newName: String) {
         viewModelScope.launch { repository.renameCategory(category, newName) }
+    }
+
+    fun updateCategoryStyle(
+        category: CategoryEntity,
+        newName: String? = null,
+        colorHex: String?,
+        iconName: String?
+    ) {
+        viewModelScope.launch { repository.updateCategoryStyle(category, newName, colorHex, iconName) }
     }
 
     fun reorderCategories(ordered: List<CategoryEntity>) {
@@ -182,6 +246,7 @@ class SixtyViewModel(application: Application) : AndroidViewModel(application) {
         dueTime: String? = null,
         reminderOffsetMins: Int? = null,
         subTaskTitles: List<String> = emptyList(),
+        recurrence: RecurrenceRule = RecurrenceRule.NONE,
         onCreated: ((TaskEntity) -> Unit)? = null
     ) {
         if (title.isBlank()) return
@@ -194,7 +259,8 @@ class SixtyViewModel(application: Application) : AndroidViewModel(application) {
                 dueDate = dueDate,
                 dueTime = dueTime,
                 reminderOffsetMins = reminderOffsetMins,
-                subTaskTitles = subTaskTitles
+                subTaskTitles = subTaskTitles,
+                recurrence = recurrence
             )
             onCreated?.invoke(task)
         }
@@ -213,13 +279,17 @@ class SixtyViewModel(application: Application) : AndroidViewModel(application) {
         updateTask(task.copy(priority = next.dbValue))
     }
 
-    /**
-     * One-tap check-off with 4.5s Undo toast safety net.
-     * Commits completion immediately after toast expires (or immediately if another task is checked).
-     */
+    fun rescheduleAllOverdueToToday() {
+        viewModelScope.launch {
+            val moved = repository.rescheduleAllOverdueToToday()
+            if (moved > 0) {
+                showInfoToast(if (moved == 1) "Moved 1 overdue task to Today" else "Moved $moved overdue tasks to Today")
+            }
+        }
+    }
+
     fun triggerCompleteTask(task: TaskEntity) {
         if (_pendingCompletedIds.value.contains(task.id)) {
-            // Tapping again before Undo elapses restores it immediately
             undoCurrentAction()
             return
         }
@@ -227,9 +297,10 @@ class SixtyViewModel(application: Application) : AndroidViewModel(application) {
 
         pendingUndo = PendingUndoAction.CompleteTask(task)
         _pendingCompletedIds.update { it + task.id }
+        val repeatNote = if (task.recurrenceEnum != RecurrenceRule.NONE) " · next scheduled" else ""
         _undoBanner.value = UndoBannerState(
             id = UUID.randomUUID().toString(),
-            message = "Completed \"${task.title}\"",
+            message = "Completed \"${task.title}\"$repeatNote",
             actionLabel = "Undo"
         )
 
@@ -268,7 +339,7 @@ class SixtyViewModel(application: Application) : AndroidViewModel(application) {
             is PendingUndoAction.CompleteTask -> {
                 _pendingCompletedIds.update { it - action.task.id }
                 viewModelScope.launch {
-                    repository.restoreTaskExact(action.task)
+                    repository.restoreTaskExact(action.task, action.spawnedTaskId)
                 }
             }
             is PendingUndoAction.DeleteTask -> {
@@ -315,6 +386,19 @@ class SixtyViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             repository.clearAllCompleted()
             showInfoToast("Cleared completed tasks")
+        }
+    }
+
+    fun clearOlderCompleted() {
+        viewModelScope.launch {
+            val count = repository.clearCompletedOlderThanDays(7)
+            showInfoToast(
+                when (count) {
+                    0 -> "No completed tasks older than 7 days"
+                    1 -> "Cleared 1 older task"
+                    else -> "Cleared $count older tasks"
+                }
+            )
         }
     }
 
@@ -389,6 +473,10 @@ class SixtyViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setSwipeRightAction(action: SwipeAction) {
         viewModelScope.launch { repository.setSwipeRightAction(action) }
+    }
+
+    fun setShowPriorityBadges(enabled: Boolean) {
+        viewModelScope.launch { repository.setShowPriorityBadges(enabled) }
     }
 
     // --- Backup / Restore ---

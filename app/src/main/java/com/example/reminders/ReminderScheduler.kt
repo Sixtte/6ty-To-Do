@@ -19,6 +19,10 @@ class ReminderScheduler(private val context: Context) {
         const val EXTRA_TASK_TITLE = "extra_task_title"
         const val EXTRA_TASK_PRIORITY = "extra_task_priority"
         const val EXTRA_NOTIFICATION_ID = "extra_notification_id"
+        const val EXTRA_OPEN_QUICK_ADD = "extra_open_quick_add"
+        const val EXTRA_SNOOZE_MINUTES = "extra_snooze_minutes"
+        const val ACTION_NOTIFICATION_COMPLETE = "com.example.ACTION_NOTIFICATION_COMPLETE"
+        const val ACTION_NOTIFICATION_SNOOZE = "com.example.ACTION_NOTIFICATION_SNOOZE"
         private const val MAX_QUEUED_REMINDERS = 60
 
         fun ensureChannel(context: Context) {
@@ -67,7 +71,18 @@ class ReminderScheduler(private val context: Context) {
         ensureChannel(context)
         val notifId = task.notificationId ?: notificationIdForTask(task.id)
         val pendingIntent = buildPendingIntent(task, notifId)
+        return scheduleExactOrFallback(triggerAt, pendingIntent)
+    }
 
+    fun scheduleSnooze(task: TaskEntity, minutes: Int): Boolean {
+        ensureChannel(context)
+        val notifId = task.notificationId ?: notificationIdForTask(task.id)
+        val triggerAt = System.currentTimeMillis() + minutes * 60_000L
+        val pendingIntent = buildPendingIntent(task, notifId)
+        return scheduleExactOrFallback(triggerAt, pendingIntent)
+    }
+
+    private fun scheduleExactOrFallback(triggerAt: Long, pendingIntent: PendingIntent): Boolean {
         return try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 if (alarmManager.canScheduleExactAlarms()) {
@@ -120,7 +135,6 @@ class ReminderScheduler(private val context: Context) {
             }
             .sortedBy { it.second }
 
-        // Schedule soonest 60 reminders, cancel any beyond
         candidates.take(MAX_QUEUED_REMINDERS).forEach { (task, _) ->
             scheduleForTask(task)
         }

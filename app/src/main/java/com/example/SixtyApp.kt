@@ -5,6 +5,7 @@ import com.example.data.PreferencesStore
 import com.example.data.SixtyDatabase
 import com.example.data.SixtyRepository
 import com.example.reminders.ReminderScheduler
+import com.example.widget.SixtyWidgetProvider
 
 class SixtyApp : Application() {
     lateinit var repository: SixtyRepository
@@ -16,6 +17,11 @@ class SixtyApp : Application() {
         val db = SixtyDatabase.getInstance(this)
         val prefs = PreferencesStore(this)
         val scheduler = ReminderScheduler(this)
-        repository = SixtyRepository(db.sixtyDao(), prefs, scheduler)
+        repository = SixtyRepository(
+            dao = db.sixtyDao(),
+            prefsStore = prefs,
+            reminderScheduler = scheduler,
+            onTasksChanged = { SixtyWidgetProvider.refreshAll(this) }
+        )
     }
 }

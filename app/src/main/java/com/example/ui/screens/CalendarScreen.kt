@@ -104,6 +104,7 @@ fun CalendarScreen(
     onMoveTaskToCategory: (TaskEntity, String?, Boolean) -> Unit = { _, _, _ -> },
     onDeleteTask: (TaskWithSubTasks) -> Unit = {},
     onCycleTaskPriority: (TaskEntity) -> Unit = {},
+    onMoveAllOverdueToToday: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val colors = SixtyTheme.colors
@@ -458,6 +459,50 @@ fun CalendarScreen(
                 }
             }
 
+            if (state.overdueActiveCount > 0) {
+                item(key = "overdue_catchup_banner") {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = colors.ragRedMuted,
+                        border = BorderStroke(1.dp, colors.ragRedBorder),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("calendar_overdue_banner")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 14.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = if (state.overdueActiveCount == 1) {
+                                    "1 overdue task"
+                                } else {
+                                    "${state.overdueActiveCount} overdue tasks"
+                                },
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    color = colors.ragRedDot,
+                                    fontWeight = FontWeight.Bold
+                                ),
+                                modifier = Modifier.weight(1f)
+                            )
+                            TextButton(
+                                onClick = onMoveAllOverdueToToday,
+                                modifier = Modifier.testTag("calendar_move_overdue_button")
+                            ) {
+                                Text(
+                                    text = "Move to Today",
+                                    color = colors.cobalt,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
             if (upcomingGroups.isEmpty()) {
                 item(key = "empty_upcoming") {
                     Surface(
@@ -701,6 +746,8 @@ fun CalendarScreen(
                             ) {
                                 PastelTaskRow(
                                     task = task,
+                                    subTasks = item.subTasks,
+                                    showPriorityBadge = state.preferences.showPriorityBadges,
                                     pendingCompleted = state.pendingCompletedIds.contains(task.id),
                                     isDragging = isDragging,
                                     onCheckToggle = { onTaskCompleteToggle(task) },

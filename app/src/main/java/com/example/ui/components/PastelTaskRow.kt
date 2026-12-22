@@ -5,6 +5,7 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -21,6 +22,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Checklist
+import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -36,6 +39,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
@@ -46,7 +50,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.data.DateUtils
+import com.example.data.Priority
+import com.example.data.RecurrenceRule
+import com.example.data.SubTaskEntity
 import com.example.data.TaskEntity
 import com.example.ui.theme.SixtyTheme
 
@@ -56,6 +64,8 @@ fun PastelTaskRow(
     onCheckToggle: () -> Unit,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    subTasks: List<SubTaskEntity> = emptyList(),
+    showPriorityBadge: Boolean = false,
     pendingCompleted: Boolean = false,
     isDragging: Boolean = false,
     mutedStyle: Boolean = false,
@@ -66,6 +76,7 @@ fun PastelTaskRow(
 ) {
     val colors = SixtyTheme.colors
     val priority = task.priorityEnum
+    val recurrence = task.recurrenceEnum
     val targetBg = if (mutedStyle) colors.mutedFillFor(priority) else colors.fillFor(priority)
     val bgColor by animateColorAsState(
         targetValue = targetBg,
@@ -95,6 +106,9 @@ fun PastelTaskRow(
         }
     }
 
+    val subDone = remember(subTasks) { subTasks.count { it.isCompleted } }
+    val subTotal = subTasks.size
+
     val a11yActions = remember(onMoveUp, onMoveDown, onOpenMoveDialog) {
         buildList {
             if (onMoveUp != null) add(CustomAccessibilityAction("Move up") { onMoveUp(); true })
@@ -122,6 +136,8 @@ fun PastelTaskRow(
                     if (descriptionText.isNotEmpty()) append(", $descriptionText")
                     append(", ")
                     append(priority.a11yLabel)
+                    if (recurrence != RecurrenceRule.NONE) append(", repeats ${recurrence.label}")
+                    if (subTotal > 0) append(", $subDone of $subTotal subtasks complete")
                     if (subtitle.isNotEmpty()) append(", due $subtitle")
                     if (checkedVisual) append(", completed")
                 }
@@ -228,30 +244,159 @@ fun PastelTaskRow(
                             .testTag("task_description_${task.id}")
                     )
                 }
-                if (subtitle.isNotEmpty()) {
-                    Text(
-                        text = subtitle,
-                        style = MaterialTheme.typography.bodySmall.copy(
-                            color = ink.copy(alpha = 0.68f),
-                            fontFeatureSettings = "tnum"
-                        ),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = if (descriptionText.isNotEmpty()) 2.dp else 0.dp)
-                    )
+                if (subtitle.isNotEmpty() || recurrence != RecurrenceRule.NONE || subTotal > 0) {
+                    Row(
+                        modifier = Modifier.padding(top = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (subtitle.isNotEmpty()) {
+                            Text(
+                                text = subtitle,
+                                style = MaterialTheme.typography.bodySmall.copy(
+                                    color = ink.copy(alpha = 0.72f),
+                                    fontFeatureSettings = "tnum"
+                                ),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        if (recurrence != RecurrenceRule.NONE) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(ink.copy(alpha = 0.08f))
+                                    .padding(horizontal = 6.dp, vertical = 1.dp)
+                                    .testTag("task_recurrence_badge_${task.id}")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Repeat,
+                                    contentDescription = "Repeats ${recurrence.label}",
+                                    tint = ink.copy(alpha = 0.78f),
+                                    modifier = Modifier.size(11.dp)
+                                )
+                                Text(
+                                    text = recurrence.shortLabel,
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        color = ink.copy(alpha = 0.78f),
+                                        fontSize = 10.sp,
+                                        lineHeight = 12.sp
+                                    ),
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                        if (subTotal > 0) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(ink.copy(alpha = 0.08f))
+                                    .padding(horizontal = 6.dp, vertical = 1.dp)
+                                    .testTag("task_subtask_badge_${task.id}")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Checklist,
+                                    contentDescription = "$subDone of $subTotal subtasks",
+                                    tint = ink.copy(alpha = 0.78f),
+                                    modifier = Modifier.size(11.dp)
+                                )
+                                Text(
+                                    text = "$subDone/$subTotal",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        color = ink.copy(alpha = 0.78f),
+                                        fontSize = 10.sp,
+                                        lineHeight = 12.sp,
+                                        fontFeatureSettings = "tnum"
+                                    ),
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
                 }
             }
 
-            Spacer(modifier = Modifier.width(10.dp))
+            Spacer(modifier = Modifier.width(8.dp))
 
-            Text(
-                text = priority.label,
-                style = MaterialTheme.typography.labelMedium.copy(
-                    color = ink.copy(alpha = 0.68f),
-                    fontWeight = FontWeight.SemiBold
-                ),
-                maxLines = 1
-            )
+            if (showPriorityBadge) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(ink.copy(alpha = 0.11f))
+                        .border(1.dp, ink.copy(alpha = 0.24f), RoundedCornerShape(10.dp))
+                        .padding(horizontal = 7.dp, vertical = 3.dp)
+                        .testTag("task_priority_badge_${task.id}")
+                ) {
+                    PriorityShapeMarker(
+                        priority = priority,
+                        color = colors.dotFor(priority),
+                        modifier = Modifier.size(9.dp)
+                    )
+                    Text(
+                        text = priority.badgeCode,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            color = ink,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 10.5.sp
+                        ),
+                        maxLines = 1
+                    )
+                }
+            } else {
+                Text(
+                    text = priority.label,
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        color = ink.copy(alpha = 0.68f),
+                        fontWeight = FontWeight.SemiBold
+                    ),
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PriorityShapeMarker(
+    priority: Priority,
+    color: Color,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        when (priority) {
+            Priority.RED -> {
+                // Upward triangle for High priority
+                val path = Path().apply {
+                    moveTo(w * 0.5f, 0f)
+                    lineTo(w, h)
+                    lineTo(0f, h)
+                    close()
+                }
+                drawPath(path, color = color)
+            }
+            Priority.AMBER -> {
+                // Diamond for Medium priority
+                val path = Path().apply {
+                    moveTo(w * 0.5f, 0f)
+                    lineTo(w, h * 0.5f)
+                    lineTo(w * 0.5f, h)
+                    lineTo(0f, h * 0.5f)
+                    close()
+                }
+                drawPath(path, color = color)
+            }
+            Priority.GREEN -> {
+                // Circle for Low priority
+                drawCircle(color = color)
+            }
         }
     }
 }

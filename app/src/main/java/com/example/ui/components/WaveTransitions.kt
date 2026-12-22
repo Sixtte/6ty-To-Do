@@ -30,16 +30,15 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import com.example.ui.theme.BrandEmerald
-import com.example.ui.theme.BrandGlowMint
-import com.example.ui.theme.BrandTeal
-import com.example.ui.theme.CobaltAccent
-import com.example.ui.theme.CobaltDeep
-import com.example.ui.theme.PeriwinkleWave
+import com.example.ui.theme.SixtyTheme
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
+
+private val LaunchCrimson = Color(0xFFD91B29)
+private val LaunchCrimsonGlow = Color(0xFFFF2E3B)
+private val LaunchCrimsonDeep = Color(0xFF96101B)
 
 fun isReduceMotionEnabled(context: Context): Boolean {
     return try {
@@ -54,7 +53,7 @@ fun isReduceMotionEnabled(context: Context): Boolean {
 }
 
 /**
- * Clipped directional horizontal wipe inspired by 86047.mp4 for headlines & month labels.
+ * Clipped directional horizontal wipe for headlines & month labels.
  */
 @Composable
 fun DirectionalTextWipe(
@@ -89,36 +88,35 @@ fun DirectionalTextWipe(
 }
 
 /**
- * Diagonal multi-layered curved waves backdrop used during the splash->home sweep
- * and subtle ambient header glow matching the motion choreography of 86047.mp4.
+ * Obsidian-and-crimson layered curved ink sweep used during the splash -> home reveal.
  */
 @Composable
 fun LayeredCurvedWaves(
     sweepProgress: Float,
     modifier: Modifier = Modifier,
-    canvasColor: Color = com.example.ui.theme.SixtyTheme.colors.canvas
+    canvasColor: Color = SixtyTheme.colors.canvas
 ) {
     Canvas(modifier = modifier) {
         val w = size.width
         val h = size.height
         val shift = (1f - sweepProgress)
 
-        // Base cobalt-to-teal canvas
+        // Pure black obsidian base matching the launch artwork
         drawRect(
-            brush = Brush.linearGradient(
-                colors = listOf(CobaltDeep, CobaltAccent, BrandEmerald),
-                start = Offset(0f, 0f),
-                end = Offset(w, h)
+            brush = Brush.radialGradient(
+                colors = listOf(Color(0xFF1A070A), Color(0xFF050507), Color.Black),
+                center = Offset(w * 0.5f, h * 0.48f),
+                radius = maxOf(w, h) * 0.72f
             )
         )
 
-        // Wave layer 1: soft periwinkle diagonal ribbon
+        // Wave layer 1: deep graphite ink swell
         val wave1 = Path().apply {
-            val yBase = h * (0.28f - 0.55f * sweepProgress)
+            val yBase = h * (0.34f - 0.58f * sweepProgress)
             moveTo(0f, yBase)
             cubicTo(
                 w * 0.30f, yBase - h * 0.14f,
-                w * 0.65f, yBase + h * 0.22f,
+                w * 0.65f, yBase + h * 0.20f,
                 w, yBase - h * 0.04f
             )
             lineTo(w, h)
@@ -128,19 +126,19 @@ fun LayeredCurvedWaves(
         drawPath(
             wave1,
             brush = Brush.linearGradient(
-                colors = listOf(PeriwinkleWave.copy(alpha = 0.45f), Color(0xFF4A7DFF).copy(alpha = 0.55f)),
+                colors = listOf(LaunchCrimsonDeep.copy(alpha = 0.28f), Color(0xFF141418).copy(alpha = 0.72f)),
                 start = Offset(0f, 0f),
                 end = Offset(w, h * 0.7f)
             )
         )
 
-        // Wave layer 2: glowing emerald/teal ribbon curve
+        // Wave layer 2: glowing crimson eye-accent ribbon crest
         val wave2 = Path().apply {
-            val yBase = h * (0.48f - 0.72f * sweepProgress)
-            moveTo(0f, yBase + h * 0.08f)
+            val yBase = h * (0.56f - 0.76f * sweepProgress)
+            moveTo(0f, yBase + h * 0.06f)
             cubicTo(
                 w * 0.28f, yBase - h * 0.16f,
-                w * 0.72f, yBase + h * 0.26f,
+                w * 0.72f, yBase + h * 0.24f,
                 w, yBase - h * 0.10f
             )
             lineTo(w, h)
@@ -150,13 +148,17 @@ fun LayeredCurvedWaves(
         drawPath(
             wave2,
             brush = Brush.linearGradient(
-                colors = listOf(BrandTeal.copy(alpha = 0.62f), BrandGlowMint.copy(alpha = 0.28f), CobaltAccent.copy(alpha = 0.7f)),
+                colors = listOf(
+                    LaunchCrimsonGlow.copy(alpha = 0.36f),
+                    LaunchCrimson.copy(alpha = 0.52f),
+                    Color(0xFF0A0A0D).copy(alpha = 0.85f)
+                ),
                 start = Offset(0f, h * 0.2f),
                 end = Offset(w, h * 0.9f)
             )
         )
 
-        // Wave layer 3: airy rising sheet wave from bottom matching active theme canvas
+        // Wave layer 3: rising sheet wave revealing the active Light or Dark theme canvas
         val wave3 = Path().apply {
             val yBase = h * (1.02f - 1.15f * sweepProgress)
             moveTo(0f, yBase + h * 0.06f)
@@ -174,9 +176,8 @@ fun LayeredCurvedWaves(
 }
 
 /**
- * Snappy cobalt-to-teal animated splash overlay:
- * Draws the flat tonal Material You "6ty" monogram strokes sequentially,
- * then layered curved waves sweep upward directly into Home with zero login wall.
+ * Dramatic pure-black octopus splash overlay with a subtle crimson eye-glow pulse,
+ * sweeping smoothly via obsidian-and-crimson ink waves directly into Home.
  */
 @Composable
 fun SixtySplashOverlay(
@@ -186,8 +187,9 @@ fun SixtySplashOverlay(
     val context = LocalContext.current
     val reduceMotion = remember { isReduceMotionEnabled(context) }
 
-    val logoProgress = remember { Animatable(if (reduceMotion) 1f else 0f) }
-    val wordmarkProgress = remember { Animatable(if (reduceMotion) 1f else 0f) }
+    val logoScale = remember { Animatable(if (reduceMotion) 1f else 0.86f) }
+    val logoAlpha = remember { Animatable(if (reduceMotion) 1f else 0f) }
+    val glowPulse = remember { Animatable(0f) }
     val waveSweep = remember { Animatable(0f) }
 
     LaunchedEffect(visible) {
@@ -198,16 +200,17 @@ fun SixtySplashOverlay(
             return@LaunchedEffect
         }
         coroutineScope {
-            val scaleJob = launch {
-                logoProgress.animateTo(1f, tween(durationMillis = 680, easing = FastOutSlowInEasing))
+            launch {
+                logoAlpha.animateTo(1f, tween(durationMillis = 360, easing = FastOutSlowInEasing))
             }
-            val drawJob = launch {
-                wordmarkProgress.animateTo(1f, tween(durationMillis = 820, easing = FastOutSlowInEasing))
+            launch {
+                logoScale.animateTo(1f, tween(durationMillis = 640, easing = FastOutSlowInEasing))
             }
-            scaleJob.join()
-            drawJob.join()
+            launch {
+                glowPulse.animateTo(1f, tween(durationMillis = 520, easing = FastOutSlowInEasing))
+            }
         }
-        delay(180)
+        delay(220)
         waveSweep.animateTo(1f, tween(durationMillis = 420, easing = FastOutSlowInEasing))
         onFinished()
     }
@@ -220,7 +223,7 @@ fun SixtySplashOverlay(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(CobaltAccent),
+                .background(Color.Black),
             contentAlignment = Alignment.Center
         ) {
             LayeredCurvedWaves(
@@ -228,19 +231,36 @@ fun SixtySplashOverlay(
                 modifier = Modifier.fillMaxSize()
             )
 
+            // Subtle ambient crimson aura behind the octopus crest
+            Canvas(
+                modifier = Modifier
+                    .size(260.dp)
+                    .alpha(glowPulse.value * (1f - waveSweep.value))
+            ) {
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            LaunchCrimsonGlow.copy(alpha = 0.28f),
+                            LaunchCrimsonDeep.copy(alpha = 0.08f),
+                            Color.Transparent
+                        )
+                    )
+                )
+            }
+
             SixtyRibbonEmblem(
                 lightOnDark = true,
-                progress = wordmarkProgress.value,
+                showBorder = false,
                 modifier = Modifier
-                    .size(width = 196.dp, height = 110.dp)
+                    .size(216.dp)
                     .offset {
                         IntOffset(
-                            x = (-26.dp.toPx() * waveSweep.value).roundToInt(),
-                            y = (-120.dp.toPx() * waveSweep.value).roundToInt()
+                            x = 0,
+                            y = (-96.dp.toPx() * waveSweep.value).roundToInt()
                         )
                     }
-                    .alpha(1f - waveSweep.value * 0.9f)
-                    .scale(0.92f + 0.08f * logoProgress.value)
+                    .alpha(logoAlpha.value * (1f - waveSweep.value * 0.92f))
+                    .scale(logoScale.value)
             )
         }
     }

@@ -1,7 +1,9 @@
 package com.example
 
+import com.example.data.CompletedBucket
 import com.example.data.DateUtils
 import com.example.data.Priority
+import com.example.data.RecurrenceRule
 import com.example.data.ReminderOffset
 import com.example.data.ThemeMode
 import com.example.data.YearMonthKey
@@ -85,5 +87,39 @@ class SixtyCoreLogicTest {
         assertEquals("2 hours before", ReminderOffset.formatCustom(120))
         assertEquals("1h 30m before", ReminderOffset.formatCustom(90))
         assertEquals("1 day before", ReminderOffset.formatCustom(1440))
+    }
+
+    @Test
+    fun nextOccurrenceDateKey_handlesAllRecurrenceRules() {
+        assertNull(DateUtils.nextOccurrenceDateKey("2026-12-22", RecurrenceRule.NONE, "2026-12-22"))
+        assertEquals("2026-12-23", DateUtils.nextOccurrenceDateKey("2026-12-22", RecurrenceRule.DAILY, "2026-12-22"))
+        // Dec 18, 2026 is Friday -> next weekday must be Monday Dec 21, 2026
+        assertEquals("2026-12-21", DateUtils.nextOccurrenceDateKey("2026-12-18", RecurrenceRule.WEEKDAYS, "2026-12-18"))
+        assertEquals("2026-12-29", DateUtils.nextOccurrenceDateKey("2026-12-22", RecurrenceRule.WEEKLY, "2026-12-22"))
+        assertEquals("2027-01-22", DateUtils.nextOccurrenceDateKey("2026-12-22", RecurrenceRule.MONTHLY, "2026-12-22"))
+    }
+
+    @Test
+    fun completedBucketsStreaksAndWeeklySeries_computeAccurately() {
+        val today = "2026-12-22"
+        val dates = listOf(
+            "2026-12-22T12:00:00.000Z",
+            "2026-12-22T15:00:00.000Z",
+            "2026-12-21T12:00:00.000Z",
+            "2026-12-20T12:00:00.000Z",
+            "2026-12-10T12:00:00.000Z"
+        )
+        assertEquals(CompletedBucket.TODAY, DateUtils.completedBucketFor(dates[0], today))
+        assertEquals(CompletedBucket.THIS_WEEK, DateUtils.completedBucketFor(dates[2], today))
+        assertEquals(CompletedBucket.EARLIER, DateUtils.completedBucketFor(dates[4], today))
+
+        assertEquals(3, DateUtils.computeStreakDays(dates, today))
+        assertEquals(0, DateUtils.computeStreakDays(listOf("2026-12-10T12:00:00.000Z"), today))
+
+        val series = DateUtils.weeklyCompletionSeries(dates, today)
+        assertEquals(7, series.size)
+        assertEquals(2, series.last().second) // today has 2 completions
+        assertEquals(1, series[5].second) // yesterday has 1 completion
+        assertEquals(4, series.sumOf { it.second }) // excludes Dec 10
     }
 }

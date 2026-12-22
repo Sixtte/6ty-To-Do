@@ -8,13 +8,17 @@ import com.example.data.BackupManager
 import com.example.data.BackupPayload
 import com.example.data.CategoryEntity
 import com.example.data.DateUtils
+import com.example.data.PreferencesStore
 import com.example.data.Priority
+import com.example.data.RecurrenceRule
 import com.example.data.SixtyDao
 import com.example.data.SixtyDatabase
+import com.example.data.SixtyRepository
 import com.example.data.SubTaskEntity
 import com.example.data.SwipeAction
 import com.example.data.TaskEntity
 import com.example.data.ThemeMode
+import com.example.reminders.ReminderScheduler
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -252,5 +256,96 @@ class SixtyDatabaseAndRepoTest {
         dao.commitCategoryOrder(listOf("c2", "c1"))
         val cats = dao.getCategoriesOnce()
         assertEquals(listOf("c2" to "Personal", "c1" to "Work"), cats.map { it.id to it.name })
+    }
+
+    @Test
+    fun backupJson_roundTripIncludesCategoryStyleRecurrenceAndBadges() = runTest {
+        val now = DateUtils.nowIsoUtc()
+        val payload = BackupPayload(
+            version = 2,
+            exportedAt = now,
+            categories = listOf(CategoryEntity("c1", "Fitness", 0.0, now, colorHex = "#1BB89A", iconName = "fitness")),
+            tasks = listOf(
+                TaskEntity(
+                    id = "t1",
+                    categoryId = "c1",
+                    title = "Morning run",
+                    priority = Priority.AMBER.dbValue,
+                    dueDate = "2026-12-22",
+                    dueTime = "07:00",
+                    recurrence = RecurrenceRule.WEEKDAYS.dbValue,
+                    createdAt = now
+                )
+            ),
+            subtasks = emptyList(),
+            preferences = AppPreferences(showPriorityBadges = true)
+        )
+
+        val decoded = BackupManager.decode(BackupManager.encode(payload))
+        assertEquals(2, decoded.version)
+        assertEquals("#1BB89A", decoded.categories.first().colorHex)
+        assertEquals("fitness", decoded.categories.first().iconName)
+        assertEquals(RecurrenceRule.WEEKDAYS, decoded.tasks.first().recurrenceEnum)
+        assertTrue(decoded.preferences.showPriorityBadges)
+    }
+
+    @Test
+    fun repository_recurringCompletionSpawnsNextAndUndoRemovesIt() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = SixtyRepository(
+            dao = dao,
+            prefsStore = PreferencesStore(context),
+            reminderScheduler = ReminderScheduler(context)
+        )
+        val cat = repo.createCategory("Daily", colorHex = "#1E6FFF", iconName = "star")
+        val task = repo.createTask(
+            title = "Standup",
+            categoryId = cat.id,
+            priority = Priority.AMBER,
+            dueDate = "2026-12-22",
+            dueTime = "09:30",
+            recurrence = RecurrenceRule.DAILY
+        )
+
+        val spawnedId = repo.markTaskCompleted(task)
+        assertNotNull(spawnedId)
+
+        val activeAfter = dao.observeActiveTasksWithSubTasks().first()
+        assertEquals(1, activeAfter.size)
+        val next = activeAfter.first().task
+        assertEquals(spawnedId, next.id)
+        assertEquals("Standup", next.title)
+        assertEquals("2026-12-23", next.dueDate)
+        assertEquals(RecurrenceRule.DAILY, next.recurrenceEnum)
+
+        // Undo exact restores original and deletes spawned occurrence
+        repo.restoreTaskExact(task, spawnedId)
+        val activeRestored = dao.observeActiveTasksWithSubTasks().first()
+        assertEquals(listOf(task.id), activeRestored.map { it.task.id })
+    }
+
+    @Test
+    fun rescheduleOverdueAndClearOlderCompleted_workCleanly() = runTest {
+        val today = DateUtils.todayKey()
+        val oldDue = DateUtils.plusDaysKey(today, -3)
+        val now = DateUtils.nowIsoUtc()
+        dao.insertTasks(
+            listOf(
+                TaskEntity("t_old", null, "Overdue", dueDate = oldDue, createdAt = now),
+                TaskEntity("t_future", null, "Future", dueDate = DateUtils.plusDaysKey(today, 2), createdAt = now),
+                TaskEntity("t_done_old", null, "Old Done", isCompleted = true, completedAt = "2026-01-01T10:00:00.000Z", createdAt = now),
+                TaskEntity("t_done_now", null, "Recent Done", isCompleted = true, completedAt = now, createdAt = now)
+            )
+        )
+
+        val moved = dao.rescheduleOverdueTasks(today)
+        assertEquals(1, moved)
+        assertEquals(today, dao.getTaskWithSubTasksOnce("t_old")?.task?.dueDate)
+        assertEquals(DateUtils.plusDaysKey(today, 2), dao.getTaskWithSubTasksOnce("t_future")?.task?.dueDate)
+
+        val deleted = dao.clearCompletedTasksBefore(DateUtils.plusDaysKey(today, -7))
+        assertEquals(1, deleted)
+        val remainingCompleted = dao.observeCompletedTasksWithSubTasks().first()
+        assertEquals(listOf("t_done_now"), remainingCompleted.map { it.task.id })
     }
 }

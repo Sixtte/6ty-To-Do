@@ -24,6 +24,7 @@ class PreferencesStore(private val context: Context) {
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val SWIPE_LEFT_ACTION = stringPreferencesKey("swipe_left_action")
         val SWIPE_RIGHT_ACTION = stringPreferencesKey("swipe_right_action")
+        val SHOW_PRIORITY_BADGES = booleanPreferencesKey("show_priority_badges")
         // Legacy keys read for graceful upgrade
         val LEGACY_TASK_SWIPE_LEFT = stringPreferencesKey("task_swipe_left")
         val LEGACY_TASK_SWIPE_RIGHT = stringPreferencesKey("task_swipe_right")
@@ -54,7 +55,8 @@ class PreferencesStore(private val context: Context) {
                     ?: prefs[Keys.LEGACY_TASK_SWIPE_RIGHT]
                     ?: prefs[Keys.LEGACY_CATEGORY_SWIPE_RIGHT],
                 fallback = SwipeAction.MANAGE
-            )
+            ),
+            showPriorityBadges = prefs[Keys.SHOW_PRIORITY_BADGES] ?: false
         )
     }
 
@@ -99,6 +101,10 @@ class PreferencesStore(private val context: Context) {
         context.sixtyDataStore.edit { it[Keys.SWIPE_RIGHT_ACTION] = action.dbValue }
     }
 
+    suspend fun setShowPriorityBadges(enabled: Boolean) {
+        context.sixtyDataStore.edit { it[Keys.SHOW_PRIORITY_BADGES] = enabled }
+    }
+
     suspend fun applyAll(prefs: AppPreferences) {
         setDefaultPriority(prefs.defaultPriority)
         setLastUsedCategoryId(prefs.lastUsedCategoryId)
@@ -107,5 +113,6 @@ class PreferencesStore(private val context: Context) {
         setThemeMode(prefs.themeMode)
         setSwipeLeftAction(prefs.swipeLeftAction)
         setSwipeRightAction(prefs.swipeRightAction)
+        setShowPriorityBadges(prefs.showPriorityBadges)
     }
 }

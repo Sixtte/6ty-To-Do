@@ -45,6 +45,44 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        val completeIntent = Intent(context, NotificationActionReceiver::class.java).apply {
+            action = ReminderScheduler.ACTION_NOTIFICATION_COMPLETE
+            putExtra(ReminderScheduler.EXTRA_TASK_ID, taskId)
+            putExtra(ReminderScheduler.EXTRA_NOTIFICATION_ID, notifId)
+        }
+        val completePending = PendingIntent.getBroadcast(
+            context,
+            notifId * 31 + 1,
+            completeIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val snooze15Intent = Intent(context, NotificationActionReceiver::class.java).apply {
+            action = ReminderScheduler.ACTION_NOTIFICATION_SNOOZE
+            putExtra(ReminderScheduler.EXTRA_TASK_ID, taskId)
+            putExtra(ReminderScheduler.EXTRA_NOTIFICATION_ID, notifId)
+            putExtra(ReminderScheduler.EXTRA_SNOOZE_MINUTES, 15)
+        }
+        val snooze15Pending = PendingIntent.getBroadcast(
+            context,
+            notifId * 31 + 2,
+            snooze15Intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val snooze60Intent = Intent(context, NotificationActionReceiver::class.java).apply {
+            action = ReminderScheduler.ACTION_NOTIFICATION_SNOOZE
+            putExtra(ReminderScheduler.EXTRA_TASK_ID, taskId)
+            putExtra(ReminderScheduler.EXTRA_NOTIFICATION_ID, notifId)
+            putExtra(ReminderScheduler.EXTRA_SNOOZE_MINUTES, 60)
+        }
+        val snooze60Pending = PendingIntent.getBroadcast(
+            context,
+            notifId * 31 + 3,
+            snooze60Intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
         val notification = NotificationCompat.Builder(context, ReminderScheduler.CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification_6ty)
             .setContentTitle(title)
@@ -52,6 +90,9 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
             .setContentIntent(contentIntent)
+            .addAction(0, "Complete", completePending)
+            .addAction(0, "Snooze 15m", snooze15Pending)
+            .addAction(0, "Snooze 1h", snooze60Pending)
             .build()
 
         NotificationManagerCompat.from(context).notify(notifId, notification)

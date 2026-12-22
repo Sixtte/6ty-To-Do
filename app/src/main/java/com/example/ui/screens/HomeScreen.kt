@@ -50,12 +50,14 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.DragIndicator
+import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -102,6 +104,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.example.data.CategoryEntity
+import com.example.data.CategoryIconOption
+import com.example.data.CategoryTagPalette
 import com.example.data.Priority
 import com.example.data.SwipeAction
 import com.example.data.TaskEntity
@@ -112,7 +116,9 @@ import com.example.ui.components.DirectionalTextWipe
 import com.example.ui.components.PastelTaskRow
 import com.example.ui.components.SixtyRibbonEmblem
 import com.example.ui.components.SwipeActionContainer
+import com.example.ui.components.categoryIconVector
 import com.example.ui.components.isReduceMotionEnabled
+import com.example.ui.components.parseCategoryColor
 import com.example.ui.components.swipeActionSpec
 import com.example.ui.theme.SixtyTheme
 import kotlinx.coroutines.delay
@@ -174,6 +180,8 @@ fun HomeScreen(
     onReorderCategories: (List<CategoryEntity>) -> Unit,
     onMoveCategoryUpDown: (List<CategoryEntity>, String, Int) -> Unit,
     onRenameCategory: (CategoryEntity, String) -> Unit = { _, _ -> },
+    onCreateCategoryWithStyle: ((String, String?, String?) -> Unit)? = null,
+    onUpdateCategoryStyle: ((CategoryEntity, String?, String?, String?) -> Unit)? = null,
     onDeleteCategoryMoveTasks: (String, String?) -> Unit = { _, _ -> },
     onDeleteCategoryWithTasks: (String) -> Unit = {},
     onDeleteTask: (TaskWithSubTasks) -> Unit = {},
@@ -427,23 +435,24 @@ fun HomeScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Column(
+                Row(
                     modifier = Modifier
                         .weight(1f)
                         .padding(end = 8.dp),
-                    verticalArrangement = Arrangement.Center
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     SixtyRibbonEmblem(
                         modifier = Modifier
-                            .size(width = 50.dp, height = 28.dp)
+                            .size(48.dp)
                             .testTag("home_brand_logo"),
                         lightOnDark = false
                     )
-                    Spacer(modifier = Modifier.height(1.dp))
                     Text(
                         text = "Daily Tasks",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            color = colors.mutedInk
+                        style = MaterialTheme.typography.titleSmall.copy(
+                            color = colors.ink,
+                            fontWeight = FontWeight.Bold
                         ),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -520,6 +529,17 @@ fun HomeScreen(
                         fontWeight = FontWeight.Bold,
                         color = colors.ink
                     )
+                )
+            }
+
+            if (state.totalTodayTarget > 0 || state.currentStreakDays > 0) {
+                Spacer(modifier = Modifier.height(6.dp))
+                DailyProgressSummaryCard(
+                    completedToday = state.completedTodayCount,
+                    totalToday = state.totalTodayTarget,
+                    progressFraction = state.dailyProgressFraction,
+                    streakDays = state.currentStreakDays,
+                    modifier = Modifier.padding(horizontal = 20.dp)
                 )
             }
 
@@ -855,6 +875,8 @@ fun HomeScreen(
                                         ) {
                                             PastelTaskRow(
                                                 task = task,
+                                                subTasks = row.item.subTasks,
+                                                showPriorityBadge = state.preferences.showPriorityBadges,
                                                 pendingCompleted = state.pendingCompletedIds.contains(task.id),
                                                 isDragging = isDragging,
                                                 onCheckToggle = { onTaskCompleteToggle(task) },
@@ -940,7 +962,13 @@ fun HomeScreen(
             onCreate = { name ->
                 onCreateCategory(name)
                 showCreateCategoryDialog = false
-            }
+            },
+            onSaveWithStyle = if (onCreateCategoryWithStyle != null) {
+                { name, colorHex, iconName ->
+                    onCreateCategoryWithStyle(name, colorHex, iconName)
+                    showCreateCategoryDialog = false
+                }
+            } else null
         )
     }
 
@@ -975,13 +1003,21 @@ fun HomeScreen(
     renameCategoryTarget?.let { cat ->
         CreateCategoryDialog(
             initialName = cat.name,
-            title = "Rename category",
+            initialColorHex = cat.colorHex,
+            initialIconName = cat.iconName,
+            title = "Edit category",
             confirmLabel = "Save",
             onDismiss = { renameCategoryTarget = null },
             onCreate = { name ->
                 onRenameCategory(cat, name)
                 renameCategoryTarget = null
-            }
+            },
+            onSaveWithStyle = if (onUpdateCategoryStyle != null) {
+                { name, colorHex, iconName ->
+                    onUpdateCategoryStyle(cat, name, colorHex, iconName)
+                    renameCategoryTarget = null
+                }
+            } else null
         )
     }
 
@@ -1222,6 +1258,33 @@ private fun CategorySectionHeader(
                 modifier = Modifier.size(18.dp)
             )
             Spacer(modifier = Modifier.width(4.dp))
+            if (!category.colorHex.isNullOrBlank() || !category.iconName.isNullOrBlank()) {
+                val tagColor = parseCategoryColor(category.colorHex, colors.cobalt)
+                if (!category.iconName.isNullOrBlank()) {
+                    Box(
+                        modifier = Modifier
+                            .size(22.dp)
+                            .clip(RoundedCornerShape(7.dp))
+                            .background(tagColor.copy(alpha = 0.16f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = categoryIconVector(category.iconOption),
+                            contentDescription = null,
+                            tint = tagColor,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .size(10.dp)
+                            .clip(CircleShape)
+                            .background(tagColor)
+                    )
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+            }
             Text(
                 text = category.name,
                 style = MaterialTheme.typography.titleMedium.copy(
@@ -1592,15 +1655,109 @@ private fun BlankFirstLaunchEmptyState(
 }
 
 @Composable
+private fun DailyProgressSummaryCard(
+    completedToday: Int,
+    totalToday: Int,
+    progressFraction: Float,
+    streakDays: Int,
+    modifier: Modifier = Modifier
+) {
+    val colors = SixtyTheme.colors
+    val pct = (progressFraction * 100f).toInt().coerceIn(0, 100)
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("home_daily_progress_card"),
+        shape = RoundedCornerShape(18.dp),
+        color = colors.card,
+        border = BorderStroke(1.dp, colors.pillBorder),
+        shadowElevation = 1.dp
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 11.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = if (totalToday > 0) {
+                        "$completedToday of $totalToday done today ($pct%)"
+                    } else {
+                        "$completedToday done today"
+                    },
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        color = colors.ink,
+                        fontWeight = FontWeight.SemiBold,
+                        fontFeatureSettings = "tnum"
+                    )
+                )
+                if (streakDays > 0) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = colors.cobalt.copy(alpha = 0.12f),
+                        modifier = Modifier.testTag("home_streak_badge")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.LocalFireDepartment,
+                                contentDescription = null,
+                                tint = colors.ragAmberDot,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Text(
+                                text = "${streakDays}d streak",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    color = colors.cobalt,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFeatureSettings = "tnum"
+                                )
+                            )
+                        }
+                    }
+                }
+            }
+            if (totalToday > 0) {
+                LinearProgressIndicator(
+                    progress = { progressFraction },
+                    color = if (progressFraction >= 1f) colors.teal else colors.cobalt,
+                    trackColor = colors.pillBorder.copy(alpha = 0.55f),
+                    strokeCap = androidx.compose.ui.graphics.StrokeCap.Round,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(6.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .testTag("home_daily_progress_bar")
+                )
+            }
+        }
+    }
+}
+
+@Composable
 fun CreateCategoryDialog(
     initialName: String = "",
+    initialColorHex: String? = null,
+    initialIconName: String? = null,
     title: String = "New category",
     confirmLabel: String = "Create",
     onDismiss: () -> Unit,
-    onCreate: (String) -> Unit
+    onCreate: (String) -> Unit,
+    onSaveWithStyle: ((String, String?, String?) -> Unit)? = null
 ) {
     val colors = SixtyTheme.colors
     var name by remember(initialName) { mutableStateOf(initialName) }
+    var selectedColorHex by remember(initialColorHex) { mutableStateOf(initialColorHex) }
+    var selectedIconName by remember(initialIconName) { mutableStateOf(initialIconName) }
+
     androidx.compose.ui.window.Dialog(
         onDismissRequest = onDismiss,
         properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
@@ -1619,7 +1776,7 @@ fun CreateCategoryDialog(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(22.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 Text(
                     text = title,
@@ -1639,6 +1796,137 @@ fun CreateCategoryDialog(
                         .fillMaxWidth()
                         .testTag("category_name_input")
                 )
+
+                if (onSaveWithStyle != null) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = "Color dot",
+                            style = MaterialTheme.typography.labelMedium.copy(color = colors.mutedInk)
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .size(34.dp)
+                                    .clip(CircleShape)
+                                    .background(colors.canvas)
+                                    .border(
+                                        width = if (selectedColorHex == null) 2.dp else 1.dp,
+                                        color = if (selectedColorHex == null) colors.cobalt else colors.pillBorder,
+                                        shape = CircleShape
+                                    )
+                                    .clickable { selectedColorHex = null },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = "No color",
+                                    tint = colors.mutedInk,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                            }
+                            CategoryTagPalette.hexOptions.forEach { hex ->
+                                val swatch = parseCategoryColor(hex, colors.cobalt)
+                                val selected = selectedColorHex.equals(hex, ignoreCase = true)
+                                Box(
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .size(34.dp)
+                                        .clip(CircleShape)
+                                        .background(swatch)
+                                        .border(
+                                            width = if (selected) 2.5.dp else 0.dp,
+                                            color = if (selected) colors.ink else Color.Transparent,
+                                            shape = CircleShape
+                                        )
+                                        .clickable { selectedColorHex = hex },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (selected) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Check,
+                                            contentDescription = "Selected color",
+                                            tint = Color.White,
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = "Icon",
+                            style = MaterialTheme.typography.labelMedium.copy(color = colors.mutedInk)
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .size(38.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(if (selectedIconName == null) colors.cobalt.copy(alpha = 0.14f) else colors.canvas)
+                                    .border(
+                                        width = 1.dp,
+                                        color = if (selectedIconName == null) colors.cobalt else colors.pillBorder,
+                                        shape = RoundedCornerShape(10.dp)
+                                    )
+                                    .clickable { selectedIconName = null },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = "No icon",
+                                    tint = if (selectedIconName == null) colors.cobalt else colors.mutedInk,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                            CategoryIconOption.entries.forEach { option ->
+                                val selected = selectedIconName == option.dbValue
+                                val tint = if (selected) {
+                                    parseCategoryColor(selectedColorHex, colors.cobalt)
+                                } else {
+                                    colors.mutedInk
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .size(38.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(if (selected) tint.copy(alpha = 0.16f) else colors.canvas)
+                                        .border(
+                                            width = 1.dp,
+                                            color = if (selected) tint else colors.pillBorder,
+                                            shape = RoundedCornerShape(10.dp)
+                                        )
+                                        .clickable { selectedIconName = option.dbValue },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = categoryIconVector(option),
+                                        contentDescription = option.label,
+                                        tint = tint,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End,
@@ -1649,7 +1937,16 @@ fun CreateCategoryDialog(
                     }
                     Spacer(modifier = Modifier.width(8.dp))
                     Button(
-                        onClick = { if (name.isNotBlank()) onCreate(name.trim()) },
+                        onClick = {
+                            if (name.isNotBlank()) {
+                                val trimmed = name.trim()
+                                if (onSaveWithStyle != null) {
+                                    onSaveWithStyle(trimmed, selectedColorHex, selectedIconName)
+                                } else {
+                                    onCreate(trimmed)
+                                }
+                            }
+                        },
                         enabled = name.isNotBlank(),
                         shape = RoundedCornerShape(20.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = colors.cobalt, contentColor = Color.White),

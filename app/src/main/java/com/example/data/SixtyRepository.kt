@@ -7,7 +7,8 @@ import java.util.UUID
 class SixtyRepository(
     private val dao: SixtyDao,
     private val prefsStore: PreferencesStore,
-    private val reminderScheduler: ReminderScheduler
+    private val reminderScheduler: ReminderScheduler,
+    private val onTasksChanged: () -> Unit = {}
 ) {
     val categories: Flow<List<CategoryEntity>> = dao.observeCategories()
     val activeTasks: Flow<List<TaskWithSubTasks>> = dao.observeActiveTasksWithSubTasks()
@@ -16,14 +17,20 @@ class SixtyRepository(
 
     fun observeTask(taskId: String): Flow<TaskWithSubTasks?> = dao.observeTaskWithSubTasks(taskId)
 
-    suspend fun createCategory(name: String): CategoryEntity {
+    suspend fun createCategory(
+        name: String,
+        colorHex: String? = null,
+        iconName: String? = null
+    ): CategoryEntity {
         val trimmed = name.trim()
         val maxSort = dao.getMaxCategorySortOrder() ?: -1.0
         val category = CategoryEntity(
             id = UUID.randomUUID().toString(),
             name = trimmed,
             sortOrder = maxSort + 1.0,
-            createdAt = DateUtils.nowIsoUtc()
+            createdAt = DateUtils.nowIsoUtc(),
+            colorHex = colorHex,
+            iconName = iconName
         )
         dao.insertCategory(category)
         prefsStore.setLastUsedCategoryId(category.id)
@@ -36,6 +43,22 @@ class SixtyRepository(
         dao.updateCategory(category.copy(name = trimmed))
     }
 
+    suspend fun updateCategoryStyle(
+        category: CategoryEntity,
+        newName: String? = null,
+        colorHex: String?,
+        iconName: String?
+    ) {
+        val name = newName?.trim()?.takeIf { it.isNotEmpty() } ?: category.name
+        dao.updateCategory(
+            category.copy(
+                name = name,
+                colorHex = colorHex,
+                iconName = iconName
+            )
+        )
+    }
+
     suspend fun reorderCategories(orderedCategories: List<CategoryEntity>) {
         dao.commitCategoryOrder(orderedCategories.map { it.id })
     }
@@ -46,6 +69,7 @@ class SixtyRepository(
         if (prefs.lastUsedCategoryId == categoryId) {
             prefsStore.setLastUsedCategoryId(targetCategoryId)
         }
+        onTasksChanged()
     }
 
     suspend fun deleteCategoryWithTasks(categoryId: String) {
@@ -58,6 +82,7 @@ class SixtyRepository(
         if (prefs.lastUsedCategoryId == categoryId) {
             prefsStore.setLastUsedCategoryId(null)
         }
+        onTasksChanged()
     }
 
     suspend fun createTask(
@@ -68,11 +93,13 @@ class SixtyRepository(
         dueDate: String? = null,
         dueTime: String? = null,
         reminderOffsetMins: Int? = null,
-        subTaskTitles: List<String> = emptyList()
+        subTaskTitles: List<String> = emptyList(),
+        recurrence: RecurrenceRule = RecurrenceRule.NONE
     ): TaskEntity {
         val id = UUID.randomUUID().toString()
         val maxSort = dao.getMaxTaskSortOrder(categoryId) ?: -1.0
-        val effectiveReminder = if (dueDate != null && dueTime != null) reminderOffsetMins else null
+        val effectiveDate = dueDate ?: if (recurrence != RecurrenceRule.NONE) DateUtils.todayKey() else null
+        val effectiveReminder = if (effectiveDate != null && dueTime != null) reminderOffsetMins else null
         val notifId = if (effectiveReminder != null) ReminderScheduler.notificationIdForTask(id) else null
 
         val task = TaskEntity(
@@ -81,14 +108,15 @@ class SixtyRepository(
             title = title.trim(),
             description = description?.trim()?.takeIf { it.isNotEmpty() },
             priority = priority.dbValue,
-            dueDate = dueDate,
+            dueDate = effectiveDate,
             dueTime = dueTime,
             reminderOffsetMins = effectiveReminder,
             notificationId = notifId,
             isCompleted = false,
             sortOrder = maxSort + 1.0,
             createdAt = DateUtils.nowIsoUtc(),
-            completedAt = null
+            completedAt = null,
+            recurrence = recurrence.dbValue
         )
         dao.insertTask(task)
 
@@ -107,6 +135,7 @@ class SixtyRepository(
 
         prefsStore.setLastUsedCategoryId(categoryId)
         reminderScheduler.scheduleForTask(task)
+        onTasksChanged()
         return task
     }
 
@@ -129,9 +158,14 @@ class SixtyRepository(
         } else {
             reminderScheduler.rescheduleSoonest(dao)
         }
+        onTasksChanged()
     }
 
-    suspend fun markTaskCompleted(task: TaskEntity) {
+    /**
+     * Marks a task completed and, if it has a recurrence rule, automatically spawns its next
+     * active occurrence (copying subtasks reset to incomplete). Returns the spawned task ID if any.
+     */
+    suspend fun markTaskCompleted(task: TaskEntity): String? {
         reminderScheduler.cancelForTask(task.id, task.notificationId)
         dao.updateTask(
             task.copy(
@@ -139,6 +173,47 @@ class SixtyRepository(
                 completedAt = DateUtils.nowIsoUtc()
             )
         )
+
+        var spawnedTaskId: String? = null
+        val rule = task.recurrenceEnum
+        if (rule != RecurrenceRule.NONE) {
+            val nextDate = DateUtils.nextOccurrenceDateKey(task.dueDate, rule)
+            if (nextDate != null) {
+                val existingSubs = dao.getSubTasksForTaskOnce(task.id)
+                val nextId = UUID.randomUUID().toString()
+                val effectiveReminder = if (task.dueTime != null) task.reminderOffsetMins else null
+                val nextNotifId = if (effectiveReminder != null) ReminderScheduler.notificationIdForTask(nextId) else null
+                val maxSort = dao.getMaxTaskSortOrder(task.categoryId) ?: -1.0
+
+                val nextTask = task.copy(
+                    id = nextId,
+                    dueDate = nextDate,
+                    reminderOffsetMins = effectiveReminder,
+                    notificationId = nextNotifId,
+                    isCompleted = false,
+                    sortOrder = maxSort + 1.0,
+                    createdAt = DateUtils.nowIsoUtc(),
+                    completedAt = null
+                )
+                dao.insertTask(nextTask)
+                if (existingSubs.isNotEmpty()) {
+                    dao.insertSubTasks(existingSubs.mapIndexed { idx, sub ->
+                        SubTaskEntity(
+                            id = UUID.randomUUID().toString(),
+                            taskId = nextId,
+                            title = sub.title,
+                            isCompleted = false,
+                            sortOrder = idx.toDouble()
+                        )
+                    })
+                }
+                reminderScheduler.scheduleForTask(nextTask)
+                spawnedTaskId = nextId
+            }
+        }
+
+        onTasksChanged()
+        return spawnedTaskId
     }
 
     suspend fun restoreTask(task: TaskEntity) {
@@ -151,17 +226,26 @@ class SixtyRepository(
         )
         dao.updateTask(restored)
         reminderScheduler.scheduleForTask(restored)
+        onTasksChanged()
     }
 
-    suspend fun restoreTaskExact(previousTask: TaskEntity) {
+    suspend fun restoreTaskExact(previousTask: TaskEntity, deleteSpawnedTaskId: String? = null) {
+        if (deleteSpawnedTaskId != null) {
+            dao.getTaskWithSubTasksOnce(deleteSpawnedTaskId)?.task?.let { spawned ->
+                reminderScheduler.cancelForTask(spawned.id, spawned.notificationId)
+            }
+            dao.deleteTaskById(deleteSpawnedTaskId)
+        }
         val restored = previousTask.copy(isCompleted = false, completedAt = null)
         dao.updateTask(restored)
         reminderScheduler.scheduleForTask(restored)
+        onTasksChanged()
     }
 
     suspend fun deleteTask(task: TaskEntity) {
         reminderScheduler.cancelForTask(task.id, task.notificationId)
         dao.deleteTaskById(task.id)
+        onTasksChanged()
     }
 
     suspend fun restoreDeletedTask(snapshot: TaskWithSubTasks) {
@@ -172,14 +256,33 @@ class SixtyRepository(
         if (!snapshot.task.isCompleted) {
             reminderScheduler.scheduleForTask(snapshot.task)
         }
+        onTasksChanged()
+    }
+
+    suspend fun rescheduleAllOverdueToToday(todayKey: String = DateUtils.todayKey()): Int {
+        val moved = dao.rescheduleOverdueTasks(todayKey)
+        if (moved > 0) {
+            reminderScheduler.rescheduleSoonest(dao)
+            onTasksChanged()
+        }
+        return moved
     }
 
     suspend fun clearAllCompleted() {
         dao.clearAllCompletedTasks()
+        onTasksChanged()
+    }
+
+    suspend fun clearCompletedOlderThanDays(days: Int = 7): Int {
+        val cutoff = DateUtils.plusDaysKey(DateUtils.todayKey(), -days)
+        val count = dao.clearCompletedTasksBefore(cutoff)
+        if (count > 0) onTasksChanged()
+        return count
     }
 
     suspend fun commitTaskOrderInCategory(categoryId: String?, orderedTasks: List<TaskEntity>) {
         dao.commitTaskOrder(categoryId, orderedTasks.map { it.id })
+        onTasksChanged()
     }
 
     suspend fun moveTaskToCategory(task: TaskEntity, targetCategoryId: String?, insertAtStart: Boolean = false) {
@@ -192,6 +295,7 @@ class SixtyRepository(
             allActive.map { it.id } + task.id
         }
         dao.commitTaskOrder(targetCategoryId, newOrderIds)
+        onTasksChanged()
     }
 
     // Sub-tasks
@@ -235,11 +339,12 @@ class SixtyRepository(
     suspend fun setThemeMode(mode: ThemeMode) = prefsStore.setThemeMode(mode)
     suspend fun setSwipeLeftAction(action: SwipeAction) = prefsStore.setSwipeLeftAction(action)
     suspend fun setSwipeRightAction(action: SwipeAction) = prefsStore.setSwipeRightAction(action)
+    suspend fun setShowPriorityBadges(enabled: Boolean) = prefsStore.setShowPriorityBadges(enabled)
 
     // Backup / Restore
     suspend fun exportBackupJson(): String {
         val payload = BackupPayload(
-            version = 1,
+            version = 2,
             exportedAt = DateUtils.nowIsoUtc(),
             categories = dao.getCategoriesOnce(),
             tasks = dao.getAllTasksOnce(),
@@ -251,13 +356,13 @@ class SixtyRepository(
 
     suspend fun importBackupJson(json: String): Result<Int> = runCatching {
         val payload = BackupManager.decode(json)
-        // Cancel existing reminders first
         dao.getTasksWithRemindersOnce().forEach {
             reminderScheduler.cancelForTask(it.id, it.notificationId)
         }
         dao.replaceAllData(payload.categories, payload.tasks, payload.subtasks)
         prefsStore.applyAll(payload.preferences)
         reminderScheduler.rescheduleSoonest(dao)
+        onTasksChanged()
         payload.tasks.size
     }
 
