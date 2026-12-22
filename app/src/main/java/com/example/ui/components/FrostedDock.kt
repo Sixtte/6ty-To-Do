@@ -6,6 +6,8 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -30,7 +32,6 @@ import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Insights
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Home
@@ -61,10 +62,12 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -72,6 +75,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.R
 import com.example.ui.theme.SixtyTheme
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -271,28 +275,16 @@ fun FrostedDock(
                     )
                 }
 
-                // Centered New Task (+) action button
+                // Centered New Task custom octopus (+) action button
                 Box(
                     modifier = Modifier
-                        .padding(horizontal = 4.dp)
+                        .padding(horizontal = 2.dp)
                         .minimumInteractiveComponentSize()
-                        .size(50.dp)
-                        .shadow(
-                            elevation = 10.dp,
-                            shape = CircleShape,
-                            ambientColor = colors.cobalt.copy(alpha = 0.45f),
-                            spotColor = colors.cobalt.copy(alpha = 0.55f)
-                        )
+                        .size(54.dp)
                         .clip(CircleShape)
-                        .background(colors.cobalt)
-                        .border(
-                            width = 1.dp,
-                            color = Color.White.copy(alpha = if (colors.isDark) 0.22f else 0.35f),
-                            shape = CircleShape
-                        )
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
-                            indication = ripple(bounded = true, color = Color.White),
+                            indication = ripple(bounded = true, color = Color(0xFFE52535)),
                             role = Role.Button,
                             onClick = onQuickAdd
                         )
@@ -300,11 +292,24 @@ fun FrostedDock(
                         .semantics { contentDescription = "Quick add task" },
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Add,
+                    Canvas(modifier = Modifier.matchParentSize()) {
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(
+                                    Color(0xFFE52535).copy(alpha = if (colors.isDark) 0.28f else 0.14f),
+                                    Color.White.copy(alpha = if (colors.isDark) 0.08f else 0.0f),
+                                    Color.Transparent
+                                )
+                            )
+                        )
+                    }
+                    Image(
+                        painter = painterResource(id = R.drawable.ic_octopus_add),
                         contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(28.dp)
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .size(52.dp)
+                            .padding(1.dp)
                     )
                 }
 
