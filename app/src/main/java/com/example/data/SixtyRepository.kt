@@ -134,7 +134,7 @@ class SixtyRepository(
         }
 
         prefsStore.setLastUsedCategoryId(categoryId)
-        reminderScheduler.scheduleForTask(task)
+        scheduleIfEnabled(task)
         onTasksChanged()
         return task
     }
@@ -156,7 +156,7 @@ class SixtyRepository(
         if (cleanTask.isCompleted || effectiveReminder == null) {
             reminderScheduler.cancelForTask(cleanTask.id, task.notificationId)
         } else {
-            reminderScheduler.rescheduleSoonest(dao)
+            rescheduleSoonestIfEnabled()
         }
         onTasksChanged()
     }
@@ -207,7 +207,7 @@ class SixtyRepository(
                         )
                     })
                 }
-                reminderScheduler.scheduleForTask(nextTask)
+                scheduleIfEnabled(nextTask)
                 spawnedTaskId = nextId
             }
         }
@@ -225,7 +225,7 @@ class SixtyRepository(
             completedAt = null
         )
         dao.updateTask(restored)
-        reminderScheduler.scheduleForTask(restored)
+        scheduleIfEnabled(restored)
         onTasksChanged()
     }
 
@@ -238,7 +238,7 @@ class SixtyRepository(
         }
         val restored = previousTask.copy(isCompleted = false, completedAt = null)
         dao.updateTask(restored)
-        reminderScheduler.scheduleForTask(restored)
+        scheduleIfEnabled(restored)
         onTasksChanged()
     }
 
@@ -254,7 +254,7 @@ class SixtyRepository(
             dao.insertSubTasks(snapshot.subTasks)
         }
         if (!snapshot.task.isCompleted) {
-            reminderScheduler.scheduleForTask(snapshot.task)
+            scheduleIfEnabled(snapshot.task)
         }
         onTasksChanged()
     }
@@ -262,7 +262,7 @@ class SixtyRepository(
     suspend fun rescheduleAllOverdueToToday(todayKey: String = DateUtils.todayKey()): Int {
         val moved = dao.rescheduleOverdueTasks(todayKey)
         if (moved > 0) {
-            reminderScheduler.rescheduleSoonest(dao)
+            rescheduleSoonestIfEnabled()
             onTasksChanged()
         }
         return moved
@@ -340,6 +340,14 @@ class SixtyRepository(
     suspend fun setSwipeLeftAction(action: SwipeAction) = prefsStore.setSwipeLeftAction(action)
     suspend fun setSwipeRightAction(action: SwipeAction) = prefsStore.setSwipeRightAction(action)
     suspend fun setShowPriorityBadges(enabled: Boolean) = prefsStore.setShowPriorityBadges(enabled)
+    suspend fun setPushRemindersEnabled(enabled: Boolean) {
+        prefsStore.setPushRemindersEnabled(enabled)
+        if (enabled) {
+            reminderScheduler.rescheduleSoonest(dao)
+        } else {
+            cancelAllScheduledReminders()
+        }
+    }
 
     // Backup / Restore
     suspend fun exportBackupJson(): String {
@@ -356,17 +364,37 @@ class SixtyRepository(
 
     suspend fun importBackupJson(json: String): Result<Int> = runCatching {
         val payload = BackupManager.decode(json)
-        dao.getTasksWithRemindersOnce().forEach {
-            reminderScheduler.cancelForTask(it.id, it.notificationId)
-        }
+        cancelAllScheduledReminders()
         dao.replaceAllData(payload.categories, payload.tasks, payload.subtasks)
         prefsStore.applyAll(payload.preferences)
-        reminderScheduler.rescheduleSoonest(dao)
+        rescheduleSoonestIfEnabled()
         onTasksChanged()
         payload.tasks.size
     }
 
     suspend fun rescheduleAllReminders() {
-        reminderScheduler.rescheduleSoonest(dao)
+        rescheduleSoonestIfEnabled()
+    }
+
+    private suspend fun scheduleIfEnabled(task: TaskEntity) {
+        if (prefsStore.getOnce().pushRemindersEnabled) {
+            reminderScheduler.scheduleForTask(task)
+        } else {
+            reminderScheduler.cancelForTask(task.id, task.notificationId)
+        }
+    }
+
+    private suspend fun rescheduleSoonestIfEnabled() {
+        if (prefsStore.getOnce().pushRemindersEnabled) {
+            reminderScheduler.rescheduleSoonest(dao)
+        } else {
+            cancelAllScheduledReminders()
+        }
+    }
+
+    private suspend fun cancelAllScheduledReminders() {
+        dao.getTasksWithRemindersOnce().forEach {
+            reminderScheduler.cancelForTask(it.id, it.notificationId)
+        }
     }
 }

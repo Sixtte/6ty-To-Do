@@ -3,6 +3,7 @@ package com.example.reminders
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import com.example.data.PreferencesStore
 import com.example.data.SixtyDatabase
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -20,6 +21,7 @@ class BootRescheduleReceiver : BroadcastReceiver() {
         val pendingResult = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
+                if (!PreferencesStore(context).getOnce().pushRemindersEnabled) return@launch
                 val db = SixtyDatabase.getInstance(context)
                 ReminderScheduler(context).rescheduleSoonest(db.sixtyDao())
             } finally {

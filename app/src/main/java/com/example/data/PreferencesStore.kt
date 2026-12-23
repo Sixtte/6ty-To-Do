@@ -25,6 +25,7 @@ class PreferencesStore(private val context: Context) {
         val SWIPE_LEFT_ACTION = stringPreferencesKey("swipe_left_action")
         val SWIPE_RIGHT_ACTION = stringPreferencesKey("swipe_right_action")
         val SHOW_PRIORITY_BADGES = booleanPreferencesKey("show_priority_badges")
+        val PUSH_REMINDERS_ENABLED = booleanPreferencesKey("push_reminders_enabled")
         // Legacy keys read for graceful upgrade
         val LEGACY_TASK_SWIPE_LEFT = stringPreferencesKey("task_swipe_left")
         val LEGACY_TASK_SWIPE_RIGHT = stringPreferencesKey("task_swipe_right")
@@ -49,14 +50,15 @@ class PreferencesStore(private val context: Context) {
                     ?: prefs[Keys.LEGACY_TASK_SWIPE_LEFT]
                     ?: prefs[Keys.LEGACY_CATEGORY_SWIPE_LEFT],
                 fallback = SwipeAction.DELETE
-            ),
+            ).takeIf { it != SwipeAction.NONE } ?: SwipeAction.DELETE,
             swipeRightAction = SwipeAction.fromDb(
                 prefs[Keys.SWIPE_RIGHT_ACTION]
                     ?: prefs[Keys.LEGACY_TASK_SWIPE_RIGHT]
                     ?: prefs[Keys.LEGACY_CATEGORY_SWIPE_RIGHT],
                 fallback = SwipeAction.MANAGE
-            ),
-            showPriorityBadges = prefs[Keys.SHOW_PRIORITY_BADGES] ?: true
+            ).takeIf { it != SwipeAction.NONE } ?: SwipeAction.MANAGE,
+            showPriorityBadges = prefs[Keys.SHOW_PRIORITY_BADGES] ?: true,
+            pushRemindersEnabled = prefs[Keys.PUSH_REMINDERS_ENABLED] ?: true
         )
     }
 
@@ -105,14 +107,19 @@ class PreferencesStore(private val context: Context) {
         context.sixtyDataStore.edit { it[Keys.SHOW_PRIORITY_BADGES] = enabled }
     }
 
+    suspend fun setPushRemindersEnabled(enabled: Boolean) {
+        context.sixtyDataStore.edit { it[Keys.PUSH_REMINDERS_ENABLED] = enabled }
+    }
+
     suspend fun applyAll(prefs: AppPreferences) {
         setDefaultPriority(prefs.defaultPriority)
         setLastUsedCategoryId(prefs.lastUsedCategoryId)
         setDefaultReminderOffset(prefs.defaultReminderOffsetMins)
         setOnboardingSeen(prefs.onboardingSeen)
         setThemeMode(prefs.themeMode)
-        setSwipeLeftAction(prefs.swipeLeftAction)
-        setSwipeRightAction(prefs.swipeRightAction)
+        setSwipeLeftAction(prefs.swipeLeftAction.takeIf { it != SwipeAction.NONE } ?: SwipeAction.DELETE)
+        setSwipeRightAction(prefs.swipeRightAction.takeIf { it != SwipeAction.NONE } ?: SwipeAction.MANAGE)
         setShowPriorityBadges(prefs.showPriorityBadges)
+        setPushRemindersEnabled(prefs.pushRemindersEnabled)
     }
 }

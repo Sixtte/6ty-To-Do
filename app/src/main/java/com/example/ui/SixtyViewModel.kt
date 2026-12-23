@@ -655,6 +655,10 @@ class SixtyViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { repository.setShowPriorityBadges(enabled) }
     }
 
+    fun setPushRemindersEnabled(enabled: Boolean) {
+        viewModelScope.launch { repository.setPushRemindersEnabled(enabled) }
+    }
+
     // --- Backup / Restore ---
     suspend fun exportBackupJson(): String = repository.exportBackupJson()
 

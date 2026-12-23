@@ -5,6 +5,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import com.example.SixtyApp
+import com.example.data.PreferencesStore
 import com.example.data.SixtyDatabase
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -41,7 +42,7 @@ class NotificationActionReceiver : BroadcastReceiver() {
                     ReminderScheduler.ACTION_NOTIFICATION_SNOOZE -> {
                         val minutes = intent.getIntExtra(ReminderScheduler.EXTRA_SNOOZE_MINUTES, 15)
                             .coerceIn(5, 1440)
-                        if (!task.isCompleted) {
+                        if (!task.isCompleted && PreferencesStore(context).getOnce().pushRemindersEnabled) {
                             ReminderScheduler(context).scheduleSnooze(task, minutes)
                         }
                     }

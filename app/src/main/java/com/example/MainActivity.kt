@@ -346,6 +346,7 @@ private fun SixtyRootApp(
                     onSetThemeMode = viewModel::setThemeMode,
                     onSetSwipeLeftAction = viewModel::setSwipeLeftAction,
                     onSetSwipeRightAction = viewModel::setSwipeRightAction,
+                    onSetPushRemindersEnabled = viewModel::setPushRemindersEnabled,
                     onExportJson = {
                         exportJsonLauncher.launch("6ty-backup-${DateUtils.todayKey()}.json")
                     },

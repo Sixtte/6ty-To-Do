@@ -35,6 +35,7 @@ import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.NotificationsOff
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Swipe
@@ -47,6 +48,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -81,6 +84,7 @@ fun HubScreen(
     onSetThemeMode: (ThemeMode) -> Unit,
     onSetSwipeLeftAction: (SwipeAction) -> Unit = {},
     onSetSwipeRightAction: (SwipeAction) -> Unit = {},
+    onSetPushRemindersEnabled: (Boolean) -> Unit = {},
     onExportJson: () -> Unit,
     onImportJson: () -> Unit,
     onRequestNotificationPermission: () -> Unit,
@@ -95,6 +99,7 @@ fun HubScreen(
         onSetThemeMode = onSetThemeMode,
         onSetSwipeLeftAction = onSetSwipeLeftAction,
         onSetSwipeRightAction = onSetSwipeRightAction,
+        onSetPushRemindersEnabled = onSetPushRemindersEnabled,
         onExportJson = onExportJson,
         onImportJson = onImportJson,
         onRequestNotificationPermission = onRequestNotificationPermission,
@@ -111,12 +116,14 @@ private fun HubMenuContent(
     onSetThemeMode: (ThemeMode) -> Unit,
     onSetSwipeLeftAction: (SwipeAction) -> Unit,
     onSetSwipeRightAction: (SwipeAction) -> Unit,
+    onSetPushRemindersEnabled: (Boolean) -> Unit,
     onExportJson: () -> Unit,
     onImportJson: () -> Unit,
     onRequestNotificationPermission: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val colors = SixtyTheme.colors
+    val swipeOptions = remember { SwipeAction.entries.filter { it != SwipeAction.NONE } }
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
@@ -242,7 +249,7 @@ private fun HubMenuContent(
                                 .horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            SwipeAction.entries.forEach { action ->
+                            swipeOptions.forEach { action ->
                                 SelectablePill(
                                     label = action.label,
                                     selected = state.preferences.swipeLeftAction == action,
@@ -263,7 +270,7 @@ private fun HubMenuContent(
                                 .horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            SwipeAction.entries.forEach { action ->
+                            swipeOptions.forEach { action ->
                                 SelectablePill(
                                     label = action.label,
                                     selected = state.preferences.swipeRightAction == action,
@@ -330,30 +337,72 @@ private fun HubMenuContent(
 
                     HorizontalDivider(color = colors.divider)
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                            Icon(
-                                imageVector = Icons.Rounded.NotificationsActive,
-                                contentDescription = null,
-                                tint = if (notificationsGranted) colors.teal else colors.mutedInk,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Column {
-                                Text("Local Push Reminders", style = MaterialTheme.typography.bodyLarge.copy(color = colors.ink))
-                                Text(
-                                    text = if (notificationsGranted) "Allowed" else "Tap to enable notifications",
-                                    style = MaterialTheme.typography.bodySmall.copy(color = colors.mutedInk)
+                    val remindersEnabled = state.preferences.pushRemindersEnabled
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(end = 12.dp)
+                            ) {
+                                Icon(
+                                    imageVector = if (remindersEnabled && notificationsGranted) {
+                                        Icons.Rounded.NotificationsActive
+                                    } else {
+                                        Icons.Rounded.NotificationsOff
+                                    },
+                                    contentDescription = null,
+                                    tint = if (remindersEnabled && notificationsGranted) colors.cobalt else colors.mutedInk,
+                                    modifier = Modifier.size(20.dp)
                                 )
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Column {
+                                    Text(
+                                        "Local Push Reminders",
+                                        style = MaterialTheme.typography.bodyLarge.copy(color = colors.ink)
+                                    )
+                                    Text(
+                                        text = when {
+                                            !remindersEnabled -> "Off • Reminder alerts muted"
+                                            notificationsGranted -> "On • Reminder alerts enabled"
+                                            else -> "Permission needed for alerts"
+                                        },
+                                        style = MaterialTheme.typography.bodySmall.copy(color = colors.mutedInk)
+                                    )
+                                }
                             }
+                            Switch(
+                                checked = remindersEnabled,
+                                onCheckedChange = { enabled ->
+                                    onSetPushRemindersEnabled(enabled)
+                                    if (enabled && !notificationsGranted) {
+                                        onRequestNotificationPermission()
+                                    }
+                                },
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = Color.White,
+                                    checkedTrackColor = colors.cobalt,
+                                    checkedBorderColor = colors.cobalt,
+                                    uncheckedThumbColor = colors.mutedInk,
+                                    uncheckedTrackColor = colors.canvas,
+                                    uncheckedBorderColor = colors.pillBorder
+                                ),
+                                modifier = Modifier.testTag("hub_push_reminders_switch")
+                            )
                         }
-                        if (!notificationsGranted) {
-                            TextButton(onClick = onRequestNotificationPermission) {
-                                Text("Allow", color = colors.cobalt, fontWeight = FontWeight.SemiBold)
+                        if (remindersEnabled && !notificationsGranted) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.End
+                            ) {
+                                TextButton(onClick = onRequestNotificationPermission) {
+                                    Text("Allow notifications", color = colors.cobalt, fontWeight = FontWeight.SemiBold)
+                                }
                             }
                         }
                     }

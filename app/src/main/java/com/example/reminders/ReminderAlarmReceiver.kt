@@ -12,7 +12,11 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.example.MainActivity
 import com.example.R
+import com.example.data.PreferencesStore
 import com.example.data.Priority
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 class ReminderAlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -32,69 +36,78 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
             if (!granted) return
         }
 
-        ReminderScheduler.ensureChannel(context)
+        val pendingResult = goAsync()
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                if (!PreferencesStore(context).getOnce().pushRemindersEnabled) return@launch
 
-        val deepLinkIntent = Intent(context, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
-            putExtra(ReminderScheduler.EXTRA_TASK_ID, taskId)
+                ReminderScheduler.ensureChannel(context)
+
+                val deepLinkIntent = Intent(context, MainActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                    putExtra(ReminderScheduler.EXTRA_TASK_ID, taskId)
+                }
+                val contentIntent = PendingIntent.getActivity(
+                    context,
+                    notifId,
+                    deepLinkIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+
+                val completeIntent = Intent(context, NotificationActionReceiver::class.java).apply {
+                    action = ReminderScheduler.ACTION_NOTIFICATION_COMPLETE
+                    putExtra(ReminderScheduler.EXTRA_TASK_ID, taskId)
+                    putExtra(ReminderScheduler.EXTRA_NOTIFICATION_ID, notifId)
+                }
+                val completePending = PendingIntent.getBroadcast(
+                    context,
+                    notifId * 31 + 1,
+                    completeIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+
+                val snooze15Intent = Intent(context, NotificationActionReceiver::class.java).apply {
+                    action = ReminderScheduler.ACTION_NOTIFICATION_SNOOZE
+                    putExtra(ReminderScheduler.EXTRA_TASK_ID, taskId)
+                    putExtra(ReminderScheduler.EXTRA_NOTIFICATION_ID, notifId)
+                    putExtra(ReminderScheduler.EXTRA_SNOOZE_MINUTES, 15)
+                }
+                val snooze15Pending = PendingIntent.getBroadcast(
+                    context,
+                    notifId * 31 + 2,
+                    snooze15Intent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+
+                val snooze60Intent = Intent(context, NotificationActionReceiver::class.java).apply {
+                    action = ReminderScheduler.ACTION_NOTIFICATION_SNOOZE
+                    putExtra(ReminderScheduler.EXTRA_TASK_ID, taskId)
+                    putExtra(ReminderScheduler.EXTRA_NOTIFICATION_ID, notifId)
+                    putExtra(ReminderScheduler.EXTRA_SNOOZE_MINUTES, 60)
+                }
+                val snooze60Pending = PendingIntent.getBroadcast(
+                    context,
+                    notifId * 31 + 3,
+                    snooze60Intent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+
+                val notification = NotificationCompat.Builder(context, ReminderScheduler.CHANNEL_ID)
+                    .setSmallIcon(R.drawable.ic_notification_6ty)
+                    .setContentTitle(title)
+                    .setContentText("${priority.a11yLabel} • Tap to open in Daily Tasks")
+                    .setPriority(NotificationCompat.PRIORITY_HIGH)
+                    .setAutoCancel(true)
+                    .setContentIntent(contentIntent)
+                    .addAction(0, "Complete", completePending)
+                    .addAction(0, "Snooze 15m", snooze15Pending)
+                    .addAction(0, "Snooze 1h", snooze60Pending)
+                    .build()
+
+                NotificationManagerCompat.from(context).notify(notifId, notification)
+            } finally {
+                pendingResult.finish()
+            }
         }
-        val contentIntent = PendingIntent.getActivity(
-            context,
-            notifId,
-            deepLinkIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
-        val completeIntent = Intent(context, NotificationActionReceiver::class.java).apply {
-            action = ReminderScheduler.ACTION_NOTIFICATION_COMPLETE
-            putExtra(ReminderScheduler.EXTRA_TASK_ID, taskId)
-            putExtra(ReminderScheduler.EXTRA_NOTIFICATION_ID, notifId)
-        }
-        val completePending = PendingIntent.getBroadcast(
-            context,
-            notifId * 31 + 1,
-            completeIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
-        val snooze15Intent = Intent(context, NotificationActionReceiver::class.java).apply {
-            action = ReminderScheduler.ACTION_NOTIFICATION_SNOOZE
-            putExtra(ReminderScheduler.EXTRA_TASK_ID, taskId)
-            putExtra(ReminderScheduler.EXTRA_NOTIFICATION_ID, notifId)
-            putExtra(ReminderScheduler.EXTRA_SNOOZE_MINUTES, 15)
-        }
-        val snooze15Pending = PendingIntent.getBroadcast(
-            context,
-            notifId * 31 + 2,
-            snooze15Intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
-        val snooze60Intent = Intent(context, NotificationActionReceiver::class.java).apply {
-            action = ReminderScheduler.ACTION_NOTIFICATION_SNOOZE
-            putExtra(ReminderScheduler.EXTRA_TASK_ID, taskId)
-            putExtra(ReminderScheduler.EXTRA_NOTIFICATION_ID, notifId)
-            putExtra(ReminderScheduler.EXTRA_SNOOZE_MINUTES, 60)
-        }
-        val snooze60Pending = PendingIntent.getBroadcast(
-            context,
-            notifId * 31 + 3,
-            snooze60Intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
-        val notification = NotificationCompat.Builder(context, ReminderScheduler.CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_notification_6ty)
-            .setContentTitle(title)
-            .setContentText("${priority.a11yLabel} • Tap to open in 6ty Daily Tasks")
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setAutoCancel(true)
-            .setContentIntent(contentIntent)
-            .addAction(0, "Complete", completePending)
-            .addAction(0, "Snooze 15m", snooze15Pending)
-            .addAction(0, "Snooze 1h", snooze60Pending)
-            .build()
-
-        NotificationManagerCompat.from(context).notify(notifId, notification)
     }
 }

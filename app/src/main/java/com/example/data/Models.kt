@@ -222,7 +222,8 @@ data class AppPreferences(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val swipeLeftAction: SwipeAction = SwipeAction.DELETE,
     val swipeRightAction: SwipeAction = SwipeAction.MANAGE,
-    val showPriorityBadges: Boolean = true
+    val showPriorityBadges: Boolean = true,
+    val pushRemindersEnabled: Boolean = true
 )
 
 data class BackupPayload(

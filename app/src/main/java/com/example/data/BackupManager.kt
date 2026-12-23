@@ -73,6 +73,7 @@ object BackupManager {
                 put("swipe_left_action", payload.preferences.swipeLeftAction.dbValue)
                 put("swipe_right_action", payload.preferences.swipeRightAction.dbValue)
                 put("show_priority_badges", payload.preferences.showPriorityBadges)
+                put("push_reminders_enabled", payload.preferences.pushRemindersEnabled)
             })
         }
         return root.toString(2)
@@ -151,14 +152,15 @@ object BackupManager {
                     ?: prefsObj?.optNullableString("task_swipe_left")
                     ?: prefsObj?.optNullableString("category_swipe_left"),
                 fallback = SwipeAction.DELETE
-            ),
+            ).takeIf { it != SwipeAction.NONE } ?: SwipeAction.DELETE,
             swipeRightAction = SwipeAction.fromDb(
                 prefsObj?.optNullableString("swipe_right_action")
                     ?: prefsObj?.optNullableString("task_swipe_right")
                     ?: prefsObj?.optNullableString("category_swipe_right"),
                 fallback = SwipeAction.MANAGE
-            ),
-            showPriorityBadges = prefsObj?.optBoolean("show_priority_badges", true) ?: true
+            ).takeIf { it != SwipeAction.NONE } ?: SwipeAction.MANAGE,
+            showPriorityBadges = prefsObj?.optBoolean("show_priority_badges", true) ?: true,
+            pushRemindersEnabled = prefsObj?.optBoolean("push_reminders_enabled", true) ?: true
         )
 
         return BackupPayload(
