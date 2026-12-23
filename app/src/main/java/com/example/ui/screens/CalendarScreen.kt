@@ -11,14 +11,19 @@ import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -74,6 +79,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
@@ -146,18 +152,70 @@ fun CalendarScreen(
     var manageTaskTarget by remember { mutableStateOf<TaskWithSubTasks?>(null) }
     var taskPendingMoveDialog by remember { mutableStateOf<TaskEntity?>(null) }
 
-    Column(
+    val weekCount = remember(gridCells) { (gridCells.size / 7).coerceAtLeast(5) }
+    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val dockClearance = navBarBottom + 108.dp
+
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .background(colors.canvas)
             .windowInsetsPadding(WindowInsets.statusBars)
-            .widthIn(max = 680.dp)
-            .testTag("calendar_screen_root")
+            .testTag("calendar_screen_root"),
+        contentAlignment = Alignment.TopCenter
     ) {
+        val usableHeight = (maxHeight - dockClearance).coerceAtLeast(0.dp)
+        val needsTightLayout = usableHeight < (if (weekCount >= 6) 730.dp else 680.dp)
+        val isVeryTight = usableHeight < (if (weekCount >= 6) 620.dp else 570.dp)
+        val horizontalPadding = if (maxWidth < 380.dp) 14.dp else 20.dp
+        val useHorizontalEmptyCard = needsTightLayout && maxWidth >= 330.dp
+        val topBarVerticalPadding = when {
+            isVeryTight -> 4.dp
+            needsTightLayout -> 6.dp
+            else -> 10.dp
+        }
+        val calendarCardHorizontalPadding = if (needsTightLayout) 10.dp else 14.dp
+        val calendarCardVerticalPadding = when {
+            isVeryTight -> 8.dp
+            needsTightLayout -> 10.dp
+            else -> 14.dp
+        }
+        val monthToWeekdayGap = when {
+            isVeryTight -> 4.dp
+            needsTightLayout -> 6.dp
+            else -> 10.dp
+        }
+        val weekdayToGridGap = when {
+            isVeryTight -> 2.dp
+            needsTightLayout -> 4.dp
+            else -> 6.dp
+        }
+        val weekRowVerticalPadding = if (needsTightLayout) 0.dp else 2.dp
+        val dayCircleSize = when {
+            isVeryTight -> 28.dp
+            needsTightLayout -> 30.dp
+            else -> 32.dp
+        }
+        val dayFontSize = if (isVeryTight) 13.5.sp else if (needsTightLayout) 14.sp else 14.5.sp
+        val ribbonSpacerHeight = if (needsTightLayout) 1.dp else 2.dp
+        val ribbonBoxHeight = if (needsTightLayout) 6.dp else 7.dp
+        val ribbonHeightDp = if (needsTightLayout) 5f else 6f
+        val listSpacing = when {
+            isVeryTight -> 4.dp
+            needsTightLayout -> 6.dp
+            else -> 8.dp
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxHeight()
+                .fillMaxWidth()
+                .widthIn(max = 680.dp)
+        ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 12.dp),
+                .padding(horizontal = horizontalPadding, vertical = topBarVerticalPadding),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
@@ -222,12 +280,12 @@ fun CalendarScreen(
                     listTopInRoot = coords.positionInRoot().y
                 },
             contentPadding = PaddingValues(
-                start = 20.dp,
-                end = 20.dp,
+                start = horizontalPadding,
+                end = horizontalPadding,
                 top = 4.dp,
-                bottom = 148.dp
+                bottom = dockClearance
             ),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(listSpacing)
         ) {
             item(key = "calendar_card") {
                 Surface(
@@ -240,7 +298,10 @@ fun CalendarScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 16.dp)
+                            .padding(
+                                horizontal = calendarCardHorizontalPadding,
+                                vertical = calendarCardVerticalPadding
+                            )
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -297,7 +358,7 @@ fun CalendarScreen(
                             }
                         }
 
-                        Spacer(modifier = Modifier.height(14.dp))
+                        Spacer(modifier = Modifier.height(monthToWeekdayGap))
 
                         Row(modifier = Modifier.fillMaxWidth()) {
                             WEEKDAY_HEADERS.forEach { day ->
@@ -313,13 +374,13 @@ fun CalendarScreen(
                             }
                         }
 
-                        Spacer(modifier = Modifier.height(8.dp))
+                        Spacer(modifier = Modifier.height(weekdayToGridGap))
 
                         gridCells.chunked(7).forEach { week ->
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(vertical = 2.dp),
+                                    .padding(vertical = weekRowVerticalPadding),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 week.forEach { cell ->
@@ -364,7 +425,7 @@ fun CalendarScreen(
                                         ) {
                                             Box(
                                                 modifier = Modifier
-                                                    .size(32.dp)
+                                                    .size(dayCircleSize)
                                                     .clip(CircleShape)
                                                     .background(circleColor)
                                                     .then(
@@ -387,13 +448,13 @@ fun CalendarScreen(
                                                         },
                                                         fontWeight = if (isSelected || cell.isToday) FontWeight.Bold else FontWeight.Medium,
                                                         fontFeatureSettings = "tnum",
-                                                        fontSize = 14.5.sp
+                                                        fontSize = dayFontSize
                                                     )
                                                 )
                                             }
-                                            Spacer(modifier = Modifier.height(2.dp))
+                                            Spacer(modifier = Modifier.height(ribbonSpacerHeight))
                                             Box(
-                                                modifier = Modifier.height(7.dp),
+                                                modifier = Modifier.height(ribbonBoxHeight),
                                                 contentAlignment = Alignment.Center
                                             ) {
                                                 if (hasTasks) {
@@ -407,6 +468,7 @@ fun CalendarScreen(
                                                         },
                                                         accentColor = if (isSelected) Color.White else colors.cobalt,
                                                         selected = isSelected,
+                                                        heightDp = ribbonHeightDp,
                                                         modifier = Modifier.testTag("calendar_ribbon_${cell.dateKey}")
                                                     )
                                                 }
@@ -424,7 +486,10 @@ fun CalendarScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 12.dp, bottom = 2.dp),
+                        .padding(
+                            top = if (needsTightLayout) 0.dp else 8.dp,
+                            bottom = if (needsTightLayout) 0.dp else 2.dp
+                        ),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
@@ -505,45 +570,130 @@ fun CalendarScreen(
 
             if (upcomingGroups.isEmpty()) {
                 item(key = "empty_upcoming") {
+                    val friendlyDate = DateUtils.formatFriendlyDate(selectedDateKey)
                     Surface(
                         shape = RoundedCornerShape(22.dp),
                         color = colors.card,
                         border = BorderStroke(1.dp, colors.pillBorder),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 24.dp, vertical = 28.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.CalendarToday,
-                                contentDescription = null,
-                                tint = colors.subtleInk,
-                                modifier = Modifier.size(32.dp)
-                            )
-                            Spacer(modifier = Modifier.height(10.dp))
-                            Text(
-                                text = "Clear schedule",
-                                style = MaterialTheme.typography.titleMedium.copy(color = colors.ink)
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = "No upcoming tasks scheduled yet.",
-                                style = MaterialTheme.typography.bodySmall.copy(color = colors.mutedInk),
-                                textAlign = TextAlign.Center
-                            )
-                            Spacer(modifier = Modifier.height(14.dp))
-                            Button(
-                                onClick = { onAddTaskForDate(selectedDateKey) },
-                                shape = RoundedCornerShape(22.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = colors.cobalt, contentColor = Color.White),
-                                modifier = Modifier.testTag("calendar_empty_add_button")
+                        if (useHorizontalEmptyCard) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Add task for ${DateUtils.formatFriendlyDate(selectedDateKey)}")
+                                Icon(
+                                    imageVector = Icons.Rounded.CalendarToday,
+                                    contentDescription = null,
+                                    tint = colors.subtleInk,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Clear schedule",
+                                        style = MaterialTheme.typography.titleSmall.copy(
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = colors.ink
+                                        ),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = "No upcoming tasks yet.",
+                                        style = MaterialTheme.typography.bodySmall.copy(
+                                            color = colors.mutedInk
+                                        ),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Button(
+                                    onClick = { onAddTaskForDate(selectedDateKey) },
+                                    shape = RoundedCornerShape(22.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = colors.cobalt,
+                                        contentColor = Color.White
+                                    ),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .heightIn(min = 48.dp)
+                                        .testTag("calendar_empty_add_button")
+                                        .semantics {
+                                            contentDescription = "Add task for $friendlyDate"
+                                        }
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.Add,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        text = "Add $friendlyDate",
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        } else {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(
+                                        horizontal = 24.dp,
+                                        vertical = if (needsTightLayout) 16.dp else 20.dp
+                                    ),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.CalendarToday,
+                                    contentDescription = null,
+                                    tint = colors.subtleInk,
+                                    modifier = Modifier.size(if (needsTightLayout) 26.dp else 30.dp)
+                                )
+                                Spacer(modifier = Modifier.height(if (needsTightLayout) 6.dp else 8.dp))
+                                Text(
+                                    text = "Clear schedule",
+                                    style = MaterialTheme.typography.titleMedium.copy(color = colors.ink)
+                                )
+                                Spacer(modifier = Modifier.height(3.dp))
+                                Text(
+                                    text = "No upcoming tasks scheduled yet.",
+                                    style = MaterialTheme.typography.bodySmall.copy(color = colors.mutedInk),
+                                    textAlign = TextAlign.Center
+                                )
+                                Spacer(modifier = Modifier.height(if (needsTightLayout) 10.dp else 12.dp))
+                                Button(
+                                    onClick = { onAddTaskForDate(selectedDateKey) },
+                                    shape = RoundedCornerShape(22.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = colors.cobalt,
+                                        contentColor = Color.White
+                                    ),
+                                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .heightIn(min = 48.dp)
+                                        .testTag("calendar_empty_add_button")
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.Add,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = "Add task for $friendlyDate",
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             }
                         }
                     }
@@ -758,6 +908,7 @@ fun CalendarScreen(
                     }
                 }
             }
+        }
         }
     }
 

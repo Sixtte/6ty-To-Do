@@ -17,9 +17,8 @@ import com.example.R
 import com.example.ui.theme.SixtyTheme
 
 /**
- * Transparent octopus brand emblem rendered directly on the active surface.
- * In dark mode (outside the obsidian launch screen), adds a very soft cool-white radial rim glow
- * so the dark ink tentacle outlines remain sharp and readable against the dark slate canvas.
+ * Transparent checklist brand emblem rendered directly on the active surface.
+ * Adds a delicate soft glow in dark mode so the purple, blue, and pink bars pop crisply.
  */
 @Composable
 fun SixtyRibbonEmblem(
@@ -31,7 +30,7 @@ fun SixtyRibbonEmblem(
     val isDarkSurface = SixtyTheme.colors.isDark && !lightOnDark
     Box(
         modifier = modifier.semantics {
-            contentDescription = "6ty Daily Tasks logo"
+            contentDescription = "Daily Tasks logo"
         },
         contentAlignment = Alignment.Center
     ) {
@@ -40,8 +39,8 @@ fun SixtyRibbonEmblem(
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            Color.White.copy(alpha = 0.24f),
-                            Color.White.copy(alpha = 0.08f),
+                            Color(0xFF8959F1).copy(alpha = 0.22f),
+                            Color(0xFFEB4697).copy(alpha = 0.10f),
                             Color.Transparent
                         )
                     )

@@ -275,7 +275,7 @@ fun FrostedDock(
                     )
                 }
 
-                // Centered New Task custom octopus (+) action button
+                // Centered New Task custom (+) action button
                 Box(
                     modifier = Modifier
                         .padding(horizontal = 2.dp)
@@ -284,7 +284,7 @@ fun FrostedDock(
                         .clip(CircleShape)
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
-                            indication = ripple(bounded = true, color = Color(0xFFE52535)),
+                            indication = ripple(bounded = true, color = colors.cobalt),
                             role = Role.Button,
                             onClick = onQuickAdd
                         )
@@ -296,8 +296,8 @@ fun FrostedDock(
                         drawCircle(
                             brush = Brush.radialGradient(
                                 colors = listOf(
-                                    Color(0xFFE52535).copy(alpha = if (colors.isDark) 0.28f else 0.14f),
-                                    Color.White.copy(alpha = if (colors.isDark) 0.08f else 0.0f),
+                                    Color(0xFF8959F1).copy(alpha = if (colors.isDark) 0.28f else 0.16f),
+                                    colors.cobalt.copy(alpha = if (colors.isDark) 0.14f else 0.08f),
                                     Color.Transparent
                                 )
                             )

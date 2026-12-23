@@ -36,9 +36,12 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
-private val LaunchCrimson = Color(0xFFD91B29)
-private val LaunchCrimsonGlow = Color(0xFFFF2E3B)
-private val LaunchCrimsonDeep = Color(0xFF96101B)
+private val LaunchPurple = Color(0xFF7A39EA)
+private val LaunchPurpleGlow = Color(0xFF8959F1)
+private val LaunchBlue = Color(0xFF2762E9)
+private val LaunchBlueGlow = Color(0xFF397DF4)
+private val LaunchPink = Color(0xFFEB4697)
+private val LaunchCoral = Color(0xFFF43E5F)
 
 fun isReduceMotionEnabled(context: Context): Boolean {
     return try {
@@ -88,7 +91,7 @@ fun DirectionalTextWipe(
 }
 
 /**
- * Obsidian-and-crimson layered curved ink sweep used during the splash -> home reveal.
+ * Vibrant layered curved wave sweep using the checklist logo's purple, blue, pink, and coral palette.
  */
 @Composable
 fun LayeredCurvedWaves(
@@ -96,27 +99,31 @@ fun LayeredCurvedWaves(
     modifier: Modifier = Modifier,
     canvasColor: Color = SixtyTheme.colors.canvas
 ) {
+    val isDark = SixtyTheme.colors.isDark
+    val bgTop = if (isDark) Color(0xFF1D1224) else Color(0xFFFFECF2)
+    val bgMid = if (isDark) Color(0xFF140D18) else Color(0xFFFFD8E5)
+    val bgBottom = if (isDark) Color(0xFF110C0F) else Color(0xFFFFC8DA)
+
     Canvas(modifier = modifier) {
         val w = size.width
         val h = size.height
         val shift = (1f - sweepProgress)
 
-        // Pure black obsidian base matching the launch artwork
         drawRect(
             brush = Brush.radialGradient(
-                colors = listOf(Color(0xFF1A070A), Color(0xFF050507), Color.Black),
-                center = Offset(w * 0.5f, h * 0.48f),
-                radius = maxOf(w, h) * 0.72f
+                colors = listOf(bgTop, bgMid, bgBottom),
+                center = Offset(w * 0.5f, h * 0.46f),
+                radius = maxOf(w, h) * 0.78f
             )
         )
 
-        // Wave layer 1: deep graphite ink swell
+        // Wave layer 1: vibrant purple ribbon swell
         val wave1 = Path().apply {
-            val yBase = h * (0.34f - 0.58f * sweepProgress)
+            val yBase = h * (0.36f - 0.62f * sweepProgress)
             moveTo(0f, yBase)
             cubicTo(
                 w * 0.30f, yBase - h * 0.14f,
-                w * 0.65f, yBase + h * 0.20f,
+                w * 0.65f, yBase + h * 0.18f,
                 w, yBase - h * 0.04f
             )
             lineTo(w, h)
@@ -126,19 +133,22 @@ fun LayeredCurvedWaves(
         drawPath(
             wave1,
             brush = Brush.linearGradient(
-                colors = listOf(LaunchCrimsonDeep.copy(alpha = 0.28f), Color(0xFF141418).copy(alpha = 0.72f)),
+                colors = listOf(
+                    LaunchPurple.copy(alpha = if (isDark) 0.44f else 0.34f),
+                    LaunchPurpleGlow.copy(alpha = if (isDark) 0.32f else 0.24f)
+                ),
                 start = Offset(0f, 0f),
                 end = Offset(w, h * 0.7f)
             )
         )
 
-        // Wave layer 2: glowing crimson eye-accent ribbon crest
+        // Wave layer 2: electric blue-to-pink ribbon crest
         val wave2 = Path().apply {
-            val yBase = h * (0.56f - 0.76f * sweepProgress)
+            val yBase = h * (0.58f - 0.78f * sweepProgress)
             moveTo(0f, yBase + h * 0.06f)
             cubicTo(
                 w * 0.28f, yBase - h * 0.16f,
-                w * 0.72f, yBase + h * 0.24f,
+                w * 0.72f, yBase + h * 0.22f,
                 w, yBase - h * 0.10f
             )
             lineTo(w, h)
@@ -149,9 +159,9 @@ fun LayeredCurvedWaves(
             wave2,
             brush = Brush.linearGradient(
                 colors = listOf(
-                    LaunchCrimsonGlow.copy(alpha = 0.36f),
-                    LaunchCrimson.copy(alpha = 0.52f),
-                    Color(0xFF0A0A0D).copy(alpha = 0.85f)
+                    LaunchBlue.copy(alpha = if (isDark) 0.48f else 0.36f),
+                    LaunchPink.copy(alpha = if (isDark) 0.46f else 0.36f),
+                    LaunchCoral.copy(alpha = if (isDark) 0.40f else 0.32f)
                 ),
                 start = Offset(0f, h * 0.2f),
                 end = Offset(w, h * 0.9f)
@@ -215,6 +225,7 @@ fun SixtySplashOverlay(
         onFinished()
     }
 
+    val colors = SixtyTheme.colors
     AnimatedVisibility(
         visible = visible,
         enter = fadeIn(tween(1)),
@@ -223,7 +234,7 @@ fun SixtySplashOverlay(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black),
+                .background(if (colors.isDark) Color(0xFF110C0F) else Color(0xFFFFD8E5)),
             contentAlignment = Alignment.Center
         ) {
             LayeredCurvedWaves(
@@ -231,17 +242,18 @@ fun SixtySplashOverlay(
                 modifier = Modifier.fillMaxSize()
             )
 
-            // Subtle ambient crimson aura behind the octopus crest
+            // Soft luminous purple-blue-pink aura behind the checklist emblem
             Canvas(
                 modifier = Modifier
-                    .size(260.dp)
+                    .size(270.dp)
                     .alpha(glowPulse.value * (1f - waveSweep.value))
             ) {
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            LaunchCrimsonGlow.copy(alpha = 0.28f),
-                            LaunchCrimsonDeep.copy(alpha = 0.08f),
+                            Color.White.copy(alpha = if (colors.isDark) 0.14f else 0.55f),
+                            LaunchPurpleGlow.copy(alpha = if (colors.isDark) 0.24f else 0.16f),
+                            LaunchBlueGlow.copy(alpha = if (colors.isDark) 0.12f else 0.08f),
                             Color.Transparent
                         )
                     )
@@ -252,7 +264,7 @@ fun SixtySplashOverlay(
                 lightOnDark = true,
                 showBorder = false,
                 modifier = Modifier
-                    .size(216.dp)
+                    .size(204.dp)
                     .offset {
                         IntOffset(
                             x = 0,
