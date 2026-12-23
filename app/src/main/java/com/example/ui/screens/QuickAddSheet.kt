@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -27,16 +26,16 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.CalendarToday
-import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -45,16 +44,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -64,9 +60,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.AppPreferences
 import com.example.data.CategoryEntity
@@ -105,7 +103,6 @@ fun QuickAddSheet(
     val colors = SixtyTheme.colors
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val titleFocus = remember { FocusRequester() }
-
     val todayKey = remember { DateUtils.todayKey() }
 
     var title by remember { mutableStateOf("") }
@@ -122,16 +119,24 @@ fun QuickAddSheet(
     var dueTime by remember { mutableStateOf<String?>(null) }
     var reminderOffset by remember { mutableStateOf<Int?>(preferences.defaultReminderOffsetMins) }
     var recurrence by remember { mutableStateOf(RecurrenceRule.NONE) }
-    var keepOpenForBatch by remember { mutableStateOf(false) }
-    var batchAddedCount by remember { mutableIntStateOf(0) }
 
     var showCreateCatDialog by remember { mutableStateOf(false) }
+    var showScheduleDialog by remember { mutableStateOf(false) }
     var showDatePicker by remember { mutableStateOf(false) }
     var showTimePicker by remember { mutableStateOf(false) }
-    var showRecurrenceMenu by remember { mutableStateOf(false) }
 
-    var subTaskDraft by remember { mutableStateOf("") }
-    val subTasks = remember { mutableStateListOf<String>() }
+    val hasSchedule = dueDate != null || dueTime != null || recurrence != RecurrenceRule.NONE
+
+    val scheduleSummary = remember(dueDate, dueTime, recurrence, reminderOffset) {
+        buildList {
+            dueDate?.let { add(DateUtils.formatFriendlyDate(it)) }
+            dueTime?.let { add(DateUtils.formatFriendlyTime(it)) }
+            if (recurrence != RecurrenceRule.NONE) add(recurrence.label)
+            if (dueTime != null && reminderOffset != null) {
+                add(ReminderOffset.formatCustom(reminderOffset))
+            }
+        }.joinToString(" · ")
+    }
 
     LaunchedEffect(Unit) {
         titleFocus.requestFocus()
@@ -163,7 +168,7 @@ fun QuickAddSheet(
                     .weight(1f, fill = false)
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 20.dp)
-                    .padding(bottom = 12.dp),
+                    .padding(bottom = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Row(
@@ -171,34 +176,13 @@ fun QuickAddSheet(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(
-                            text = "Quick Add",
-                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold, color = colors.ink)
+                    Text(
+                        text = "Quick Add",
+                        style = MaterialTheme.typography.titleLarge.copy(
+                            fontWeight = FontWeight.Bold,
+                            color = colors.ink
                         )
-                        if (batchAddedCount > 0) {
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = colors.ragGreenFill,
-                                border = BorderStroke(1.dp, colors.ragGreenBorder)
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
-                                ) {
-                                    Icon(Icons.Rounded.Check, contentDescription = null, tint = colors.ragGreenDot, modifier = Modifier.size(13.dp))
-                                    Text(
-                                        text = "$batchAddedCount added",
-                                        style = MaterialTheme.typography.labelSmall.copy(color = colors.ragInk, fontWeight = FontWeight.SemiBold)
-                                    )
-                                }
-                            }
-                        }
-                    }
+                    )
                     Surface(
                         shape = RoundedCornerShape(14.dp),
                         color = previewTint,
@@ -212,6 +196,7 @@ fun QuickAddSheet(
                     }
                 }
 
+                // 1. Task name
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it },
@@ -225,6 +210,7 @@ fun QuickAddSheet(
                         .testTag("quick_add_title_input")
                 )
 
+                // 2. Priority
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -269,6 +255,7 @@ fun QuickAddSheet(
                     }
                 }
 
+                // 3. Description
                 OutlinedTextField(
                     value = description,
                     onValueChange = { description = it },
@@ -282,53 +269,12 @@ fun QuickAddSheet(
                         .testTag("quick_add_description_input")
                 )
 
-                if (subTasks.isNotEmpty()) {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        subTasks.forEachIndexed { idx, s ->
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text("• $s", style = MaterialTheme.typography.bodyMedium.copy(color = colors.ink), modifier = Modifier.weight(1f))
-                                IconButton(onClick = { subTasks.removeAt(idx) }) {
-                                    Icon(Icons.Rounded.Close, contentDescription = "Remove sub-task", tint = colors.mutedInk, modifier = Modifier.size(16.dp))
-                                }
-                            }
-                        }
-                    }
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    OutlinedTextField(
-                        value = subTaskDraft,
-                        onValueChange = { subTaskDraft = it },
-                        placeholder = { Text("Add sub-task (optional)") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("quick_add_subtask_input")
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    IconButton(
-                        onClick = {
-                            if (subTaskDraft.isNotBlank()) {
-                                subTasks.add(subTaskDraft.trim())
-                                subTaskDraft = ""
-                            }
-                        },
-                        enabled = subTaskDraft.isNotBlank()
-                    ) {
-                        Icon(Icons.Rounded.Add, contentDescription = "Add sub-task", tint = colors.cobalt)
-                    }
-                }
-
+                // 4. Category
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Category", style = MaterialTheme.typography.labelMedium.copy(color = colors.mutedInk))
+                    Text(
+                        text = "Category",
+                        style = MaterialTheme.typography.labelMedium.copy(color = colors.mutedInk)
+                    )
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -404,192 +350,100 @@ fun QuickAddSheet(
                     }
                 }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+                // Compact summary chip only when user has set a date, time, or repeat
+                if (hasSchedule && scheduleSummary.isNotBlank()) {
                     Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = colors.canvas,
-                        border = BorderStroke(1.dp, colors.pillBorder),
+                        shape = RoundedCornerShape(14.dp),
+                        color = colors.cobalt.copy(alpha = if (colors.isDark) 0.20f else 0.10f),
+                        border = BorderStroke(1.dp, colors.cobalt.copy(alpha = 0.30f)),
                         modifier = Modifier
-                            .weight(1f)
-                            .minimumInteractiveComponentSize()
-                            .clip(RoundedCornerShape(16.dp))
-                            .clickable { showDatePicker = true }
-                            .testTag("quick_add_date_button")
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable { showScheduleDialog = true }
+                            .testTag("quick_add_schedule_summary")
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+                            modifier = Modifier.padding(start = 11.dp, end = 2.dp, top = 2.dp, bottom = 2.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(Icons.Rounded.CalendarToday, contentDescription = null, tint = colors.cobalt, modifier = Modifier.size(17.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
+                            Icon(
+                                imageVector = Icons.Rounded.CalendarMonth,
+                                contentDescription = null,
+                                tint = colors.cobalt,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(7.dp))
                             Text(
-                                text = dueDate?.let { DateUtils.formatFriendlyDate(it) } ?: "Due date",
-                                style = MaterialTheme.typography.bodyMedium.copy(
-                                    color = if (dueDate != null) colors.ink else colors.mutedInk,
+                                text = scheduleSummary,
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    color = colors.ink,
+                                    fontWeight = FontWeight.Medium,
                                     fontFeatureSettings = "tnum"
                                 ),
-                                maxLines = 1
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
                             )
-                        }
-                    }
-
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = colors.canvas,
-                        border = BorderStroke(1.dp, colors.pillBorder),
-                        modifier = Modifier
-                            .weight(1f)
-                            .minimumInteractiveComponentSize()
-                            .clip(RoundedCornerShape(16.dp))
-                            .clickable { showTimePicker = true }
-                            .testTag("quick_add_time_button")
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(Icons.Rounded.Schedule, contentDescription = null, tint = colors.cobalt, modifier = Modifier.size(17.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = dueTime?.let { DateUtils.formatFriendlyTime(it) } ?: "Due time",
-                                style = MaterialTheme.typography.bodyMedium.copy(
-                                    color = if (dueTime != null) colors.ink else colors.mutedInk,
-                                    fontFeatureSettings = "tnum"
-                                ),
-                                maxLines = 1
-                            )
-                        }
-                    }
-
-                    Box {
-                        val isRepeating = recurrence != RecurrenceRule.NONE
-                        Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            color = if (isRepeating) colors.cobalt else colors.canvas,
-                            border = BorderStroke(1.dp, if (isRepeating) colors.cobalt else colors.pillBorder),
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .clip(RoundedCornerShape(16.dp))
-                                .clickable { showRecurrenceMenu = true }
-                                .testTag("quick_add_repeat_button")
-                        ) {
-                            Box(
-                                modifier = Modifier.size(48.dp),
-                                contentAlignment = Alignment.Center
+                            IconButton(
+                                onClick = {
+                                    dueDate = null
+                                    dueTime = null
+                                    recurrence = RecurrenceRule.NONE
+                                },
+                                modifier = Modifier.testTag("quick_add_clear_schedule")
                             ) {
                                 Icon(
-                                    imageVector = Icons.Rounded.Repeat,
-                                    contentDescription = if (isRepeating) {
-                                        "Repeat: ${recurrence.label}"
-                                    } else {
-                                        "Set repeat schedule"
-                                    },
-                                    tint = if (isRepeating) Color.White else colors.cobalt,
-                                    modifier = Modifier.size(20.dp)
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = "Clear schedule",
+                                    tint = colors.mutedInk,
+                                    modifier = Modifier.size(16.dp)
                                 )
                             }
-                        }
-
-                        DropdownMenu(
-                            expanded = showRecurrenceMenu,
-                            onDismissRequest = { showRecurrenceMenu = false },
-                            containerColor = colors.card
-                        ) {
-                            RecurrenceRule.entries.forEach { rule ->
-                                val selected = recurrence == rule
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(
-                                            text = rule.label,
-                                            style = MaterialTheme.typography.bodyMedium.copy(
-                                                color = if (selected) colors.cobalt else colors.ink,
-                                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
-                                            )
-                                        )
-                                    },
-                                    trailingIcon = if (selected) {
-                                        {
-                                            Icon(
-                                                imageVector = Icons.Rounded.Check,
-                                                contentDescription = null,
-                                                tint = colors.cobalt,
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                        }
-                                    } else null,
-                                    onClick = {
-                                        recurrence = rule
-                                        if (rule != RecurrenceRule.NONE && dueDate == null) {
-                                            dueDate = todayKey
-                                        }
-                                        showRecurrenceMenu = false
-                                    },
-                                    modifier = Modifier.testTag("quick_add_repeat_${rule.dbValue}")
-                                )
-                            }
-                        }
-                    }
-                }
-
-                if (dueTime != null) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(Icons.Rounded.NotificationsActive, contentDescription = null, tint = colors.cobalt, modifier = Modifier.size(18.dp))
-                        ReminderOffset.entries.forEach { preset ->
-                            SelectablePill(
-                                label = preset.label,
-                                selected = reminderOffset == preset.minutes,
-                                onClick = {
-                                    if (preset.minutes != null) onRequestNotificationPermission()
-                                    reminderOffset = preset.minutes
-                                }
-                            )
                         }
                     }
                 }
             }
 
             HorizontalDivider(color = colors.divider, thickness = 1.dp)
-            Column(
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(colors.card)
-                    .padding(horizontal = 20.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                // Singular calendar icon consolidating due date, time, repeat & reminder
+                Surface(
+                    shape = CircleShape,
+                    color = if (hasSchedule) colors.cobalt else colors.canvas,
+                    border = BorderStroke(
+                        width = 1.dp,
+                        color = if (hasSchedule) colors.cobalt else colors.pillBorder
+                    ),
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .clickable { showScheduleDialog = true }
+                        .testTag("quick_add_schedule_button")
                 ) {
-                    Text(
-                        text = "Keep open to add more",
-                        style = MaterialTheme.typography.labelLarge.copy(color = colors.mutedInk)
-                    )
-                    Switch(
-                        checked = keepOpenForBatch,
-                        onCheckedChange = { keepOpenForBatch = it },
-                        colors = SwitchDefaults.colors(
-                            checkedTrackColor = colors.cobalt,
-                            checkedThumbColor = Color.White
-                        ),
-                        modifier = Modifier.testTag("quick_add_keep_open_switch")
-                    )
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Rounded.CalendarMonth,
+                            contentDescription = if (hasSchedule) {
+                                "Schedule: $scheduleSummary"
+                            } else {
+                                "Set due date, time, and repeat"
+                            },
+                            tint = if (hasSchedule) Color.White else colors.cobalt,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
                 }
 
                 Button(
                     onClick = {
                         if (title.isNotBlank()) {
-                            val allSubs = if (subTaskDraft.isNotBlank()) subTasks + subTaskDraft.trim() else subTasks.toList()
                             onCreateTask(
                                 title.trim(),
                                 categoryId,
@@ -598,19 +452,10 @@ fun QuickAddSheet(
                                 dueDate,
                                 dueTime,
                                 if (dueTime != null) reminderOffset else null,
-                                allSubs,
+                                emptyList(),
                                 recurrence
                             )
-                            if (keepOpenForBatch) {
-                                title = ""
-                                description = ""
-                                subTaskDraft = ""
-                                subTasks.clear()
-                                batchAddedCount += 1
-                                titleFocus.requestFocus()
-                            } else {
-                                onDismiss()
-                            }
+                            onDismiss()
                         }
                     },
                     enabled = title.isNotBlank(),
@@ -618,16 +463,45 @@ fun QuickAddSheet(
                     colors = ButtonDefaults.buttonColors(containerColor = colors.cobalt, contentColor = Color.White),
                     contentPadding = PaddingValues(vertical = 14.dp),
                     modifier = Modifier
-                        .fillMaxWidth()
+                        .weight(1f)
                         .testTag("quick_add_save_button")
                 ) {
                     Text(
-                        text = if (keepOpenForBatch) "Add & continue" else "Add task",
+                        text = "Add task",
                         style = MaterialTheme.typography.titleSmall.copy(color = Color.White, fontWeight = FontWeight.Bold)
                     )
                 }
             }
         }
+    }
+
+    if (showScheduleDialog) {
+        QuickAddScheduleDialog(
+            dueDate = dueDate,
+            dueTime = dueTime,
+            recurrence = recurrence,
+            reminderOffset = reminderOffset,
+            onDismiss = { showScheduleDialog = false },
+            onPickDate = { showDatePicker = true },
+            onPickTime = { showTimePicker = true },
+            onSelectRecurrence = { rule ->
+                recurrence = rule
+                if (rule != RecurrenceRule.NONE && dueDate == null) {
+                    dueDate = todayKey
+                }
+            },
+            onSelectReminder = { offset ->
+                if (offset != null) onRequestNotificationPermission()
+                reminderOffset = offset
+            },
+            onClearAll = if (hasSchedule) {
+                {
+                    dueDate = null
+                    dueTime = null
+                    recurrence = RecurrenceRule.NONE
+                }
+            } else null
+        )
     }
 
     if (showDatePicker) {
@@ -676,5 +550,211 @@ fun QuickAddSheet(
                 showCreateCatDialog = false
             }
         )
+    }
+}
+
+@Composable
+private fun QuickAddScheduleDialog(
+    dueDate: String?,
+    dueTime: String?,
+    recurrence: RecurrenceRule,
+    reminderOffset: Int?,
+    onDismiss: () -> Unit,
+    onPickDate: () -> Unit,
+    onPickTime: () -> Unit,
+    onSelectRecurrence: (RecurrenceRule) -> Unit,
+    onSelectReminder: (Int?) -> Unit,
+    onClearAll: (() -> Unit)?
+) {
+    val colors = SixtyTheme.colors
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = colors.card,
+        titleContentColor = colors.ink,
+        shape = RoundedCornerShape(24.dp),
+        modifier = Modifier.testTag("quick_add_schedule_dialog"),
+        title = {
+            Text(
+                text = "Schedule & Repeat",
+                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold, color = colors.ink)
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                ScheduleOptionRow(
+                    icon = Icons.Rounded.CalendarToday,
+                    label = "Due date",
+                    value = dueDate?.let { DateUtils.formatFriendlyDate(it) } ?: "Not set",
+                    hasValue = dueDate != null,
+                    testTag = "quick_add_date_button",
+                    onClick = onPickDate
+                )
+
+                ScheduleOptionRow(
+                    icon = Icons.Rounded.Schedule,
+                    label = "Due time",
+                    value = dueTime?.let { DateUtils.formatFriendlyTime(it) } ?: "Not set",
+                    hasValue = dueTime != null,
+                    testTag = "quick_add_time_button",
+                    onClick = onPickTime
+                )
+
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Repeat,
+                            contentDescription = null,
+                            tint = colors.cobalt,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = "Repeat",
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                color = colors.mutedInk,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        )
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        RecurrenceRule.entries.forEach { rule ->
+                            SelectablePill(
+                                label = rule.label,
+                                selected = recurrence == rule,
+                                onClick = { onSelectRecurrence(rule) },
+                                modifier = Modifier.testTag("quick_add_repeat_${rule.dbValue}")
+                            )
+                        }
+                    }
+                }
+
+                if (dueTime != null) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.NotificationsActive,
+                                contentDescription = null,
+                                tint = colors.cobalt,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "Reminder",
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    color = colors.mutedInk,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            )
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            ReminderOffset.entries.forEach { preset ->
+                                SelectablePill(
+                                    label = preset.label,
+                                    selected = reminderOffset == preset.minutes,
+                                    onClick = { onSelectReminder(preset.minutes) }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = onDismiss,
+                shape = RoundedCornerShape(20.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = colors.cobalt, contentColor = Color.White),
+                modifier = Modifier.testTag("quick_add_schedule_done")
+            ) {
+                Text("Done", color = Color.White, fontWeight = FontWeight.SemiBold)
+            }
+        },
+        dismissButton = {
+            if (onClearAll != null) {
+                TextButton(
+                    onClick = onClearAll,
+                    modifier = Modifier.testTag("quick_add_schedule_clear")
+                ) {
+                    Text("Clear", color = colors.mutedInk)
+                }
+            }
+        }
+    )
+}
+
+@Composable
+private fun ScheduleOptionRow(
+    icon: ImageVector,
+    label: String,
+    value: String,
+    hasValue: Boolean,
+    testTag: String,
+    onClick: () -> Unit
+) {
+    val colors = SixtyTheme.colors
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = colors.canvas,
+        border = BorderStroke(1.dp, if (hasValue) colors.cobalt.copy(alpha = 0.4f) else colors.pillBorder),
+        modifier = Modifier
+            .fillMaxWidth()
+            .minimumInteractiveComponentSize()
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
+            .testTag(testTag)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = colors.cobalt,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(modifier = Modifier.width(10.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall.copy(color = colors.mutedInk)
+                )
+                Text(
+                    text = value,
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        color = if (hasValue) colors.ink else colors.subtleInk,
+                        fontWeight = if (hasValue) FontWeight.SemiBold else FontWeight.Normal,
+                        fontFeatureSettings = "tnum"
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Icon(
+                imageVector = Icons.Rounded.ChevronRight,
+                contentDescription = null,
+                tint = colors.subtleInk,
+                modifier = Modifier.size(20.dp)
+            )
+        }
     }
 }

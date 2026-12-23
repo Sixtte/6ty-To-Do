@@ -26,6 +26,7 @@ import com.example.data.AppPreferences
 import com.example.data.CategoryEntity
 import com.example.data.DateUtils
 import com.example.data.Priority
+import com.example.data.RecurrenceRule
 import com.example.data.SubTaskEntity
 import com.example.data.SwipeAction
 import com.example.data.TaskEntity
@@ -42,6 +43,7 @@ import com.example.ui.screens.CalendarScreen
 import com.example.ui.screens.CompletedTasksScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.HubScreen
+import com.example.ui.screens.QuickAddSheet
 import com.example.ui.screens.TaskDetailScreen
 import com.example.ui.screens.WeeklyActivityScreen
 import com.example.ui.theme.SixtyTheme
@@ -748,5 +750,62 @@ class SixtyUiJourneyTest {
         composeTestRule.onNodeWithTag("activity_open_completed_row").performClick()
         composeTestRule.waitForIdle()
         assertTrue(openedCompleted)
+    }
+
+    @Test
+    fun quickAddSheet_isConsolidatedAndScheduleIconOpensDateTimeAndRepeat() {
+        var createdTitle: String? = null
+        var createdRecurrence: RecurrenceRule? = null
+        var createdSubTasks: List<String>? = null
+        var dismissed = false
+
+        composeTestRule.setContent {
+            SixtyTheme(darkTheme = false) {
+                QuickAddSheet(
+                    categories = sampleCategories,
+                    preferences = AppPreferences(),
+                    preselectedCategoryId = "c1",
+                    preselectedDateKey = null,
+                    onDismiss = { dismissed = true },
+                    onCreateCategoryInline = { _, _ -> },
+                    onCreateTask = { title, _, _, _, _, _, _, subs, recurrence ->
+                        createdTitle = title
+                        createdSubTasks = subs
+                        createdRecurrence = recurrence
+                    },
+                    onRequestNotificationPermission = {}
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        // Main fields present; sub-tasks and keep-open toggle removed
+        composeTestRule.onNodeWithTag("quick_add_title_input").assertIsDisplayed().performTextInput("Buy flowers")
+        composeTestRule.onNodeWithTag("quick_add_priority_red").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("quick_add_description_input").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("quick_add_subtask_input").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("quick_add_keep_open_switch").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("quick_add_date_button").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("quick_add_time_button").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("quick_add_repeat_button").assertDoesNotExist()
+
+        // Singular calendar icon opens schedule & repeat dialog
+        composeTestRule.onNodeWithTag("quick_add_schedule_button").assertIsDisplayed().performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("quick_add_schedule_dialog").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("quick_add_date_button").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("quick_add_time_button").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("quick_add_repeat_daily").performClick()
+        composeTestRule.onNodeWithTag("quick_add_schedule_done").performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("quick_add_schedule_summary").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("quick_add_save_button").performClick()
+        composeTestRule.waitForIdle()
+
+        assertEquals("Buy flowers", createdTitle)
+        assertEquals(RecurrenceRule.DAILY, createdRecurrence)
+        assertEquals(emptyList<String>(), createdSubTasks)
+        assertTrue(dismissed)
     }
 }
