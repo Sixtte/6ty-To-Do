@@ -636,7 +636,13 @@ fun HomeScreen(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            if (!hasAnyContent && state.isLoaded) {
+            if (!state.isLoaded) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                )
+            } else if (!hasAnyContent) {
                 BlankFirstLaunchEmptyState(
                     onCreateCategory = { showCreateCategoryDialog = true },
                     onAddTask = { onOpenQuickAdd(null) },
@@ -645,7 +651,7 @@ fun HomeScreen(
                         .weight(1f)
                         .padding(horizontal = 24.dp)
                 )
-            } else if (rows.isEmpty() && state.isLoaded) {
+            } else if (rows.isEmpty()) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()

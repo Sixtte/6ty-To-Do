@@ -990,4 +990,56 @@ class SixtyUiJourneyTest {
         assertEquals("c1", committedCatId)
         assertEquals(listOf("t3", "t1", "t2"), committedOrder)
     }
+
+    @Test
+    @Config(sdk = [36], qualifiers = "w360dp-h780dp-xxhdpi")
+    fun homeScreen_startsAtTopAfterInitialAsyncLoad() {
+        val now = "2026-12-20T00:00:00.000Z"
+        val cats = (1..3).map { i -> CategoryEntity("c$i", "Category $i", i.toDouble(), now) }
+        val tasks = cats.flatMapIndexed { catIdx, cat ->
+            (1..6).map { taskIdx ->
+                TaskWithSubTasks(
+                    TaskEntity(
+                        id = "t_${catIdx}_$taskIdx",
+                        categoryId = cat.id,
+                        title = "Task ${cat.name} #$taskIdx",
+                        priority = Priority.AMBER.dbValue,
+                        sortOrder = taskIdx.toDouble(),
+                        createdAt = now
+                    )
+                )
+            }
+        }
+        var uiState by mutableStateOf(HomeUiState(isLoaded = false))
+
+        composeTestRule.setContent {
+            SixtyTheme(darkTheme = false) {
+                HomeScreen(
+                    state = uiState,
+                    onSearchChange = {},
+                    onFilterChange = {},
+                    onTaskClick = {},
+                    onTaskCompleteToggle = {},
+                    onCreateCategory = {},
+                    onOpenQuickAdd = {},
+                    onOpenReminders = {},
+                    onToggleDarkMode = {},
+                    onCommitTaskOrder = { _, _ -> },
+                    onMoveTaskToCategory = { _, _, _ -> },
+                    onMoveTaskUpDown = { _, _, _, _ -> },
+                    onReorderCategories = {},
+                    onMoveCategoryUpDown = { _, _, _ -> }
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        // Simulate Room emitting categories and tasks after the initial empty frame
+        uiState = HomeUiState(categories = cats, activeTasks = tasks, isLoaded = true)
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("category_header_c1").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("task_row_t_0_1").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("home_add_category_button").assertDoesNotExist()
+    }
 }
