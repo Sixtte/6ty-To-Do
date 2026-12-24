@@ -73,8 +73,8 @@ import com.example.ui.theme.SixtyTheme
 @Composable
 fun WeeklyActivityScreen(
     state: HomeUiState,
-    onOpenCompleted: () -> Unit = {},
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onOpenCompleted: () -> Unit = {}
 ) {
     val colors = SixtyTheme.colors
     var showOpenPriorities by remember { mutableStateOf(false) }

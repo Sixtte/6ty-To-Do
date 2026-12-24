@@ -10,7 +10,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasTestTag
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -48,6 +48,7 @@ import com.example.ui.screens.TaskDetailScreen
 import com.example.ui.screens.WeeklyActivityScreen
 import com.example.ui.theme.SixtyTheme
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -807,5 +808,186 @@ class SixtyUiJourneyTest {
         assertEquals(RecurrenceRule.DAILY, createdRecurrence)
         assertEquals(emptyList<String>(), createdSubTasks)
         assertTrue(dismissed)
+    }
+
+    @Test
+    fun hubScreen_hidesNoneSwipeActionAndTogglesPushRemindersSwitch() {
+        var pushRemindersValue: Boolean? = null
+
+        composeTestRule.setContent {
+            var prefs by remember { mutableStateOf(AppPreferences(pushRemindersEnabled = true)) }
+            SixtyTheme(darkTheme = false) {
+                HubScreen(
+                    state = HomeUiState(categories = sampleCategories, activeTasks = sampleTasks, preferences = prefs, isLoaded = true),
+                    onSetDefaultPriority = {},
+                    onSetDefaultReminderOffset = {},
+                    onSetThemeMode = {},
+                    onSetPushRemindersEnabled = { enabled ->
+                        pushRemindersValue = enabled
+                        prefs = prefs.copy(pushRemindersEnabled = enabled)
+                    },
+                    onExportJson = {},
+                    onImportJson = {},
+                    onRequestNotificationPermission = {},
+                    notificationsGranted = true
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("swipe_left_none").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("swipe_right_none").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("hub_push_reminders_switch").performScrollTo().assertIsDisplayed().performClick()
+        composeTestRule.waitForIdle()
+
+        assertEquals(false, pushRemindersValue)
+    }
+
+    @Test
+    @Config(sdk = [36], qualifiers = "w360dp-h780dp-xxhdpi")
+    fun calendarScreen_emptyAddButtonFitsAboveFloatingDockOnCompactScreen() {
+        val today = DateUtils.todayKey()
+        composeTestRule.setContent {
+            SixtyTheme(darkTheme = false) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    CalendarScreen(
+                        state = HomeUiState(categories = emptyList(), activeTasks = emptyList(), isLoaded = true),
+                        selectedDateKey = today,
+                        onSelectDate = {},
+                        onBack = {},
+                        onTaskClick = {},
+                        onTaskCompleteToggle = {},
+                        onAddTaskForDate = {},
+                        onCommitTaskOrder = { _, _ -> }
+                    )
+                    FrostedDock(
+                        activeTab = DockDestination.CALENDAR,
+                        onSelectTab = {},
+                        onQuickAdd = {},
+                        modifier = Modifier.align(Alignment.BottomCenter)
+                    )
+                }
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithText("Clear schedule").assertIsDisplayed()
+        composeTestRule.onNodeWithText("No upcoming tasks scheduled yet.").assertIsDisplayed()
+
+        val addButtonBounds = composeTestRule.onNodeWithTag("calendar_empty_add_button")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val dockBounds = composeTestRule.onNodeWithTag("floating_nav_bar")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Expected calendar add button bottom (${addButtonBounds.bottom}) to sit above dock top (${dockBounds.top})",
+            addButtonBounds.bottom <= dockBounds.top
+        )
+    }
+
+    @Test
+    @Config(sdk = [36], qualifiers = "w360dp-h780dp-xxhdpi")
+    fun calendarScreen_emptyCardFullTextAndFitsAboveDockOnSixWeekMonth() {
+        composeTestRule.setContent {
+            SixtyTheme(darkTheme = false) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    CalendarScreen(
+                        state = HomeUiState(categories = emptyList(), activeTasks = emptyList(), isLoaded = true),
+                        selectedDateKey = "2026-11-15",
+                        onSelectDate = {},
+                        onBack = {},
+                        onTaskClick = {},
+                        onTaskCompleteToggle = {},
+                        onAddTaskForDate = {},
+                        onCommitTaskOrder = { _, _ -> }
+                    )
+                    FrostedDock(
+                        activeTab = DockDestination.CALENDAR,
+                        onSelectTab = {},
+                        onQuickAdd = {},
+                        modifier = Modifier.align(Alignment.BottomCenter)
+                    )
+                }
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithText("Nov 2026").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Clear schedule").assertIsDisplayed()
+        composeTestRule.onNodeWithText("No upcoming tasks scheduled yet.").assertIsDisplayed()
+
+        val addButtonBounds = composeTestRule.onNodeWithTag("calendar_empty_add_button")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val dockBounds = composeTestRule.onNodeWithTag("floating_nav_bar")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Expected calendar add button bottom (${addButtonBounds.bottom}) to sit above dock top (${dockBounds.top}) on 6-week month",
+            addButtonBounds.bottom <= dockBounds.top
+        )
+    }
+
+    @Test
+    fun homeScreen_dragAndDropRepositionsTasksInSameCategory() {
+        val now = "2026-12-20T00:00:00.000Z"
+        val cats = listOf(CategoryEntity("c1", "Work", 0.0, now))
+        val tasks = listOf(
+            TaskWithSubTasks(TaskEntity("t1", "c1", "First task", priority = Priority.AMBER.dbValue, sortOrder = 0.0, createdAt = now)),
+            TaskWithSubTasks(TaskEntity("t2", "c1", "Second task", priority = Priority.AMBER.dbValue, sortOrder = 1.0, createdAt = now)),
+            TaskWithSubTasks(TaskEntity("t3", "c1", "Third task", priority = Priority.AMBER.dbValue, sortOrder = 2.0, createdAt = now))
+        )
+        var committedCatId: String? = null
+        var committedOrder: List<String>? = null
+
+        composeTestRule.setContent {
+            SixtyTheme(darkTheme = false) {
+                HomeScreen(
+                    state = HomeUiState(categories = cats, activeTasks = tasks, isLoaded = true),
+                    onSearchChange = {},
+                    onFilterChange = {},
+                    onTaskClick = {},
+                    onTaskCompleteToggle = {},
+                    onCreateCategory = {},
+                    onOpenQuickAdd = {},
+                    onOpenReminders = {},
+                    onToggleDarkMode = {},
+                    onCommitTaskOrder = { catId, ordered ->
+                        committedCatId = catId
+                        committedOrder = ordered.map { it.id }
+                    },
+                    onMoveTaskToCategory = { _, _, _ -> },
+                    onMoveTaskUpDown = { _, _, _, _ -> },
+                    onReorderCategories = {},
+                    onMoveCategoryUpDown = { _, _, _ -> }
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        val firstBounds = composeTestRule.onNodeWithTag("task_row_t1").getUnclippedBoundsInRoot()
+        val thirdBounds = composeTestRule.onNodeWithTag("task_row_t3").getUnclippedBoundsInRoot()
+        val dragDeltaY = with(composeTestRule.density) {
+            (firstBounds.top + 8.dp).toPx() - ((thirdBounds.top + thirdBounds.bottom) / 2f).toPx()
+        }
+
+        // Long-press the third task and drag it smoothly above the first task
+        composeTestRule.onNodeWithTag("task_row_t3").performTouchInput {
+            down(center)
+            advanceEventTime(600L)
+            val steps = 8
+            val stepY = dragDeltaY / steps
+            repeat(steps) {
+                moveBy(androidx.compose.ui.geometry.Offset(0f, stepY), delayMillis = 20L)
+            }
+            up()
+        }
+        composeTestRule.waitForIdle()
+
+        assertEquals("c1", committedCatId)
+        assertEquals(listOf("t3", "t1", "t2"), committedOrder)
     }
 }

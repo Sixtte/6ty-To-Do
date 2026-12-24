@@ -9,6 +9,7 @@
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:baselineAligned="false"
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:paddingBottom="8dp">
@@ -46,7 +47,7 @@
                     android:id="@+id/widget_subtitle"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="All clear"
+                    android:text="@string/widget_all_clear"
                     android:textColor="#FF6B7686"
                     android:textSize="11sp" />
             </LinearLayout>
@@ -63,7 +64,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:gravity="center"
-                android:text="+"
+                android:text="@string/widget_add_symbol"
                 android:textColor="#FFFFFFFF"
                 android:textSize="22sp"
                 android:textStyle="bold" />
@@ -77,7 +78,7 @@
         android:gravity="center"
         android:paddingTop="14dp"
         android:paddingBottom="14dp"
-        android:text="No upcoming tasks — tap + to add one"
+        android:text="@string/widget_empty_message"
         android:textColor="#FF6B7686"
         android:textSize="12sp"
         android:visibility="gone" />
@@ -97,11 +98,12 @@
             android:layout_width="28dp"
             android:layout_height="28dp"
             android:padding="4dp">
-            <View
+            <ImageView
                 android:layout_width="18dp"
                 android:layout_height="18dp"
                 android:layout_gravity="center"
-                android:background="@drawable/widget_check_bg" />
+                android:contentDescription="@null"
+                android:src="@drawable/widget_check_bg" />
         </FrameLayout>
 
         <LinearLayout
@@ -126,7 +128,7 @@
                 android:ellipsize="end"
                 android:maxLines="1"
                 android:textColor="#FF6B7686"
-                android:textSize="10.5sp" />
+                android:textSize="11sp" />
         </LinearLayout>
 
         <ImageView
@@ -153,11 +155,12 @@
             android:layout_width="28dp"
             android:layout_height="28dp"
             android:padding="4dp">
-            <View
+            <ImageView
                 android:layout_width="18dp"
                 android:layout_height="18dp"
                 android:layout_gravity="center"
-                android:background="@drawable/widget_check_bg" />
+                android:contentDescription="@null"
+                android:src="@drawable/widget_check_bg" />
         </FrameLayout>
 
         <LinearLayout
@@ -182,7 +185,7 @@
                 android:ellipsize="end"
                 android:maxLines="1"
                 android:textColor="#FF6B7686"
-                android:textSize="10.5sp" />
+                android:textSize="11sp" />
         </LinearLayout>
 
         <ImageView
@@ -209,11 +212,12 @@
             android:layout_width="28dp"
             android:layout_height="28dp"
             android:padding="4dp">
-            <View
+            <ImageView
                 android:layout_width="18dp"
                 android:layout_height="18dp"
                 android:layout_gravity="center"
-                android:background="@drawable/widget_check_bg" />
+                android:contentDescription="@null"
+                android:src="@drawable/widget_check_bg" />
         </FrameLayout>
 
         <LinearLayout
@@ -238,7 +242,7 @@
                 android:ellipsize="end"
                 android:maxLines="1"
                 android:textColor="#FF6B7686"
-                android:textSize="10.5sp" />
+                android:textSize="11sp" />
         </LinearLayout>
 
         <ImageView
@@ -265,11 +269,12 @@
             android:layout_width="28dp"
             android:layout_height="28dp"
             android:padding="4dp">
-            <View
+            <ImageView
                 android:layout_width="18dp"
                 android:layout_height="18dp"
                 android:layout_gravity="center"
-                android:background="@drawable/widget_check_bg" />
+                android:contentDescription="@null"
+                android:src="@drawable/widget_check_bg" />
         </FrameLayout>
 
         <LinearLayout
@@ -294,7 +299,7 @@
                 android:ellipsize="end"
                 android:maxLines="1"
                 android:textColor="#FF6B7686"
-                android:textSize="10.5sp" />
+                android:textSize="11sp" />
         </LinearLayout>
 
         <ImageView

@@ -178,7 +178,8 @@ class SixtyDatabaseAndRepoTest {
                 onboardingSeen = true,
                 themeMode = ThemeMode.DARK,
                 swipeLeftAction = SwipeAction.MOVE,
-                swipeRightAction = SwipeAction.COMPLETE
+                swipeRightAction = SwipeAction.COMPLETE,
+                pushRemindersEnabled = false
             )
         )
 
@@ -190,9 +191,18 @@ class SixtyDatabaseAndRepoTest {
         assertEquals(15, decoded.preferences.defaultReminderOffsetMins)
         assertEquals(SwipeAction.MOVE, decoded.preferences.swipeLeftAction)
         assertEquals(SwipeAction.COMPLETE, decoded.preferences.swipeRightAction)
+        assertEquals(false, decoded.preferences.pushRemindersEnabled)
         assertEquals("Ship 6ty v1", decoded.tasks.first().title)
         assertEquals("Verify dark mode and floating dock", decoded.tasks.first().description)
         assertEquals("Run tests", decoded.subtasks.first().title)
+
+        // Legacy "none" swipe actions gracefully map back to non-None defaults
+        val legacyNoneJson = json
+            .replace("\"swipe_left_action\": \"move\"", "\"swipe_left_action\": \"none\"")
+            .replace("\"swipe_right_action\": \"complete\"", "\"swipe_right_action\": \"none\"")
+        val legacyDecoded = BackupManager.decode(legacyNoneJson)
+        assertEquals(SwipeAction.DELETE, legacyDecoded.preferences.swipeLeftAction)
+        assertEquals(SwipeAction.MANAGE, legacyDecoded.preferences.swipeRightAction)
 
         // Replace into DB
         dao.replaceAllData(decoded.categories, decoded.tasks, decoded.subtasks)

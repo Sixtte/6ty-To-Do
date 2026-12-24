@@ -11,6 +11,7 @@ import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Work
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.core.graphics.toColorInt
 import com.example.data.CategoryIconOption
 
 fun categoryIconVector(option: CategoryIconOption): ImageVector = when (option) {
@@ -27,7 +28,7 @@ fun categoryIconVector(option: CategoryIconOption): ImageVector = when (option) 
 fun parseCategoryColor(hex: String?, fallback: Color): Color {
     if (hex.isNullOrBlank()) return fallback
     return try {
-        Color(android.graphics.Color.parseColor(hex))
+        Color(hex.toColorInt())
     } catch (_: Exception) {
         fallback
     }

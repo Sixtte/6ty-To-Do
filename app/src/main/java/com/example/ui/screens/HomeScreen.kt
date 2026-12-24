@@ -78,7 +78,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.SolidColor
@@ -163,6 +166,14 @@ private data class ActiveDrag(
     val categoryId: String? = null
 )
 
+private sealed interface TaskDropTarget {
+    data class Category(val categoryId: String) : TaskDropTarget
+    data class TaskPosition(
+        val row: HomeListRow.TaskRowItem,
+        val insertAfter: Boolean
+    ) : TaskDropTarget
+}
+
 @Composable
 fun HomeScreen(
     state: HomeUiState,
@@ -179,14 +190,14 @@ fun HomeScreen(
     onMoveTaskUpDown: (String?, List<TaskEntity>, String, Int) -> Unit,
     onReorderCategories: (List<CategoryEntity>) -> Unit,
     onMoveCategoryUpDown: (List<CategoryEntity>, String, Int) -> Unit,
+    modifier: Modifier = Modifier,
     onRenameCategory: (CategoryEntity, String) -> Unit = { _, _ -> },
     onCreateCategoryWithStyle: ((String, String?, String?) -> Unit)? = null,
     onUpdateCategoryStyle: ((CategoryEntity, String?, String?, String?) -> Unit)? = null,
     onDeleteCategoryMoveTasks: (String, String?) -> Unit = { _, _ -> },
     onDeleteCategoryWithTasks: (String) -> Unit = {},
     onDeleteTask: (TaskWithSubTasks) -> Unit = {},
-    onCycleTaskPriority: (TaskEntity) -> Unit = {},
-    modifier: Modifier = Modifier
+    onCycleTaskPriority: (TaskEntity) -> Unit = {}
 ) {
     val colors = SixtyTheme.colors
     val context = LocalContext.current
@@ -272,10 +283,67 @@ fun HomeScreen(
     var listTopInRoot by remember { mutableFloatStateOf(0f) }
     var listHeightPx by remember { mutableFloatStateOf(1f) }
     val itemBounds = remember { mutableStateMapOf<String, Pair<Float, Float>>() }
-    var hoveredCategoryDropId by remember { mutableStateOf<String?>(null) }
-    var hoveredTaskDropKey by remember { mutableStateOf<String?>(null) }
-    var hoveredTaskInsertAfter by remember { mutableStateOf(false) }
+    var activeDropTarget by remember { mutableStateOf<TaskDropTarget?>(null) }
+    val hoveredCategoryDropId: String? = (activeDropTarget as? TaskDropTarget.Category)?.categoryId
+    val hoveredTaskDropKey: String? = (activeDropTarget as? TaskDropTarget.TaskPosition)?.row?.key
+    val hoveredTaskInsertAfter: Boolean = (activeDropTarget as? TaskDropTarget.TaskPosition)?.insertAfter == true
     val currentRows by rememberUpdatedState(rows)
+    val currentActiveTasks by rememberUpdatedState(state.activeTasks)
+    val currentCategories by rememberUpdatedState(state.categories)
+
+    fun resolveTaskDropTarget(
+        dropY: Float,
+        draggedTaskId: String,
+        liveRows: List<HomeListRow>,
+        validKeys: Set<String>
+    ): TaskDropTarget? {
+        // 1. Empty category drop zones always take priority when hovering directly over them
+        itemBounds.entries.firstOrNull { (k, b) ->
+            k in validKeys && k.startsWith("empty_slot_") &&
+                dropY in (b.first - 16f)..(b.second + 16f)
+        }?.let { (k, _) ->
+            return TaskDropTarget.Category(k.removePrefix("empty_slot_"))
+        }
+
+        // 2. Category headers accept drops strictly inside the header bounds (+ small pad)
+        //    so dropping just above the first task stays a precise TaskPosition drop.
+        itemBounds.entries.firstOrNull { (k, b) ->
+            k in validKeys && k.startsWith("cat_") && k != "cat_uncategorised" &&
+                dropY in (b.first - 6f)..(b.second + 6f)
+        }?.let { (k, _) ->
+            return TaskDropTarget.Category(k.removePrefix("cat_"))
+        }
+
+        // 3. Otherwise snap to the nearest sibling task row (above or below its midpoint)
+        val nearest = liveRows
+            .filterIsInstance<HomeListRow.TaskRowItem>()
+            .filter { it.item.task.id != draggedTaskId }
+            .mapNotNull { candidate ->
+                val b = itemBounds[candidate.key] ?: return@mapNotNull null
+                Triple(candidate, b.first, b.second)
+            }
+            .minByOrNull { (_, top, bottom) ->
+                kotlin.math.abs(dropY - (top + bottom) / 2f)
+            } ?: return null
+
+        val (row, top, bottom) = nearest
+        return TaskDropTarget.TaskPosition(
+            row = row,
+            insertAfter = dropY > (top + bottom) / 2f
+        )
+    }
+
+    fun updateDropTarget(dropY: Float) {
+        val drag = activeDrag ?: return
+        if (drag.isCategory || drag.taskId == null) {
+            activeDropTarget = null
+            return
+        }
+        val liveRows = currentRows
+        val validKeys = liveRows.map { it.key }.toSet()
+        activeDropTarget = resolveTaskDropTarget(dropY, drag.taskId, liveRows, validKeys)
+    }
+    val currentUpdateDropTarget by rememberUpdatedState(::updateDropTarget)
 
     LaunchedEffect(rows) {
         val validKeys = rows.map { it.key }.toSet()
@@ -293,7 +361,11 @@ fun HomeScreen(
                 else -> 0f
             }
             if (speed != 0f) {
-                listState.scrollBy(speed)
+                val scrolled = listState.scrollBy(speed)
+                if (scrolled != 0f) {
+                    dragOffsetY += scrolled
+                    currentUpdateDropTarget(dragFingerYInList)
+                }
             }
             delay(16)
         }
@@ -304,9 +376,11 @@ fun HomeScreen(
         val dropY = dragFingerYInList
         val liveRows = currentRows
         val validKeys = liveRows.map { it.key }.toSet()
+        val liveCategories = currentCategories
+        val liveActiveTasks = currentActiveTasks
 
         if (drag.isCategory && drag.categoryId != null) {
-            val orderedCats = state.categories.toMutableList()
+            val orderedCats = liveCategories.toMutableList()
             val fromIdx = orderedCats.indexOfFirst { it.id == drag.categoryId }
             if (fromIdx >= 0) {
                 var targetCatIdx = fromIdx
@@ -331,47 +405,32 @@ fun HomeScreen(
                 }
             }
         } else if (!drag.isCategory && drag.taskId != null) {
-            val task = state.activeTasks.firstOrNull { it.task.id == drag.taskId }?.task
+            val task = liveActiveTasks.firstOrNull { it.task.id == drag.taskId }?.task
             if (task != null) {
-                var targetCategoryId = drag.categoryId
-                var foundDropTarget = false
-                var committedRowOrder = false
-
-                itemBounds.entries.firstOrNull { (k, b) ->
-                    k in validKeys && k.startsWith("empty_slot_") && dropY in (b.first - 24f)..(b.second + 24f)
-                }?.let { (k, _) ->
-                    targetCategoryId = k.removePrefix("empty_slot_")
-                    foundDropTarget = true
-                }
-
-                if (!foundDropTarget) {
-                    itemBounds.entries.firstOrNull { (k, b) ->
-                        k in validKeys && k.startsWith("cat_") && k != "cat_uncategorised" &&
-                            dropY in (b.first - 16f)..(b.second + 16f)
-                    }?.let { (k, _) ->
-                        targetCategoryId = k.removePrefix("cat_")
-                        foundDropTarget = true
-                    }
-                }
-
-                if (!foundDropTarget) {
-                    val taskRowHits = liveRows.filterIsInstance<HomeListRow.TaskRowItem>()
-                        .filter { it.item.task.id != task.id }
-                        .mapNotNull { row ->
-                            val b = itemBounds[row.key] ?: return@mapNotNull null
-                            Triple(row, b.first, b.second)
-                        }
-                    val targetRow = taskRowHits.minByOrNull { (_, top, bottom) ->
-                        kotlin.math.abs(dropY - (top + bottom) / 2f)
-                    }
-                    if (targetRow != null) {
-                        val (row, top, bottom) = targetRow
-                        targetCategoryId = row.categoryId
-                        val currentCatIds = state.activeTasks
+                val target = activeDropTarget
+                    ?: resolveTaskDropTarget(dropY, task.id, liveRows, validKeys)
+                when (target) {
+                    is TaskDropTarget.Category -> {
+                        val targetCategoryId = target.categoryId
+                        val currentCatIds = liveActiveTasks
                             .filter { it.task.categoryId == targetCategoryId }
                             .sortedBy { it.task.sortOrder }
                             .map { it.task.id }
-                        val destTasks = state.activeTasks
+                        val alreadyFirstInSameCat = targetCategoryId == drag.categoryId &&
+                            currentCatIds.firstOrNull() == task.id
+                        if (!alreadyFirstInSameCat) {
+                            onMoveTaskToCategory(task, targetCategoryId, true)
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        }
+                    }
+                    is TaskDropTarget.TaskPosition -> {
+                        val row = target.row
+                        val targetCategoryId = row.categoryId
+                        val currentCatIds = liveActiveTasks
+                            .filter { it.task.categoryId == targetCategoryId }
+                            .sortedBy { it.task.sortOrder }
+                            .map { it.task.id }
+                        val destTasks = liveActiveTasks
                             .filter { it.task.categoryId == targetCategoryId && it.task.id != task.id }
                             .map { it.task }
                             .sortedBy { it.sortOrder }
@@ -379,7 +438,7 @@ fun HomeScreen(
                         val refIndex = destTasks.indexOfFirst { it.id == row.item.task.id }
                         val insertIndex = when {
                             refIndex < 0 -> destTasks.size
-                            dropY > (top + bottom) / 2f -> (refIndex + 1).coerceAtMost(destTasks.size)
+                            target.insertAfter -> (refIndex + 1).coerceAtMost(destTasks.size)
                             else -> refIndex
                         }
                         destTasks.add(insertIndex, task)
@@ -387,31 +446,15 @@ fun HomeScreen(
                             onCommitTaskOrder(targetCategoryId, destTasks)
                             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                         }
-                        foundDropTarget = true
-                        committedRowOrder = true
                     }
-                }
-
-                if (!committedRowOrder && foundDropTarget) {
-                    val currentCatIds = state.activeTasks
-                        .filter { it.task.categoryId == targetCategoryId }
-                        .sortedBy { it.task.sortOrder }
-                        .map { it.task.id }
-                    val alreadyFirstInSameCat = targetCategoryId == drag.categoryId &&
-                        currentCatIds.firstOrNull() == task.id
-                    if (!alreadyFirstInSameCat) {
-                        onMoveTaskToCategory(task, targetCategoryId, true)
-                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                    }
+                    null -> Unit
                 }
             }
         }
 
         activeDrag = null
         dragOffsetY = 0f
-        hoveredCategoryDropId = null
-        hoveredTaskDropKey = null
-        hoveredTaskInsertAfter = false
+        activeDropTarget = null
     }
     val currentFinishDrag by rememberUpdatedState(::finishDrag)
 
@@ -674,14 +717,7 @@ fun HomeScreen(
                                             itemBounds[row.key] = top to (top + coords.size.height)
                                         }
                                         .zIndex(if (isDragging) 12f else 0f)
-                                        .graphicsLayer {
-                                            if (isDragging) {
-                                                translationY = dragOffsetY
-                                                scaleX = 1.02f
-                                                scaleY = 1.02f
-                                            }
-                                        }
-                                        .pointerInput(row.key, state.categories) {
+                                        .pointerInput(row.key) {
                                             detectDragGesturesAfterLongPress(
                                                 onDragStart = { startOffset ->
                                                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -691,6 +727,7 @@ fun HomeScreen(
                                                         categoryId = row.category.id
                                                     )
                                                     dragOffsetY = 0f
+                                                    activeDropTarget = null
                                                     val top = itemBounds[row.key]?.first ?: 0f
                                                     dragFingerYInList = top + startOffset.y
                                                 },
@@ -703,11 +740,16 @@ fun HomeScreen(
                                                 onDragCancel = {
                                                     activeDrag = null
                                                     dragOffsetY = 0f
-                                                    hoveredCategoryDropId = null
-                                                    hoveredTaskDropKey = null
-                                                    hoveredTaskInsertAfter = false
+                                                    activeDropTarget = null
                                                 }
                                             )
+                                        }
+                                        .graphicsLayer {
+                                            if (isDragging) {
+                                                translationY = dragOffsetY
+                                                scaleX = 1.02f
+                                                scaleY = 1.02f
+                                            }
                                         }
                                 ) {
                                     SwipeActionContainer(
@@ -783,6 +825,7 @@ fun HomeScreen(
                                 val showDropAfter = hoveredTaskDropKey == row.key && hoveredTaskInsertAfter &&
                                     activeDrag?.isCategory == false && activeDrag?.taskId != task.id
 
+                                val dropLineColor = colors.cobalt
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -790,11 +833,8 @@ fun HomeScreen(
                                             val top = coords.positionInRoot().y - listTopInRoot
                                             itemBounds[row.key] = top to (top + coords.size.height)
                                         }
-                                        .zIndex(if (isDragging) 12f else 0f)
-                                        .graphicsLayer {
-                                            if (isDragging) translationY = dragOffsetY
-                                        }
-                                        .pointerInput(row.key, task.categoryId) {
+                                        .zIndex(if (isDragging) 12f else if (showDropBefore || showDropAfter) 8f else 0f)
+                                        .pointerInput(row.key) {
                                             detectDragGesturesAfterLongPress(
                                                 onDragStart = { startOffset ->
                                                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -805,6 +845,7 @@ fun HomeScreen(
                                                         categoryId = row.categoryId
                                                     )
                                                     dragOffsetY = 0f
+                                                    activeDropTarget = null
                                                     val top = itemBounds[row.key]?.first ?: 0f
                                                     dragFingerYInList = top + startOffset.y
                                                 },
@@ -812,96 +853,69 @@ fun HomeScreen(
                                                     change.consume()
                                                     dragOffsetY += dragAmount.y
                                                     dragFingerYInList += dragAmount.y
-                                                    val liveRows = currentRows
-                                                    val validKeys = liveRows.map { it.key }.toSet()
-                                                    val hitCat = itemBounds.entries.firstOrNull { (k, b) ->
-                                                        k in validKeys &&
-                                                            (k.startsWith("empty_slot_") || (k.startsWith("cat_") && k != "cat_uncategorised")) &&
-                                                            dragFingerYInList in (b.first - 16f)..(b.second + 16f)
-                                                    }?.key
-                                                        ?.removePrefix("empty_slot_")
-                                                        ?.removePrefix("cat_")
-                                                    hoveredCategoryDropId = hitCat
-                                                    if (hitCat != null) {
-                                                        hoveredTaskDropKey = null
-                                                    } else {
-                                                        val nearest = liveRows
-                                                            .filterIsInstance<HomeListRow.TaskRowItem>()
-                                                            .filter { it.item.task.id != task.id }
-                                                            .mapNotNull { candidate ->
-                                                                val b = itemBounds[candidate.key] ?: return@mapNotNull null
-                                                                Triple(candidate, b.first, b.second)
-                                                            }
-                                                            .minByOrNull { (_, top, bottom) ->
-                                                                kotlin.math.abs(dragFingerYInList - (top + bottom) / 2f)
-                                                            }
-                                                        if (nearest != null) {
-                                                            hoveredTaskDropKey = nearest.first.key
-                                                            hoveredTaskInsertAfter = dragFingerYInList > (nearest.second + nearest.third) / 2f
-                                                        } else {
-                                                            hoveredTaskDropKey = null
-                                                        }
-                                                    }
+                                                    currentUpdateDropTarget(dragFingerYInList)
                                                 },
                                                 onDragEnd = { currentFinishDrag() },
                                                 onDragCancel = {
                                                     activeDrag = null
                                                     dragOffsetY = 0f
-                                                    hoveredCategoryDropId = null
-                                                    hoveredTaskDropKey = null
-                                                    hoveredTaskInsertAfter = false
+                                                    activeDropTarget = null
                                                 }
                                             )
                                         }
+                                        .graphicsLayer {
+                                            if (isDragging) translationY = dragOffsetY
+                                        }
+                                        .drawWithContent {
+                                            drawContent()
+                                            if (showDropBefore || showDropAfter) {
+                                                val barHeight = 3.dp.toPx()
+                                                val gapHalf = 4.dp.toPx()
+                                                val padX = 6.dp.toPx()
+                                                val dotRadius = 3.5.dp.toPx()
+                                                val centerY = if (showDropBefore) -gapHalf else size.height + gapHalf
+                                                val barLeft = padX + dotRadius * 1.4f
+                                                val barWidth = (size.width - barLeft - padX).coerceAtLeast(0f)
+                                                drawCircle(
+                                                    color = dropLineColor,
+                                                    radius = dotRadius,
+                                                    center = Offset(padX + dotRadius * 0.5f, centerY)
+                                                )
+                                                drawRoundRect(
+                                                    color = dropLineColor,
+                                                    topLeft = Offset(barLeft, centerY - barHeight / 2f),
+                                                    size = Size(barWidth, barHeight),
+                                                    cornerRadius = CornerRadius(barHeight / 2f, barHeight / 2f)
+                                                )
+                                            }
+                                        }
                                 ) {
-                                    Column(modifier = Modifier.fillMaxWidth()) {
-                                        if (showDropBefore) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .padding(bottom = 4.dp, start = 6.dp, end = 6.dp)
-                                                    .height(3.dp)
-                                                    .clip(RoundedCornerShape(2.dp))
-                                                    .background(colors.cobalt)
-                                            )
-                                        }
-                                        SwipeActionContainer(
-                                            shape = RoundedCornerShape(16.dp),
-                                            enabled = activeDrag == null,
-                                            leftSwipeSpec = swipeActionSpec(state.preferences.swipeLeftAction, colors),
-                                            onSwipeLeft = handleTaskSwipe(state.preferences.swipeLeftAction),
-                                            rightSwipeSpec = swipeActionSpec(state.preferences.swipeRightAction, colors),
-                                            onSwipeRight = handleTaskSwipe(state.preferences.swipeRightAction)
-                                        ) {
-                                            PastelTaskRow(
-                                                task = task,
-                                                subTasks = row.item.subTasks,
-                                                showPriorityBadge = true,
-                                                pendingCompleted = state.pendingCompletedIds.contains(task.id),
-                                                isDragging = isDragging,
-                                                onCheckToggle = { onTaskCompleteToggle(task) },
-                                                onClick = { onTaskClick(task.id) },
-                                                onMoveUp = if (row.indexInCat > 0) {
-                                                    { onMoveTaskUpDown(row.categoryId, catTasks, task.id, -1) }
-                                                } else null,
-                                                onMoveDown = if (row.indexInCat < row.totalInCat - 1) {
-                                                    { onMoveTaskUpDown(row.categoryId, catTasks, task.id, 1) }
-                                                } else null,
-                                                onOpenMoveDialog = if (state.categories.isNotEmpty()) {
-                                                    { taskPendingMoveDialog = task }
-                                                } else null
-                                            )
-                                        }
-                                        if (showDropAfter) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .padding(top = 4.dp, start = 6.dp, end = 6.dp)
-                                                    .height(3.dp)
-                                                    .clip(RoundedCornerShape(2.dp))
-                                                    .background(colors.cobalt)
-                                            )
-                                        }
+                                    SwipeActionContainer(
+                                        shape = RoundedCornerShape(16.dp),
+                                        enabled = activeDrag == null,
+                                        leftSwipeSpec = swipeActionSpec(state.preferences.swipeLeftAction, colors),
+                                        onSwipeLeft = handleTaskSwipe(state.preferences.swipeLeftAction),
+                                        rightSwipeSpec = swipeActionSpec(state.preferences.swipeRightAction, colors),
+                                        onSwipeRight = handleTaskSwipe(state.preferences.swipeRightAction)
+                                    ) {
+                                        PastelTaskRow(
+                                            task = task,
+                                            subTasks = row.item.subTasks,
+                                            showPriorityBadge = true,
+                                            pendingCompleted = state.pendingCompletedIds.contains(task.id),
+                                            isDragging = isDragging,
+                                            onCheckToggle = { onTaskCompleteToggle(task) },
+                                            onClick = { onTaskClick(task.id) },
+                                            onMoveUp = if (row.indexInCat > 0) {
+                                                { onMoveTaskUpDown(row.categoryId, catTasks, task.id, -1) }
+                                            } else null,
+                                            onMoveDown = if (row.indexInCat < row.totalInCat - 1) {
+                                                { onMoveTaskUpDown(row.categoryId, catTasks, task.id, 1) }
+                                            } else null,
+                                            onOpenMoveDialog = if (state.categories.isNotEmpty()) {
+                                                { taskPendingMoveDialog = task }
+                                            } else null
+                                        )
                                     }
                                 }
                             }

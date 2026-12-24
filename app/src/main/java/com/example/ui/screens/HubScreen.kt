@@ -82,14 +82,14 @@ fun HubScreen(
     onSetDefaultPriority: (Priority) -> Unit,
     onSetDefaultReminderOffset: (Int?) -> Unit,
     onSetThemeMode: (ThemeMode) -> Unit,
-    onSetSwipeLeftAction: (SwipeAction) -> Unit = {},
-    onSetSwipeRightAction: (SwipeAction) -> Unit = {},
-    onSetPushRemindersEnabled: (Boolean) -> Unit = {},
     onExportJson: () -> Unit,
     onImportJson: () -> Unit,
     onRequestNotificationPermission: () -> Unit,
     notificationsGranted: Boolean,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onSetSwipeLeftAction: (SwipeAction) -> Unit = {},
+    onSetSwipeRightAction: (SwipeAction) -> Unit = {},
+    onSetPushRemindersEnabled: (Boolean) -> Unit = {}
 ) {
     HubMenuContent(
         state = state,
@@ -473,9 +473,9 @@ fun CompletedTasksScreen(
     onRestoreTask: (TaskEntity) -> Unit,
     onDeleteTask: (TaskEntity) -> Unit,
     onClearAll: () -> Unit,
+    modifier: Modifier = Modifier,
     onClearOlder: () -> Unit = {},
-    showBackButton: Boolean = true,
-    modifier: Modifier = Modifier
+    showBackButton: Boolean = true
 ) {
     BackHandler(enabled = showBackButton, onBack = onBack)
     val colors = SixtyTheme.colors
