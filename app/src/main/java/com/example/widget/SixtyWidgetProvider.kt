@@ -190,15 +190,23 @@ class SixtyWidgetProvider : AppWidgetProvider() {
                             add(DateUtils.formatFriendlyTime(task.dueTime))
                         }
                     }
-                    val meta = metaParts.joinToString(" · ").ifEmpty { task.priorityEnum.label }
+                    val meta = metaParts.joinToString(" · ").ifEmpty {
+                        if (task.priorityEnum == Priority.NONE) "" else task.priorityEnum.label
+                    }
                     views.setTextViewText(rowMetaIds[i], meta)
 
                     val dotRes = when (task.priorityEnum) {
                         Priority.RED -> R.drawable.widget_dot_red
                         Priority.AMBER -> R.drawable.widget_dot_amber
                         Priority.GREEN -> R.drawable.widget_dot_green
+                        Priority.NONE -> null
                     }
-                    views.setImageViewResource(rowDotIds[i], dotRes)
+                    if (dotRes != null) {
+                        views.setViewVisibility(rowDotIds[i], View.VISIBLE)
+                        views.setImageViewResource(rowDotIds[i], dotRes)
+                    } else {
+                        views.setViewVisibility(rowDotIds[i], View.GONE)
+                    }
 
                     val rowIntent = Intent(context, MainActivity::class.java).apply {
                         flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP

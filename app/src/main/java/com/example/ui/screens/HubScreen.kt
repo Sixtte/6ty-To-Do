@@ -306,13 +306,18 @@ private fun HubMenuContent(
                     )
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("Default priority", style = MaterialTheme.typography.labelMedium.copy(color = colors.mutedInk))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
                             Priority.entries.forEach { p ->
                                 SelectablePill(
                                     label = p.label,
                                     selected = state.preferences.defaultPriority == p,
                                     onClick = { onSetDefaultPriority(p) },
-                                    modifier = Modifier.weight(1f)
+                                    modifier = Modifier.testTag("hub_default_priority_${p.dbValue}")
                                 )
                             }
                         }
@@ -379,8 +384,11 @@ private fun HubMenuContent(
                             Switch(
                                 checked = remindersEnabled,
                                 onCheckedChange = { enabled ->
-                                    onSetPushRemindersEnabled(enabled)
-                                    if (enabled && !notificationsGranted) {
+                                    if (!enabled) {
+                                        onSetPushRemindersEnabled(false)
+                                    } else if (notificationsGranted) {
+                                        onSetPushRemindersEnabled(true)
+                                    } else {
                                         onRequestNotificationPermission()
                                     }
                                 },

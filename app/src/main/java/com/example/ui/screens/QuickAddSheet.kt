@@ -212,41 +212,55 @@ fun QuickAddSheet(
 
                 // 2. Priority
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Priority.entries.forEach { p ->
                         val selected = priority == p
+                        val isNone = p == Priority.NONE
                         Surface(
                             shape = RoundedCornerShape(16.dp),
-                            color = if (selected) colors.fillFor(p) else colors.canvas,
+                            color = when {
+                                selected && isNone -> colors.pillBorder.copy(alpha = if (colors.isDark) 0.45f else 0.55f)
+                                selected -> colors.fillFor(p)
+                                else -> colors.canvas
+                            },
                             border = BorderStroke(
                                 width = if (selected) 1.6.dp else 1.dp,
-                                color = if (selected) colors.dotFor(p) else colors.pillBorder
+                                color = when {
+                                    selected && isNone -> colors.ink
+                                    selected -> colors.dotFor(p)
+                                    else -> colors.pillBorder
+                                }
                             ),
                             modifier = Modifier
-                                .weight(1f)
                                 .minimumInteractiveComponentSize()
                                 .clip(RoundedCornerShape(16.dp))
                                 .clickable { priority = p }
                                 .testTag("quick_add_priority_${p.dbValue}")
                         ) {
                             Row(
-                                modifier = Modifier.padding(vertical = 11.dp, horizontal = 8.dp),
+                                modifier = Modifier.padding(vertical = 11.dp, horizontal = 14.dp),
                                 horizontalArrangement = Arrangement.Center,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(9.dp)
-                                        .clip(CircleShape)
-                                        .background(colors.dotFor(p))
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
+                                if (!isNone) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(9.dp)
+                                            .clip(CircleShape)
+                                            .background(colors.dotFor(p))
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                }
                                 Text(
                                     text = p.label,
+                                    maxLines = 1,
+                                    softWrap = false,
                                     style = MaterialTheme.typography.labelLarge.copy(
-                                        color = if (selected) colors.ragInk else colors.ink,
+                                        color = if (selected && !isNone) colors.ragInk else colors.ink,
                                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
                                     )
                                 )

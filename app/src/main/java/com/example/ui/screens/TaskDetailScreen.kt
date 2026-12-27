@@ -292,11 +292,14 @@ fun TaskDetailScreen(
                     }
 
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Priority.entries.forEach { priority ->
                             val selected = task.priorityEnum == priority
+                            val isNone = priority == Priority.NONE
                             val pillBg = if (selected) {
                                 if (colors.isDark) Color.White else colors.ink
                             } else {
@@ -315,7 +318,6 @@ fun TaskDetailScreen(
                                     color = if (selected) pillBg else colors.borderFor(priority)
                                 ),
                                 modifier = Modifier
-                                    .weight(1f)
                                     .minimumInteractiveComponentSize()
                                     .clip(RoundedCornerShape(18.dp))
                                     .clickable(role = Role.RadioButton) {
@@ -325,24 +327,27 @@ fun TaskDetailScreen(
                                     .semantics { contentDescription = priority.a11yLabel }
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 11.dp),
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.Center
                                 ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(9.dp)
-                                            .clip(CircleShape)
-                                            .background(colors.dotFor(priority))
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
+                                    if (!isNone) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(9.dp)
+                                                .clip(CircleShape)
+                                                .background(colors.dotFor(priority))
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                    }
                                     Text(
                                         text = priority.label,
                                         style = MaterialTheme.typography.labelLarge.copy(
                                             color = pillFg,
                                             fontWeight = FontWeight.SemiBold
                                         ),
-                                        maxLines = 1
+                                        maxLines = 1,
+                                        softWrap = false
                                     )
                                 }
                             }

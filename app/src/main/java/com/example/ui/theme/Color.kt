@@ -103,24 +103,28 @@ data class SixtyColorPalette(
         Priority.RED -> ragRedFill
         Priority.AMBER -> ragAmberFill
         Priority.GREEN -> ragGreenFill
+        Priority.NONE -> card
     }
 
     fun mutedFillFor(priority: Priority): Color = when (priority) {
         Priority.RED -> ragRedMuted
         Priority.AMBER -> ragAmberMuted
         Priority.GREEN -> ragGreenMuted
+        Priority.NONE -> card
     }
 
     fun borderFor(priority: Priority): Color = when (priority) {
         Priority.RED -> ragRedBorder
         Priority.AMBER -> ragAmberBorder
         Priority.GREEN -> ragGreenBorder
+        Priority.NONE -> pillBorder
     }
 
     fun dotFor(priority: Priority): Color = when (priority) {
         Priority.RED -> ragRedDot
         Priority.AMBER -> ragAmberDot
         Priority.GREEN -> ragGreenDot
+        Priority.NONE -> subtleInk
     }
 }
 

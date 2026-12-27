@@ -196,6 +196,7 @@ data class HomeUiState(
                     Priority.RED -> 30
                     Priority.AMBER -> 20
                     Priority.GREEN -> 10
+                    Priority.NONE -> 5
                 }
             }
         }
@@ -206,6 +207,7 @@ data class HomeUiState(
                 Priority.RED -> 30
                 Priority.AMBER -> 20
                 Priority.GREEN -> 10
+                Priority.NONE -> 5
             }
         }
 
@@ -450,7 +452,8 @@ class SixtyViewModel(application: Application) : AndroidViewModel(application) {
         val next = when (task.priorityEnum) {
             Priority.RED -> Priority.AMBER
             Priority.AMBER -> Priority.GREEN
-            Priority.GREEN -> Priority.RED
+            Priority.GREEN -> Priority.NONE
+            Priority.NONE -> Priority.RED
         }
         updateTask(task.copy(priority = next.dbValue))
     }
@@ -657,6 +660,10 @@ class SixtyViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setPushRemindersEnabled(enabled: Boolean) {
         viewModelScope.launch { repository.setPushRemindersEnabled(enabled) }
+    }
+
+    fun setNotificationPromptShown(shown: Boolean) {
+        viewModelScope.launch { repository.setNotificationPromptShown(shown) }
     }
 
     // --- Backup / Restore ---

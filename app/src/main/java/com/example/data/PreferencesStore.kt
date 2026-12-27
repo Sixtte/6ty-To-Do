@@ -26,6 +26,7 @@ class PreferencesStore(private val context: Context) {
         val SWIPE_RIGHT_ACTION = stringPreferencesKey("swipe_right_action")
         val SHOW_PRIORITY_BADGES = booleanPreferencesKey("show_priority_badges")
         val PUSH_REMINDERS_ENABLED = booleanPreferencesKey("push_reminders_enabled")
+        val NOTIFICATION_PROMPT_SHOWN = booleanPreferencesKey("notification_prompt_shown")
         // Legacy keys read for graceful upgrade
         val LEGACY_TASK_SWIPE_LEFT = stringPreferencesKey("task_swipe_left")
         val LEGACY_TASK_SWIPE_RIGHT = stringPreferencesKey("task_swipe_right")
@@ -58,7 +59,8 @@ class PreferencesStore(private val context: Context) {
                 fallback = SwipeAction.MANAGE
             ).takeIf { it != SwipeAction.NONE } ?: SwipeAction.MANAGE,
             showPriorityBadges = prefs[Keys.SHOW_PRIORITY_BADGES] ?: true,
-            pushRemindersEnabled = prefs[Keys.PUSH_REMINDERS_ENABLED] ?: true
+            pushRemindersEnabled = prefs[Keys.PUSH_REMINDERS_ENABLED] ?: false,
+            notificationPromptShown = prefs[Keys.NOTIFICATION_PROMPT_SHOWN] ?: false
         )
     }
 
@@ -111,6 +113,10 @@ class PreferencesStore(private val context: Context) {
         context.sixtyDataStore.edit { it[Keys.PUSH_REMINDERS_ENABLED] = enabled }
     }
 
+    suspend fun setNotificationPromptShown(shown: Boolean) {
+        context.sixtyDataStore.edit { it[Keys.NOTIFICATION_PROMPT_SHOWN] = shown }
+    }
+
     suspend fun applyAll(prefs: AppPreferences) {
         setDefaultPriority(prefs.defaultPriority)
         setLastUsedCategoryId(prefs.lastUsedCategoryId)
@@ -121,5 +127,6 @@ class PreferencesStore(private val context: Context) {
         setSwipeRightAction(prefs.swipeRightAction.takeIf { it != SwipeAction.NONE } ?: SwipeAction.MANAGE)
         setShowPriorityBadges(prefs.showPriorityBadges)
         setPushRemindersEnabled(prefs.pushRemindersEnabled)
+        setNotificationPromptShown(prefs.notificationPromptShown)
     }
 }

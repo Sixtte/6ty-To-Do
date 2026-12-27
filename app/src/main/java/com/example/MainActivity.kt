@@ -76,6 +76,11 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            splashScreen.setOnExitAnimationListener { splashScreenView ->
+                splashScreenView.remove()
+            }
+        }
         deepLinkTaskId = intent?.getStringExtra(ReminderScheduler.EXTRA_TASK_ID)
         deepLinkQuickAdd = intent?.getBooleanExtra(ReminderScheduler.EXTRA_OPEN_QUICK_ADD, false) == true
 
@@ -165,7 +170,9 @@ private fun SixtyRootApp(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
         notificationsGranted = granted
-        if (granted) viewModel.rescheduleReminders()
+        if (granted) {
+            viewModel.setPushRemindersEnabled(true)
+        }
     }
 
     val requestNotificationsIfNeeded = {
@@ -232,6 +239,15 @@ private fun SixtyRootApp(
             showQuickAdd = true
             showSplash = false
             onConsumeQuickAdd()
+        }
+    }
+
+    LaunchedEffect(showSplash, state.isLoaded, state.preferences.notificationPromptShown) {
+        if (!showSplash && state.isLoaded && !state.preferences.notificationPromptShown) {
+            viewModel.setNotificationPromptShown(true)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !notificationsGranted) {
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
         }
     }
 

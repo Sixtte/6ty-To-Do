@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -35,6 +36,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.DriveFileMove
 import androidx.compose.material.icons.outlined.DarkMode
@@ -137,7 +139,7 @@ private sealed interface HomeListRow {
         override val key: String = "cat_${category.id}"
     }
 
-    data class UncategorisedHeaderRow(val label: String = "Uncategorised") : HomeListRow {
+    data class UncategorisedHeaderRow(val label: String = "Unassigned") : HomeListRow {
         override val key: String = "cat_uncategorised"
     }
 
@@ -173,6 +175,11 @@ private sealed interface TaskDropTarget {
         val insertAfter: Boolean
     ) : TaskDropTarget
 }
+
+private data class CategoryDropTarget(
+    val categoryId: String,
+    val insertAfter: Boolean
+)
 
 @Composable
 fun HomeScreen(
@@ -284,6 +291,7 @@ fun HomeScreen(
     var listHeightPx by remember { mutableFloatStateOf(1f) }
     val itemBounds = remember { mutableStateMapOf<String, Pair<Float, Float>>() }
     var activeDropTarget by remember { mutableStateOf<TaskDropTarget?>(null) }
+    var activeCategoryDropTarget by remember { mutableStateOf<CategoryDropTarget?>(null) }
     val hoveredCategoryDropId: String? = (activeDropTarget as? TaskDropTarget.Category)?.categoryId
     val hoveredTaskDropKey: String? = (activeDropTarget as? TaskDropTarget.TaskPosition)?.row?.key
     val hoveredTaskInsertAfter: Boolean = (activeDropTarget as? TaskDropTarget.TaskPosition)?.insertAfter == true
@@ -333,14 +341,50 @@ fun HomeScreen(
         )
     }
 
+    fun resolveCategoryDropTarget(
+        dropY: Float,
+        draggedCategoryId: String,
+        liveCategories: List<CategoryEntity>,
+        validKeys: Set<String>
+    ): CategoryDropTarget? {
+        val nearest = liveCategories
+            .filter { it.id != draggedCategoryId }
+            .mapNotNull { candidate ->
+                val key = "cat_${candidate.id}"
+                val b = (if (key in validKeys) itemBounds[key] else null) ?: return@mapNotNull null
+                Triple(candidate, b.first, b.second)
+            }
+            .minByOrNull { (_, top, bottom) ->
+                kotlin.math.abs(dropY - (top + bottom) / 2f)
+            } ?: return null
+
+        val (cat, top, bottom) = nearest
+        return CategoryDropTarget(
+            categoryId = cat.id,
+            insertAfter = dropY > (top + bottom) / 2f
+        )
+    }
+
     fun updateDropTarget(dropY: Float) {
         val drag = activeDrag ?: return
-        if (drag.isCategory || drag.taskId == null) {
-            activeDropTarget = null
-            return
-        }
         val liveRows = currentRows
         val validKeys = liveRows.map { it.key }.toSet()
+        if (drag.isCategory && drag.categoryId != null) {
+            activeDropTarget = null
+            activeCategoryDropTarget = resolveCategoryDropTarget(
+                dropY = dropY,
+                draggedCategoryId = drag.categoryId,
+                liveCategories = currentCategories,
+                validKeys = validKeys
+            )
+            return
+        }
+        if (drag.taskId == null) {
+            activeDropTarget = null
+            activeCategoryDropTarget = null
+            return
+        }
+        activeCategoryDropTarget = null
         activeDropTarget = resolveTaskDropTarget(dropY, drag.taskId, liveRows, validKeys)
     }
     val currentUpdateDropTarget by rememberUpdatedState(::updateDropTarget)
@@ -383,25 +427,21 @@ fun HomeScreen(
             val orderedCats = liveCategories.toMutableList()
             val fromIdx = orderedCats.indexOfFirst { it.id == drag.categoryId }
             if (fromIdx >= 0) {
-                var targetCatIdx = fromIdx
-                var bestDist = Float.MAX_VALUE
-                orderedCats.forEachIndexed { idx, cat ->
-                    val key = "cat_${cat.id}"
-                    val bounds = if (key in validKeys) itemBounds[key] else null
-                    if (bounds != null) {
-                        val center = (bounds.first + bounds.second) / 2f
-                        val dist = kotlin.math.abs(dropY - center)
-                        if (dist < bestDist) {
-                            bestDist = dist
-                            targetCatIdx = idx
-                        }
-                    }
-                }
-                if (targetCatIdx != fromIdx) {
+                val target = activeCategoryDropTarget
+                    ?: resolveCategoryDropTarget(dropY, drag.categoryId, liveCategories, validKeys)
+                if (target != null) {
                     val moved = orderedCats.removeAt(fromIdx)
-                    orderedCats.add(targetCatIdx, moved)
-                    onReorderCategories(orderedCats)
-                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    val refIdx = orderedCats.indexOfFirst { it.id == target.categoryId }
+                    val insertIdx = when {
+                        refIdx < 0 -> fromIdx
+                        target.insertAfter -> (refIdx + 1).coerceAtMost(orderedCats.size)
+                        else -> refIdx
+                    }
+                    if (insertIdx != fromIdx) {
+                        orderedCats.add(insertIdx, moved)
+                        onReorderCategories(orderedCats)
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    }
                 }
             }
         } else if (!drag.isCategory && drag.taskId != null) {
@@ -455,6 +495,7 @@ fun HomeScreen(
         activeDrag = null
         dragOffsetY = 0f
         activeDropTarget = null
+        activeCategoryDropTarget = null
     }
     val currentFinishDrag by rememberUpdatedState(::finishDrag)
 
@@ -632,6 +673,13 @@ fun HomeScreen(
                     testTag = "filter_low",
                     onClick = { onFilterChange(QuickFilter.ByPriority(Priority.GREEN)) }
                 )
+                QuickFilterTile(
+                    label = "None",
+                    active = state.activeFilter == QuickFilter.ByPriority(Priority.NONE),
+                    dotColor = null,
+                    testTag = "filter_none",
+                    onClick = { onFilterChange(QuickFilter.ByPriority(Priority.NONE)) }
+                )
             }
 
             Spacer(modifier = Modifier.height(10.dp))
@@ -715,6 +763,16 @@ fun HomeScreen(
                                     }
                                 }
 
+                                val showCatDropBefore = activeDrag?.isCategory == true &&
+                                    activeDrag?.categoryId != row.category.id &&
+                                    activeCategoryDropTarget?.categoryId == row.category.id &&
+                                    activeCategoryDropTarget?.insertAfter == false
+                                val showCatDropAfter = activeDrag?.isCategory == true &&
+                                    activeDrag?.categoryId != row.category.id &&
+                                    activeCategoryDropTarget?.categoryId == row.category.id &&
+                                    activeCategoryDropTarget?.insertAfter == true
+                                val catDropLineColor = colors.cobalt
+
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -722,7 +780,7 @@ fun HomeScreen(
                                             val top = coords.positionInRoot().y - listTopInRoot
                                             itemBounds[row.key] = top to (top + coords.size.height)
                                         }
-                                        .zIndex(if (isDragging) 12f else 0f)
+                                        .zIndex(if (isDragging) 12f else if (showCatDropBefore || showCatDropAfter) 8f else 0f)
                                         .pointerInput(row.key) {
                                             detectDragGesturesAfterLongPress(
                                                 onDragStart = { startOffset ->
@@ -734,6 +792,7 @@ fun HomeScreen(
                                                     )
                                                     dragOffsetY = 0f
                                                     activeDropTarget = null
+                                                    activeCategoryDropTarget = null
                                                     val top = itemBounds[row.key]?.first ?: 0f
                                                     dragFingerYInList = top + startOffset.y
                                                 },
@@ -741,12 +800,14 @@ fun HomeScreen(
                                                     change.consume()
                                                     dragOffsetY += dragAmount.y
                                                     dragFingerYInList += dragAmount.y
+                                                    currentUpdateDropTarget(dragFingerYInList)
                                                 },
                                                 onDragEnd = { currentFinishDrag() },
                                                 onDragCancel = {
                                                     activeDrag = null
                                                     dragOffsetY = 0f
                                                     activeDropTarget = null
+                                                    activeCategoryDropTarget = null
                                                 }
                                             )
                                         }
@@ -755,6 +816,29 @@ fun HomeScreen(
                                                 translationY = dragOffsetY
                                                 scaleX = 1.02f
                                                 scaleY = 1.02f
+                                            }
+                                        }
+                                        .drawWithContent {
+                                            drawContent()
+                                            if (showCatDropBefore || showCatDropAfter) {
+                                                val barHeight = 3.dp.toPx()
+                                                val gapHalf = 4.dp.toPx()
+                                                val padX = 6.dp.toPx()
+                                                val dotRadius = 3.5.dp.toPx()
+                                                val centerY = if (showCatDropBefore) -gapHalf else size.height + gapHalf
+                                                val barLeft = padX + dotRadius * 1.4f
+                                                val barWidth = (size.width - barLeft - padX).coerceAtLeast(0f)
+                                                drawCircle(
+                                                    color = catDropLineColor,
+                                                    radius = dotRadius,
+                                                    center = Offset(padX + dotRadius * 0.5f, centerY)
+                                                )
+                                                drawRoundRect(
+                                                    color = catDropLineColor,
+                                                    topLeft = Offset(barLeft, centerY - barHeight / 2f),
+                                                    size = Size(barWidth, barHeight),
+                                                    cornerRadius = CornerRadius(barHeight / 2f, barHeight / 2f)
+                                                )
                                             }
                                         }
                                 ) {
@@ -1043,17 +1127,17 @@ fun HomeScreen(
 
     deleteCategoryTarget?.let { cat ->
         val taskCount = state.activeTasks.count { it.task.categoryId == cat.id }
-        val fallbackCat = state.categories.firstOrNull { it.id != cat.id }
+        val otherCategories = state.categories.filter { it.id != cat.id }
         DeleteCategoryDialog(
             category = cat,
             taskCount = taskCount,
-            fallbackCategoryName = fallbackCat?.name,
+            otherCategories = otherCategories,
             onDismiss = { deleteCategoryTarget = null },
-            onMoveTasksAndDelete = {
-                onDeleteCategoryMoveTasks(cat.id, fallbackCat?.id)
+            onMoveTasksAndDelete = { targetCategoryId ->
+                onDeleteCategoryMoveTasks(cat.id, targetCategoryId)
                 deleteCategoryTarget = null
             },
-            onDeleteWithTasks = {
+            onDeleteEmptyCategory = {
                 onDeleteCategoryWithTasks(cat.id)
                 deleteCategoryTarget = null
             }
@@ -1441,7 +1525,8 @@ fun ManageTaskDialog(
     val nextPriority = when (task.priorityEnum) {
         Priority.RED -> Priority.AMBER
         Priority.AMBER -> Priority.GREEN
-        Priority.GREEN -> Priority.RED
+        Priority.GREEN -> Priority.NONE
+        Priority.NONE -> Priority.RED
     }
     androidx.compose.ui.window.Dialog(
         onDismissRequest = onDismiss,
@@ -1984,12 +2069,16 @@ fun CreateCategoryDialog(
 fun DeleteCategoryDialog(
     category: CategoryEntity,
     taskCount: Int,
-    fallbackCategoryName: String?,
+    otherCategories: List<CategoryEntity>,
     onDismiss: () -> Unit,
-    onMoveTasksAndDelete: () -> Unit,
-    onDeleteWithTasks: () -> Unit
+    onMoveTasksAndDelete: (String?) -> Unit,
+    onDeleteEmptyCategory: () -> Unit
 ) {
     val colors = SixtyTheme.colors
+    var selectedTargetId by remember(category.id, otherCategories) {
+        mutableStateOf<String?>(otherCategories.firstOrNull()?.id)
+    }
+
     androidx.compose.ui.window.Dialog(
         onDismissRequest = onDismiss,
         properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
@@ -2003,12 +2092,13 @@ fun DeleteCategoryDialog(
                 .fillMaxWidth()
                 .padding(horizontal = 24.dp)
                 .widthIn(max = 420.dp)
+                .testTag("delete_category_dialog")
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(22.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 Text(
                     text = "Delete \"${category.name}\"?",
@@ -2021,44 +2111,152 @@ fun DeleteCategoryDialog(
                     text = if (taskCount == 0) {
                         "This empty category will be removed."
                     } else {
-                        "This category has $taskCount active task${if (taskCount == 1) "" else "s"}. Would you like to move them to ${fallbackCategoryName ?: "Uncategorised"} or delete them?"
+                        "This category has $taskCount active task${if (taskCount == 1) "" else "s"}. Assign them to a different category below, or delete this category and move them to Unassigned."
                     },
                     style = MaterialTheme.typography.bodyMedium.copy(color = colors.mutedInk)
                 )
+                if (taskCount > 0) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 260.dp)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        otherCategories.forEach { other ->
+                            val selected = selectedTargetId == other.id
+                            val dotColor = parseCategoryColor(other.colorHex, colors.cobalt)
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = if (selected) colors.cobalt.copy(alpha = 0.14f) else colors.canvas,
+                                border = BorderStroke(
+                                    width = if (selected) 1.5.dp else 1.dp,
+                                    color = if (selected) colors.cobalt else colors.pillBorder
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .clickable { selectedTargetId = other.id }
+                                    .testTag("delete_category_option_${other.id}")
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(10.dp)
+                                                .clip(CircleShape)
+                                                .background(dotColor)
+                                        )
+                                        Text(
+                                            text = other.name,
+                                            style = MaterialTheme.typography.bodyLarge.copy(
+                                                color = if (selected) colors.cobalt else colors.ink,
+                                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+                                            )
+                                        )
+                                    }
+                                    if (selected) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Check,
+                                            contentDescription = "Selected",
+                                            tint = colors.cobalt,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        val unassignedSelected = selectedTargetId == null
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (unassignedSelected) colors.cobalt.copy(alpha = 0.14f) else colors.canvas,
+                            border = BorderStroke(
+                                width = if (unassignedSelected) 1.5.dp else 1.dp,
+                                color = if (unassignedSelected) colors.cobalt else colors.pillBorder
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .clickable { selectedTargetId = null }
+                                .testTag("delete_category_option_unassigned")
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Unassigned",
+                                        style = MaterialTheme.typography.bodyLarge.copy(
+                                            color = if (unassignedSelected) colors.cobalt else colors.ink,
+                                            fontWeight = if (unassignedSelected) FontWeight.SemiBold else FontWeight.Medium
+                                        )
+                                    )
+                                    Text(
+                                        text = "Keep tasks without a category",
+                                        style = MaterialTheme.typography.labelSmall.copy(color = colors.mutedInk)
+                                    )
+                                }
+                                if (unassignedSelected) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Check,
+                                        contentDescription = "Selected",
+                                        tint = colors.cobalt,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    TextButton(onClick = onDismiss) {
+                        Text("Cancel", color = colors.mutedInk)
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
                     if (taskCount > 0) {
-                        TextButton(
-                            onClick = onDeleteWithTasks,
-                            modifier = Modifier.testTag("delete_category_with_tasks_button")
-                        ) {
-                            Text("Delete tasks", color = colors.ragRedDot)
-                        }
-                        TextButton(onClick = onDismiss) {
-                            Text("Cancel", color = colors.mutedInk)
-                        }
-                        Spacer(modifier = Modifier.width(6.dp))
                         Button(
-                            onClick = onMoveTasksAndDelete,
+                            onClick = { onMoveTasksAndDelete(selectedTargetId) },
                             shape = RoundedCornerShape(20.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = colors.cobalt, contentColor = Color.White),
-                            modifier = Modifier.testTag("delete_category_move_tasks_button")
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = if (selectedTargetId == null) colors.ragRedDot else colors.cobalt,
+                                contentColor = Color.White
+                            ),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("delete_category_confirm_move_button")
                         ) {
-                            Text("Move tasks")
+                            Text(if (selectedTargetId == null) "Delete & unassign" else "Move & delete")
                         }
                     } else {
-                        TextButton(onClick = onDismiss) {
-                            Text("Cancel", color = colors.mutedInk)
-                        }
-                        Spacer(modifier = Modifier.width(8.dp))
                         Button(
-                            onClick = onDeleteWithTasks,
+                            onClick = onDeleteEmptyCategory,
                             shape = RoundedCornerShape(20.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = colors.ragRedDot, contentColor = Color.White),
-                            modifier = Modifier.testTag("delete_category_confirm_button")
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = colors.ragRedDot,
+                                contentColor = Color.White
+                            ),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("delete_category_confirm_button")
                         ) {
                             Text("Delete")
                         }
@@ -2125,7 +2323,7 @@ fun MoveTaskCategoryDialog(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
-                            text = "Uncategorised",
+                            text = "Unassigned",
                             style = MaterialTheme.typography.bodyLarge.copy(
                                 color = if (task.categoryId == null) colors.cobalt else colors.mutedInk
                             )

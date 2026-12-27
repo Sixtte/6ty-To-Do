@@ -179,9 +179,16 @@ class SixtyDatabaseAndRepoTest {
                 themeMode = ThemeMode.DARK,
                 swipeLeftAction = SwipeAction.MOVE,
                 swipeRightAction = SwipeAction.COMPLETE,
-                pushRemindersEnabled = false
+                pushRemindersEnabled = false,
+                notificationPromptShown = true
             )
         )
+
+        val defaultPrefs = AppPreferences()
+        assertEquals(Priority.NONE, defaultPrefs.defaultPriority)
+        assertEquals(false, defaultPrefs.pushRemindersEnabled)
+        assertEquals(false, defaultPrefs.notificationPromptShown)
+        assertEquals(Priority.NONE.dbValue, TaskEntity("t_def", null, "Default task", createdAt = now).priority)
 
         val json = BackupManager.encode(payload)
         val decoded = BackupManager.decode(json)
@@ -192,6 +199,7 @@ class SixtyDatabaseAndRepoTest {
         assertEquals(SwipeAction.MOVE, decoded.preferences.swipeLeftAction)
         assertEquals(SwipeAction.COMPLETE, decoded.preferences.swipeRightAction)
         assertEquals(false, decoded.preferences.pushRemindersEnabled)
+        assertEquals(true, decoded.preferences.notificationPromptShown)
         assertEquals("Ship 6ty v1", decoded.tasks.first().title)
         assertEquals("Verify dark mode and floating dock", decoded.tasks.first().description)
         assertEquals("Run tests", decoded.subtasks.first().title)

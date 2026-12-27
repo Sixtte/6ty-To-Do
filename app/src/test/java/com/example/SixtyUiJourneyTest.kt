@@ -33,6 +33,7 @@ import com.example.data.TaskEntity
 import com.example.data.TaskWithSubTasks
 import com.example.data.ThemeMode
 import com.example.ui.HomeUiState
+import com.example.ui.QuickFilter
 import com.example.ui.components.DockDestination
 import com.example.ui.components.FloatingUndoToast
 import com.example.ui.components.FrostedDock
@@ -41,6 +42,7 @@ import com.example.ui.components.SixtyTimePickerDialog
 import com.example.ui.components.UndoBannerState
 import com.example.ui.screens.CalendarScreen
 import com.example.ui.screens.CompletedTasksScreen
+import com.example.ui.screens.DeleteCategoryDialog
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.HubScreen
 import com.example.ui.screens.QuickAddSheet
@@ -555,19 +557,23 @@ class SixtyUiJourneyTest {
         composeTestRule.waitForIdle()
         assertEquals("c1" to "Work Q4", renamedTo)
 
-        // Swipe left (configured to Delete) -> Move tasks
+        // Swipe left (configured to Delete) -> Move tasks to chosen category ("c2")
         composeTestRule.onNodeWithTag("category_header_c1").performTouchInput { swipeLeft() }
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("delete_category_move_tasks_button").assertIsDisplayed().performClick()
+        composeTestRule.onNodeWithTag("delete_category_with_tasks_button").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("delete_category_option_c2").assertIsDisplayed().performClick()
+        composeTestRule.onNodeWithTag("delete_category_confirm_move_button").assertIsDisplayed().performClick()
         composeTestRule.waitForIdle()
         assertEquals("c1" to "c2", movedFromTo)
 
-        // Swipe left -> Delete tasks
+        // Swipe left -> Select Unassigned and confirm Delete & unassign
         composeTestRule.onNodeWithTag("category_header_c1").performTouchInput { swipeLeft() }
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("delete_category_with_tasks_button").assertIsDisplayed().performClick()
+        composeTestRule.onNodeWithTag("delete_category_option_unassigned").assertIsDisplayed().performClick()
+        composeTestRule.onNodeWithTag("delete_category_confirm_move_button").assertIsDisplayed().performClick()
         composeTestRule.waitForIdle()
-        assertEquals("c1", deletedWithTasksId)
+        assertEquals("c1" to null, movedFromTo)
+        assertEquals(null, deletedWithTasksId)
     }
 
     @Test
@@ -1041,5 +1047,239 @@ class SixtyUiJourneyTest {
         composeTestRule.onNodeWithTag("category_header_c1").assertIsDisplayed()
         composeTestRule.onNodeWithTag("task_row_t_0_1").assertIsDisplayed()
         composeTestRule.onNodeWithTag("home_add_category_button").assertDoesNotExist()
+    }
+
+    @Test
+    fun hubScreen_pushRemindersDefaultsOffAndRequestsPermissionWhenDenied() {
+        var permissionRequested = 0
+        var setEnabledCalls = mutableListOf<Boolean>()
+
+        composeTestRule.setContent {
+            SixtyTheme(darkTheme = false) {
+                HubScreen(
+                    state = HomeUiState(
+                        categories = sampleCategories,
+                        activeTasks = sampleTasks,
+                        preferences = AppPreferences(),
+                        isLoaded = true
+                    ),
+                    onSetDefaultPriority = {},
+                    onSetDefaultReminderOffset = {},
+                    onSetThemeMode = {},
+                    onSetPushRemindersEnabled = { setEnabledCalls.add(it) },
+                    onExportJson = {},
+                    onImportJson = {},
+                    onRequestNotificationPermission = { permissionRequested++ },
+                    notificationsGranted = false
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("hub_push_reminders_switch")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performClick()
+        composeTestRule.waitForIdle()
+
+        assertEquals(1, permissionRequested)
+        assertTrue(setEnabledCalls.isEmpty())
+    }
+
+    @Test
+    fun homeScreen_dragAndDropReordersCategories() {
+        val now = "2026-12-20T00:00:00.000Z"
+        val cats = listOf(
+            CategoryEntity("c1", "Work", 0.0, now),
+            CategoryEntity("c2", "Personal", 1.0, now),
+            CategoryEntity("c3", "Errands", 2.0, now)
+        )
+        var reorderedIds: List<String>? = null
+
+        composeTestRule.setContent {
+            SixtyTheme(darkTheme = false) {
+                HomeScreen(
+                    state = HomeUiState(categories = cats, activeTasks = emptyList(), isLoaded = true),
+                    onSearchChange = {},
+                    onFilterChange = {},
+                    onTaskClick = {},
+                    onTaskCompleteToggle = {},
+                    onCreateCategory = {},
+                    onOpenQuickAdd = {},
+                    onOpenReminders = {},
+                    onToggleDarkMode = {},
+                    onCommitTaskOrder = { _, _ -> },
+                    onMoveTaskToCategory = { _, _, _ -> },
+                    onMoveTaskUpDown = { _, _, _, _ -> },
+                    onReorderCategories = { ordered -> reorderedIds = ordered.map { it.id } },
+                    onMoveCategoryUpDown = { _, _, _ -> }
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        val firstBounds = composeTestRule.onNodeWithTag("category_header_c1").getUnclippedBoundsInRoot()
+        val thirdBounds = composeTestRule.onNodeWithTag("category_header_c3").getUnclippedBoundsInRoot()
+        val dragDeltaY = with(composeTestRule.density) {
+            (thirdBounds.bottom - 4.dp).toPx() - ((firstBounds.top + firstBounds.bottom) / 2f).toPx()
+        }
+
+        composeTestRule.onNodeWithTag("category_header_c1").performTouchInput {
+            down(center)
+            advanceEventTime(600L)
+            val steps = 8
+            val stepY = dragDeltaY / steps
+            repeat(steps) {
+                moveBy(androidx.compose.ui.geometry.Offset(0f, stepY), delayMillis = 20L)
+            }
+            up()
+        }
+        composeTestRule.waitForIdle()
+
+        assertEquals(listOf("c2", "c3", "c1"), reorderedIds)
+    }
+
+    @Test
+    fun deleteCategoryDialog_picksDestinationCategoryOrUnassigned() {
+        val now = "2026-12-20T00:00:00.000Z"
+        val source = CategoryEntity("c1", "Work", 0.0, now)
+        val others = listOf(
+            CategoryEntity("c2", "Personal", 1.0, now),
+            CategoryEntity("c3", "Home", 2.0, now)
+        )
+        val selectedTargets = mutableListOf<String?>()
+
+        composeTestRule.setContent {
+            SixtyTheme(darkTheme = false) {
+                DeleteCategoryDialog(
+                    category = source,
+                    taskCount = 2,
+                    otherCategories = others,
+                    onDismiss = {},
+                    onMoveTasksAndDelete = { selectedTargets.add(it) },
+                    onDeleteEmptyCategory = {}
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("delete_category_option_c3").assertIsDisplayed().performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("Move & delete").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("delete_category_confirm_move_button").performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("delete_category_option_unassigned").assertIsDisplayed().performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("Delete & unassign").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("delete_category_confirm_move_button").performClick()
+        composeTestRule.waitForIdle()
+
+        assertEquals(listOf<String?>("c3", null), selectedTargets)
+    }
+
+    @Test
+    fun priorityNone_filterHidesBadgeDefaultsInQuickAddAndAwards5Xp() {
+        val now = DateUtils.nowIsoUtc()
+        val cat = CategoryEntity("c1", "General", 0.0, now)
+        val noneTask = TaskWithSubTasks(
+            TaskEntity("tnone", "c1", "Water plants", priority = Priority.NONE.dbValue, sortOrder = 0.0, createdAt = now)
+        )
+        val highTask = TaskWithSubTasks(
+            TaskEntity("thigh", "c1", "Pay rent", priority = Priority.RED.dbValue, sortOrder = 1.0, createdAt = now)
+        )
+        val completedNone = noneTask.copy(
+            task = noneTask.task.copy(id = "tdone", isCompleted = true, completedAt = now)
+        )
+
+        val state = HomeUiState(
+            categories = listOf(cat),
+            activeTasks = listOf(noneTask, highTask),
+            completedTasks = listOf(completedNone),
+            isLoaded = true
+        )
+        assertEquals(5, state.totalXp)
+        assertEquals(5, state.weeklyXp)
+
+        var selectedFilter: QuickFilter? = null
+        var createdPriority: Priority? = null
+        var showQuickAdd by mutableStateOf(false)
+
+        composeTestRule.setContent {
+            SixtyTheme(darkTheme = false) {
+                if (showQuickAdd) {
+                    QuickAddSheet(
+                        categories = listOf(cat),
+                        preferences = AppPreferences(),
+                        preselectedCategoryId = "c1",
+                        preselectedDateKey = null,
+                        onDismiss = { showQuickAdd = false },
+                        onCreateCategoryInline = { _, _ -> },
+                        onCreateTask = { _, _, p, _, _, _, _, _, _ -> createdPriority = p },
+                        onRequestNotificationPermission = {}
+                    )
+                } else {
+                    HomeScreen(
+                        state = state,
+                        onSearchChange = {},
+                        onFilterChange = { selectedFilter = it },
+                        onTaskClick = {},
+                        onTaskCompleteToggle = {},
+                        onCreateCategory = {},
+                        onOpenQuickAdd = { showQuickAdd = true },
+                        onOpenReminders = {},
+                        onToggleDarkMode = {},
+                        onCommitTaskOrder = { _, _ -> },
+                        onMoveTaskToCategory = { _, _, _ -> },
+                        onMoveTaskUpDown = { _, _, _, _ -> },
+                        onReorderCategories = {},
+                        onMoveCategoryUpDown = { _, _, _ -> }
+                    )
+                }
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        // None task shows no priority badge while High task still shows its badge
+        composeTestRule.onNodeWithTag("task_row_tnone").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("task_priority_badge_tnone", useUnmergedTree = true).assertDoesNotExist()
+        composeTestRule.onNodeWithTag("task_priority_badge_thigh", useUnmergedTree = true).assertIsDisplayed()
+
+        // Filter bar includes None chip
+        composeTestRule.onNodeWithTag("filter_none").performScrollTo().assertIsDisplayed().performClick()
+        assertEquals(QuickFilter.ByPriority(Priority.NONE), selectedFilter)
+
+        // Quick Add defaults new tasks to Priority.NONE
+        showQuickAdd = true
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("quick_add_title_input").performTextInput("Read book")
+        composeTestRule.onNodeWithTag("quick_add_save_button").performClick()
+        composeTestRule.waitForIdle()
+        assertEquals(Priority.NONE, createdPriority)
+    }
+
+    @Test
+    fun hubScreen_showsNoneAsDefaultPriorityOption() {
+        var picked: Priority? = null
+        composeTestRule.setContent {
+            SixtyTheme(darkTheme = false) {
+                HubScreen(
+                    state = HomeUiState(preferences = AppPreferences(), isLoaded = true),
+                    onSetDefaultPriority = { picked = it },
+                    onSetDefaultReminderOffset = {},
+                    onSetThemeMode = {},
+                    onExportJson = {},
+                    onImportJson = {},
+                    onRequestNotificationPermission = {},
+                    notificationsGranted = true
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("hub_default_priority_none").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("hub_default_priority_red").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+        assertEquals(Priority.RED, picked)
     }
 }

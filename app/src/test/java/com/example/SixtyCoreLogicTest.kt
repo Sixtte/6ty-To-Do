@@ -72,8 +72,12 @@ class SixtyCoreLogicTest {
     fun enums_dbMappingsAndLabels() {
         assertEquals(Priority.RED, Priority.fromDb("red"))
         assertEquals(Priority.RED, Priority.fromDb("High"))
+        assertEquals(Priority.AMBER, Priority.fromDb("amber"))
+        assertEquals(Priority.AMBER, Priority.fromDb("medium"))
         assertEquals(Priority.GREEN, Priority.fromDb("green"))
-        assertEquals(Priority.AMBER, Priority.fromDb("unknown"))
+        assertEquals(Priority.NONE, Priority.fromDb("none"))
+        assertEquals(Priority.NONE, Priority.fromDb("unknown"))
+        assertEquals(Priority.NONE, Priority.fromDb(null))
 
         assertEquals(ThemeMode.LIGHT, ThemeMode.fromDb("light"))
         assertEquals(ThemeMode.DARK, ThemeMode.fromDb("dark"))

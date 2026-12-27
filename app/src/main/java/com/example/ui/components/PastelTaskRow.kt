@@ -123,7 +123,7 @@ fun PastelTaskRow(
 
     val checkedVisual = task.isCompleted || pendingCompleted
     val shape = RoundedCornerShape(16.dp)
-    val ink = colors.ragInk
+    val ink = if (priority == Priority.NONE) colors.ink else colors.ragInk
 
     Surface(
         modifier = modifier
@@ -153,7 +153,9 @@ fun PastelTaskRow(
                 .fillMaxWidth()
                 .border(
                     width = 1.dp,
-                    color = colors.borderFor(priority).copy(alpha = if (isDragging) 0.95f else 0.72f),
+                    color = colors.borderFor(priority).copy(
+                        alpha = if (priority == Priority.NONE) 1f else if (isDragging) 0.95f else 0.72f
+                    ),
                     shape = shape
                 )
                 .clip(shape)
@@ -320,43 +322,45 @@ fun PastelTaskRow(
                 }
             }
 
-            Spacer(modifier = Modifier.width(8.dp))
+            if (priority != Priority.NONE) {
+                Spacer(modifier = Modifier.width(8.dp))
 
-            if (showPriorityBadge) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(ink.copy(alpha = 0.11f))
-                        .border(1.dp, ink.copy(alpha = 0.24f), RoundedCornerShape(10.dp))
-                        .padding(horizontal = 7.dp, vertical = 3.dp)
-                        .testTag("task_priority_badge_${task.id}")
-                ) {
-                    PriorityShapeMarker(
-                        priority = priority,
-                        color = colors.dotFor(priority),
-                        modifier = Modifier.size(9.dp)
-                    )
+                if (showPriorityBadge) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(ink.copy(alpha = 0.11f))
+                            .border(1.dp, ink.copy(alpha = 0.24f), RoundedCornerShape(10.dp))
+                            .padding(horizontal = 7.dp, vertical = 3.dp)
+                            .testTag("task_priority_badge_${task.id}")
+                    ) {
+                        PriorityShapeMarker(
+                            priority = priority,
+                            color = colors.dotFor(priority),
+                            modifier = Modifier.size(9.dp)
+                        )
+                        Text(
+                            text = priority.badgeCode,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                color = ink,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 10.5.sp
+                            ),
+                            maxLines = 1
+                        )
+                    }
+                } else {
                     Text(
-                        text = priority.badgeCode,
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            color = ink,
-                            fontWeight = FontWeight.ExtraBold,
-                            fontSize = 10.5.sp
+                        text = priority.label,
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            color = ink.copy(alpha = 0.68f),
+                            fontWeight = FontWeight.SemiBold
                         ),
                         maxLines = 1
                     )
                 }
-            } else {
-                Text(
-                    text = priority.label,
-                    style = MaterialTheme.typography.labelMedium.copy(
-                        color = ink.copy(alpha = 0.68f),
-                        fontWeight = FontWeight.SemiBold
-                    ),
-                    maxLines = 1
-                )
             }
         }
     }
@@ -397,6 +401,7 @@ private fun PriorityShapeMarker(
                 // Circle for Low priority
                 drawCircle(color = color)
             }
+            Priority.NONE -> Unit
         }
     }
 }

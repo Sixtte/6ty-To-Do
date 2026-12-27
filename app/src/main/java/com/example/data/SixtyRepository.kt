@@ -348,6 +348,7 @@ class SixtyRepository(
             cancelAllScheduledReminders()
         }
     }
+    suspend fun setNotificationPromptShown(shown: Boolean) = prefsStore.setNotificationPromptShown(shown)
 
     // Backup / Restore
     suspend fun exportBackupJson(): String {

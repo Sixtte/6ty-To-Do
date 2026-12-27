@@ -11,13 +11,16 @@ import androidx.room.Relation
 enum class Priority(val dbValue: String, val label: String, val a11yLabel: String, val badgeCode: String, val sortRank: Int) {
     RED("red", "High", "High priority", "H", 0),
     AMBER("amber", "Medium", "Medium priority", "M", 1),
-    GREEN("green", "Low", "Low priority", "L", 2);
+    GREEN("green", "Low", "Low priority", "L", 2),
+    NONE("none", "None", "No priority", "", 3);
 
     companion object {
         fun fromDb(value: String?): Priority = when (value?.lowercase()) {
             "red", "high" -> RED
+            "amber", "medium" -> AMBER
             "green", "low" -> GREEN
-            else -> AMBER
+            "none" -> NONE
+            else -> NONE
         }
     }
 }
@@ -133,7 +136,7 @@ data class TaskEntity(
     @ColumnInfo(name = "category_id") val categoryId: String?,
     val title: String,
     val description: String? = null,
-    val priority: String = Priority.AMBER.dbValue,
+    val priority: String = Priority.NONE.dbValue,
     @ColumnInfo(name = "due_date") val dueDate: String? = null, // YYYY-MM-DD
     @ColumnInfo(name = "due_time") val dueTime: String? = null, // HH:mm
     @ColumnInfo(name = "reminder_offset_mins") val reminderOffsetMins: Int? = null,
@@ -215,7 +218,7 @@ enum class SwipeAction(val dbValue: String, val label: String) {
 }
 
 data class AppPreferences(
-    val defaultPriority: Priority = Priority.AMBER,
+    val defaultPriority: Priority = Priority.NONE,
     val lastUsedCategoryId: String? = null,
     val defaultReminderOffsetMins: Int? = null,
     val onboardingSeen: Boolean = false,
@@ -223,7 +226,8 @@ data class AppPreferences(
     val swipeLeftAction: SwipeAction = SwipeAction.DELETE,
     val swipeRightAction: SwipeAction = SwipeAction.MANAGE,
     val showPriorityBadges: Boolean = true,
-    val pushRemindersEnabled: Boolean = true
+    val pushRemindersEnabled: Boolean = false,
+    val notificationPromptShown: Boolean = false
 )
 
 data class BackupPayload(

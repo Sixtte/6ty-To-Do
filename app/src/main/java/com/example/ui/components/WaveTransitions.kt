@@ -186,8 +186,8 @@ fun LayeredCurvedWaves(
 }
 
 /**
- * Dramatic pure-black octopus splash overlay with a subtle crimson eye-glow pulse,
- * sweeping smoothly via obsidian-and-crimson ink waves directly into Home.
+ * Seamless launch overlay displaying the transparent checklist logo directly on the
+ * pastel pink (or dark plum) canvas, sweeping smoothly via purple-blue-pink waves into Home.
  */
 @Composable
 fun SixtySplashOverlay(
@@ -197,8 +197,8 @@ fun SixtySplashOverlay(
     val context = LocalContext.current
     val reduceMotion = remember { isReduceMotionEnabled(context) }
 
-    val logoScale = remember { Animatable(if (reduceMotion) 1f else 0.86f) }
-    val logoAlpha = remember { Animatable(if (reduceMotion) 1f else 0f) }
+    val logoScale = remember { Animatable(if (reduceMotion) 1f else 0.92f) }
+    val logoAlpha = remember { Animatable(1f) }
     val glowPulse = remember { Animatable(0f) }
     val waveSweep = remember { Animatable(0f) }
 
@@ -211,10 +211,7 @@ fun SixtySplashOverlay(
         }
         coroutineScope {
             launch {
-                logoAlpha.animateTo(1f, tween(durationMillis = 360, easing = FastOutSlowInEasing))
-            }
-            launch {
-                logoScale.animateTo(1f, tween(durationMillis = 640, easing = FastOutSlowInEasing))
+                logoScale.animateTo(1f, tween(durationMillis = 520, easing = FastOutSlowInEasing))
             }
             launch {
                 glowPulse.animateTo(1f, tween(durationMillis = 520, easing = FastOutSlowInEasing))

@@ -74,6 +74,7 @@ object BackupManager {
                 put("swipe_right_action", payload.preferences.swipeRightAction.dbValue)
                 put("show_priority_badges", payload.preferences.showPriorityBadges)
                 put("push_reminders_enabled", payload.preferences.pushRemindersEnabled)
+                put("notification_prompt_shown", payload.preferences.notificationPromptShown)
             })
         }
         return root.toString(2)
@@ -138,7 +139,7 @@ object BackupManager {
 
         val prefsObj = root.optJSONObject("app_preferences")
         val prefs = AppPreferences(
-            defaultPriority = Priority.fromDb(prefsObj?.optString("default_priority", "amber")),
+            defaultPriority = Priority.fromDb(prefsObj?.optString("default_priority", "none")),
             lastUsedCategoryId = prefsObj?.optNullableString("last_used_category_id"),
             defaultReminderOffsetMins = if (prefsObj == null || prefsObj.isNull("default_reminder_offset_mins")) {
                 null
@@ -160,7 +161,8 @@ object BackupManager {
                 fallback = SwipeAction.MANAGE
             ).takeIf { it != SwipeAction.NONE } ?: SwipeAction.MANAGE,
             showPriorityBadges = prefsObj?.optBoolean("show_priority_badges", true) ?: true,
-            pushRemindersEnabled = prefsObj?.optBoolean("push_reminders_enabled", true) ?: true
+            pushRemindersEnabled = prefsObj?.optBoolean("push_reminders_enabled", false) ?: false,
+            notificationPromptShown = prefsObj?.optBoolean("notification_prompt_shown", false) ?: false
         )
 
         return BackupPayload(

@@ -686,6 +686,7 @@ private fun PriorityBreakdownCard(
                         Priority.RED -> 30
                         Priority.AMBER -> 20
                         Priority.GREEN -> 10
+                        Priority.NONE -> 5
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
