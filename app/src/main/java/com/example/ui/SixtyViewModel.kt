@@ -7,6 +7,7 @@ import com.example.SixtyApp
 import com.example.data.AppPreferences
 import com.example.data.CategoryEntity
 import com.example.data.DateUtils
+import com.example.data.JournalEntryEntity
 import com.example.data.Priority
 import com.example.data.RecurrenceRule
 import com.example.data.SubTaskEntity
@@ -58,6 +59,7 @@ data class HomeUiState(
     val categories: List<CategoryEntity> = emptyList(),
     val activeTasks: List<TaskWithSubTasks> = emptyList(),
     val completedTasks: List<TaskWithSubTasks> = emptyList(),
+    val journalEntries: List<JournalEntryEntity> = emptyList(),
     val preferences: AppPreferences = AppPreferences(),
     val searchQuery: String = "",
     val activeFilter: QuickFilter = QuickFilter.All,
@@ -65,6 +67,29 @@ data class HomeUiState(
     val undoBanner: UndoBannerState? = null,
     val isLoaded: Boolean = false
 ) {
+    fun journalEntryFor(dateKey: String): JournalEntryEntity? =
+        journalEntries.firstOrNull { it.dateKey == dateKey }
+
+    fun journalEntriesForMonth(yearMonthPrefix: String): List<JournalEntryEntity> =
+        journalEntries.filter { it.dateKey.startsWith(yearMonthPrefix) }
+
+    val journalStreakDays: Int
+        get() {
+            val savedDates = journalEntries
+                .filter { it.itemOne.isNotBlank() || it.itemTwo.isNotBlank() }
+                .map { it.dateKey }
+                .toSet()
+            if (savedDates.isEmpty()) return 0
+            val today = DateUtils.todayKey()
+            var cursor = if (today in savedDates) today else DateUtils.plusDaysKey(today, -1)
+            if (cursor !in savedDates) return 0
+            var streak = 0
+            while (cursor in savedDates) {
+                streak++
+                cursor = DateUtils.plusDaysKey(cursor, -1)
+            }
+            return streak
+        }
     val upcomingReminders: List<Pair<TaskEntity, Long>>
         get() {
             val now = System.currentTimeMillis()
@@ -312,6 +337,7 @@ class SixtyViewModel(application: Application) : AndroidViewModel(application) {
         repository.categories,
         repository.activeTasks,
         repository.completedTasks,
+        repository.journalEntries,
         repository.preferences,
         _searchQuery,
         _activeFilter,
@@ -324,12 +350,14 @@ class SixtyViewModel(application: Application) : AndroidViewModel(application) {
         val activeTasks = values[1] as List<TaskWithSubTasks>
         @Suppress("UNCHECKED_CAST")
         val completedTasks = values[2] as List<TaskWithSubTasks>
-        val preferences = values[3] as AppPreferences
-        val searchQuery = values[4] as String
-        val activeFilter = values[5] as QuickFilter
         @Suppress("UNCHECKED_CAST")
-        val pendingIds = values[6] as Set<String>
-        val undoBanner = values[7] as UndoBannerState?
+        val journalEntries = values[3] as List<JournalEntryEntity>
+        val preferences = values[4] as AppPreferences
+        val searchQuery = values[5] as String
+        val activeFilter = values[6] as QuickFilter
+        @Suppress("UNCHECKED_CAST")
+        val pendingIds = values[7] as Set<String>
+        val undoBanner = values[8] as UndoBannerState?
 
         val safeFilter = if (activeFilter is QuickFilter.ByCategory &&
             categories.none { it.id == activeFilter.categoryId }
@@ -343,6 +371,7 @@ class SixtyViewModel(application: Application) : AndroidViewModel(application) {
             categories = categories,
             activeTasks = activeTasks,
             completedTasks = completedTasks,
+            journalEntries = journalEntries,
             preferences = preferences,
             searchQuery = searchQuery,
             activeFilter = safeFilter,
@@ -664,6 +693,36 @@ class SixtyViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setNotificationPromptShown(shown: Boolean) {
         viewModelScope.launch { repository.setNotificationPromptShown(shown) }
+    }
+
+    // --- Gratitude Journal ---
+    fun saveJournalEntry(dateKey: String, itemOne: String, itemTwo: String, mood: String? = null) {
+        viewModelScope.launch {
+            repository.saveJournalEntry(dateKey, itemOne, itemTwo, mood)
+        }
+    }
+
+    fun deleteJournalEntry(dateKey: String) {
+        viewModelScope.launch {
+            repository.deleteJournalEntry(dateKey)
+            showInfoToast("Journal entry deleted")
+        }
+    }
+
+    fun setJournalEnabled(enabled: Boolean) {
+        viewModelScope.launch { repository.setJournalEnabled(enabled) }
+    }
+
+    fun setJournalPromptShown(shown: Boolean) {
+        viewModelScope.launch { repository.setJournalPromptShown(shown) }
+    }
+
+    fun setJournalReminderEnabled(enabled: Boolean) {
+        viewModelScope.launch { repository.setJournalReminderEnabled(enabled) }
+    }
+
+    fun setJournalReminderTime(timeKey: String) {
+        viewModelScope.launch { repository.setJournalReminderTime(timeKey) }
     }
 
     // --- Backup / Restore ---

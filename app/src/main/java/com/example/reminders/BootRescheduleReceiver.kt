@@ -21,9 +21,15 @@ class BootRescheduleReceiver : BroadcastReceiver() {
         val pendingResult = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                if (!PreferencesStore(context).getOnce().pushRemindersEnabled) return@launch
-                val db = SixtyDatabase.getInstance(context)
-                ReminderScheduler(context).rescheduleSoonest(db.sixtyDao())
+                val prefs = PreferencesStore(context).getOnce()
+                val scheduler = ReminderScheduler(context)
+                if (prefs.pushRemindersEnabled) {
+                    val db = SixtyDatabase.getInstance(context)
+                    scheduler.rescheduleSoonest(db.sixtyDao())
+                }
+                if (prefs.journalEnabled && prefs.journalReminderEnabled) {
+                    scheduler.scheduleDailyJournalReminder(prefs.journalReminderTime)
+                }
             } finally {
                 pendingResult.finish()
             }

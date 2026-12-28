@@ -27,6 +27,10 @@ class PreferencesStore(private val context: Context) {
         val SHOW_PRIORITY_BADGES = booleanPreferencesKey("show_priority_badges")
         val PUSH_REMINDERS_ENABLED = booleanPreferencesKey("push_reminders_enabled")
         val NOTIFICATION_PROMPT_SHOWN = booleanPreferencesKey("notification_prompt_shown")
+        val JOURNAL_ENABLED = booleanPreferencesKey("journal_enabled")
+        val JOURNAL_PROMPT_SHOWN = booleanPreferencesKey("journal_prompt_shown")
+        val JOURNAL_REMINDER_ENABLED = booleanPreferencesKey("journal_reminder_enabled")
+        val JOURNAL_REMINDER_TIME = stringPreferencesKey("journal_reminder_time")
         // Legacy keys read for graceful upgrade
         val LEGACY_TASK_SWIPE_LEFT = stringPreferencesKey("task_swipe_left")
         val LEGACY_TASK_SWIPE_RIGHT = stringPreferencesKey("task_swipe_right")
@@ -60,7 +64,11 @@ class PreferencesStore(private val context: Context) {
             ).takeIf { it != SwipeAction.NONE } ?: SwipeAction.MANAGE,
             showPriorityBadges = prefs[Keys.SHOW_PRIORITY_BADGES] ?: true,
             pushRemindersEnabled = prefs[Keys.PUSH_REMINDERS_ENABLED] ?: false,
-            notificationPromptShown = prefs[Keys.NOTIFICATION_PROMPT_SHOWN] ?: false
+            notificationPromptShown = prefs[Keys.NOTIFICATION_PROMPT_SHOWN] ?: false,
+            journalEnabled = prefs[Keys.JOURNAL_ENABLED] ?: false,
+            journalPromptShown = prefs[Keys.JOURNAL_PROMPT_SHOWN] ?: false,
+            journalReminderEnabled = prefs[Keys.JOURNAL_REMINDER_ENABLED] ?: false,
+            journalReminderTime = prefs[Keys.JOURNAL_REMINDER_TIME] ?: "20:00"
         )
     }
 
@@ -117,6 +125,22 @@ class PreferencesStore(private val context: Context) {
         context.sixtyDataStore.edit { it[Keys.NOTIFICATION_PROMPT_SHOWN] = shown }
     }
 
+    suspend fun setJournalEnabled(enabled: Boolean) {
+        context.sixtyDataStore.edit { it[Keys.JOURNAL_ENABLED] = enabled }
+    }
+
+    suspend fun setJournalPromptShown(shown: Boolean) {
+        context.sixtyDataStore.edit { it[Keys.JOURNAL_PROMPT_SHOWN] = shown }
+    }
+
+    suspend fun setJournalReminderEnabled(enabled: Boolean) {
+        context.sixtyDataStore.edit { it[Keys.JOURNAL_REMINDER_ENABLED] = enabled }
+    }
+
+    suspend fun setJournalReminderTime(timeKey: String) {
+        context.sixtyDataStore.edit { it[Keys.JOURNAL_REMINDER_TIME] = timeKey }
+    }
+
     suspend fun applyAll(prefs: AppPreferences) {
         setDefaultPriority(prefs.defaultPriority)
         setLastUsedCategoryId(prefs.lastUsedCategoryId)
@@ -128,5 +152,9 @@ class PreferencesStore(private val context: Context) {
         setShowPriorityBadges(prefs.showPriorityBadges)
         setPushRemindersEnabled(prefs.pushRemindersEnabled)
         setNotificationPromptShown(prefs.notificationPromptShown)
+        setJournalEnabled(prefs.journalEnabled)
+        setJournalPromptShown(prefs.journalPromptShown)
+        setJournalReminderEnabled(prefs.journalReminderEnabled)
+        setJournalReminderTime(prefs.journalReminderTime)
     }
 }

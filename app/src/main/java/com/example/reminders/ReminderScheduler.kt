@@ -10,6 +10,9 @@ import android.os.Build
 import com.example.data.DateUtils
 import com.example.data.SixtyDao
 import com.example.data.TaskEntity
+import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.ZoneId
 
 class ReminderScheduler(private val context: Context) {
 
@@ -20,9 +23,12 @@ class ReminderScheduler(private val context: Context) {
         const val EXTRA_TASK_PRIORITY = "extra_task_priority"
         const val EXTRA_NOTIFICATION_ID = "extra_notification_id"
         const val EXTRA_OPEN_QUICK_ADD = "extra_open_quick_add"
+        const val EXTRA_OPEN_JOURNAL = "extra_open_journal"
         const val EXTRA_SNOOZE_MINUTES = "extra_snooze_minutes"
         const val ACTION_NOTIFICATION_COMPLETE = "com.example.ACTION_NOTIFICATION_COMPLETE"
         const val ACTION_NOTIFICATION_SNOOZE = "com.example.ACTION_NOTIFICATION_SNOOZE"
+        const val ACTION_JOURNAL_REMINDER = "com.example.JOURNAL_REMINDER"
+        const val JOURNAL_NOTIFICATION_ID = 900900
         private const val MAX_QUEUED_REMINDERS = 60
 
         fun ensureChannel(context: Context) {
@@ -139,6 +145,44 @@ class ReminderScheduler(private val context: Context) {
         candidates.drop(MAX_QUEUED_REMINDERS).forEach { (task, _) ->
             cancelForTask(task.id, task.notificationId)
         }
+    }
+
+    fun scheduleDailyJournalReminder(timeKey: String, forceNextDay: Boolean = false): Boolean {
+        val triggerAt = computeNextJournalTriggerMillis(timeKey, forceNextDay) ?: return false
+        ensureChannel(context)
+        val pendingIntent = buildJournalPendingIntent()
+        return scheduleExactOrFallback(triggerAt, pendingIntent)
+    }
+
+    fun cancelDailyJournalReminder() {
+        val pendingIntent = buildJournalPendingIntent()
+        alarmManager.cancel(pendingIntent)
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        manager.cancel(JOURNAL_NOTIFICATION_ID)
+    }
+
+    private fun buildJournalPendingIntent(): PendingIntent {
+        val intent = Intent(context, JournalReminderReceiver::class.java).apply {
+            action = ACTION_JOURNAL_REMINDER
+        }
+        return PendingIntent.getBroadcast(
+            context,
+            JOURNAL_NOTIFICATION_ID,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+    }
+
+    private fun computeNextJournalTriggerMillis(timeKey: String, forceNextDay: Boolean): Long? {
+        val parsed = DateUtils.parseTimeKey(timeKey)
+        val localTime = if (parsed != null) LocalTime.of(parsed.first, parsed.second) else LocalTime.of(20, 0)
+        val zone = ZoneId.systemDefault()
+        val now = LocalDateTime.now(zone)
+        var target = now.toLocalDate().atTime(localTime)
+        if (forceNextDay || !target.isAfter(now)) {
+            target = target.plusDays(1)
+        }
+        return target.atZone(zone).toInstant().toEpochMilli()
     }
 
     private fun buildPendingIntent(task: TaskEntity, notifId: Int): PendingIntent {

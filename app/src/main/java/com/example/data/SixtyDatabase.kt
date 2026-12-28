@@ -8,8 +8,8 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
-    entities = [CategoryEntity::class, TaskEntity::class, SubTaskEntity::class],
-    version = 2,
+    entities = [CategoryEntity::class, TaskEntity::class, SubTaskEntity::class, JournalEntryEntity::class],
+    version = 4,
     exportSchema = false
 )
 abstract class SixtyDatabase : RoomDatabase() {
@@ -24,6 +24,28 @@ abstract class SixtyDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `journal_entries` (
+                        `date_key` TEXT NOT NULL,
+                        `item_one` TEXT NOT NULL,
+                        `item_two` TEXT NOT NULL,
+                        `updated_at` TEXT NOT NULL,
+                        PRIMARY KEY(`date_key`)
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE journal_entries ADD COLUMN mood TEXT")
+            }
+        }
+
         @Volatile
         private var INSTANCE: SixtyDatabase? = null
 
@@ -34,7 +56,7 @@ abstract class SixtyDatabase : RoomDatabase() {
                     SixtyDatabase::class.java,
                     "sixty_planner.db"
                 )
-                    .addMigrations(MIGRATION_1_2)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                     .fallbackToDestructiveMigration(false)
                     .build()
                     .also { INSTANCE = it }

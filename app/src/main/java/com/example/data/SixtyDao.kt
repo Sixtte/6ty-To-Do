@@ -139,6 +139,25 @@ interface SixtyDao {
     @Query("DELETE FROM subtasks WHERE id = :id")
     suspend fun deleteSubTaskById(id: String)
 
+    // Journal entries
+    @Query("SELECT * FROM journal_entries ORDER BY date_key DESC")
+    fun observeAllJournalEntries(): Flow<List<JournalEntryEntity>>
+
+    @Query("SELECT * FROM journal_entries ORDER BY date_key DESC")
+    suspend fun getAllJournalEntriesOnce(): List<JournalEntryEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertJournalEntry(entry: JournalEntryEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertJournalEntries(entries: List<JournalEntryEntity>)
+
+    @Query("DELETE FROM journal_entries WHERE date_key = :dateKey")
+    suspend fun deleteJournalEntryByDate(dateKey: String)
+
+    @Query("DELETE FROM journal_entries")
+    suspend fun deleteAllJournalEntries()
+
     // Full import replacement
     @Query("DELETE FROM subtasks")
     suspend fun deleteAllSubTasks()
@@ -153,14 +172,19 @@ interface SixtyDao {
     suspend fun replaceAllData(
         categories: List<CategoryEntity>,
         tasks: List<TaskEntity>,
-        subtasks: List<SubTaskEntity>
+        subtasks: List<SubTaskEntity>,
+        journalEntries: List<JournalEntryEntity> = emptyList()
     ) {
         deleteAllSubTasks()
         deleteAllTasks()
         deleteAllCategories()
+        deleteAllJournalEntries()
         insertCategories(categories)
         insertTasks(tasks)
         insertSubTasks(subtasks)
+        if (journalEntries.isNotEmpty()) {
+            insertJournalEntries(journalEntries)
+        }
     }
 
     @Transaction

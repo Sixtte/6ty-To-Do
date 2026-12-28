@@ -48,7 +48,9 @@ import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.DragIndicator
@@ -111,6 +113,7 @@ import androidx.compose.ui.zIndex
 import com.example.data.CategoryEntity
 import com.example.data.CategoryIconOption
 import com.example.data.CategoryTagPalette
+import com.example.data.DateUtils
 import com.example.data.Priority
 import com.example.data.SwipeAction
 import com.example.data.TaskEntity
@@ -204,7 +207,8 @@ fun HomeScreen(
     onDeleteCategoryMoveTasks: (String, String?) -> Unit = { _, _ -> },
     onDeleteCategoryWithTasks: (String) -> Unit = {},
     onDeleteTask: (TaskWithSubTasks) -> Unit = {},
-    onCycleTaskPriority: (TaskEntity) -> Unit = {}
+    onCycleTaskPriority: (TaskEntity) -> Unit = {},
+    onOpenJournal: () -> Unit = {}
 ) {
     val colors = SixtyTheme.colors
     val context = LocalContext.current
@@ -691,14 +695,27 @@ fun HomeScreen(
                         .weight(1f)
                 )
             } else if (!hasAnyContent) {
-                BlankFirstLaunchEmptyState(
-                    onCreateCategory = { showCreateCategoryDialog = true },
-                    onAddTask = { onOpenQuickAdd(null) },
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
-                        .padding(horizontal = 24.dp)
-                )
+                ) {
+                    if (state.preferences.journalEnabled) {
+                        HomeJournalPromptCard(
+                            hasEntryToday = state.journalEntryFor(DateUtils.todayKey()) != null,
+                            onClick = onOpenJournal,
+                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)
+                        )
+                    }
+                    BlankFirstLaunchEmptyState(
+                        onCreateCategory = { showCreateCategoryDialog = true },
+                        onAddTask = { onOpenQuickAdd(null) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .padding(horizontal = 24.dp)
+                    )
+                }
             } else if (rows.isEmpty()) {
                 Box(
                     modifier = Modifier
@@ -745,6 +762,14 @@ fun HomeScreen(
                     ),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    if (state.preferences.journalEnabled) {
+                        item(key = "home_journal_prompt") {
+                            HomeJournalPromptCard(
+                                hasEntryToday = state.journalEntryFor(DateUtils.todayKey()) != null,
+                                onClick = onOpenJournal
+                            )
+                        }
+                    }
                     itemsIndexed(
                         items = rows,
                         key = { _, row -> row.key }
@@ -2339,4 +2364,71 @@ fun MoveTaskCategoryDialog(
             TextButton(onClick = onDismiss) { Text("Close") }
         }
     )
+}
+
+@Composable
+private fun HomeJournalPromptCard(
+    hasEntryToday: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = SixtyTheme.colors
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = colors.card,
+        border = BorderStroke(1.dp, colors.cobalt.copy(alpha = 0.24f)),
+        shadowElevation = 1.dp,
+        modifier = modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .testTag("home_journal_card")
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 11.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(colors.cobalt.copy(alpha = 0.12f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.AutoAwesome,
+                    contentDescription = null,
+                    tint = colors.cobalt,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Gratitude Journal",
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.ink
+                    )
+                )
+                Text(
+                    text = if (hasEntryToday) {
+                        "Saved today • Tap to view your word picture"
+                    } else {
+                        "Add 2 things you're thankful for today"
+                    },
+                    style = MaterialTheme.typography.bodySmall.copy(color = colors.mutedInk),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Icon(
+                imageVector = Icons.Rounded.ChevronRight,
+                contentDescription = "Open Gratitude Journal",
+                tint = colors.mutedInk,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+    }
 }

@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -41,6 +42,7 @@ import androidx.compose.material.icons.rounded.MilitaryTech
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -62,19 +64,26 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.CategoryIconOption
+import com.example.data.DateUtils
 import com.example.data.Priority
 import com.example.ui.CategoryActivityStat
 import com.example.ui.HomeUiState
 import com.example.ui.StreakBadge
+import com.example.ui.components.MonthlyLandscapeCanvas
 import com.example.ui.components.categoryIconVector
+import com.example.ui.components.computeLayerRevealPlan
+import com.example.ui.components.landscapeBlueprintFor
 import com.example.ui.components.parseCategoryColor
 import com.example.ui.theme.SixtyTheme
+import java.time.LocalDate
+import java.time.YearMonth
 
 @Composable
 fun WeeklyActivityScreen(
     state: HomeUiState,
     modifier: Modifier = Modifier,
-    onOpenCompleted: () -> Unit = {}
+    onOpenCompleted: () -> Unit = {},
+    onOpenJournal: () -> Unit = {}
 ) {
     val colors = SixtyTheme.colors
     var showOpenPriorities by remember { mutableStateOf(false) }
@@ -161,6 +170,15 @@ fun WeeklyActivityScreen(
                     weeklyXp = state.weeklyXp,
                     weeklyCounts = state.weeklyCompletedCounts
                 )
+            }
+
+            if (state.preferences.journalEnabled) {
+                item(key = "activity_journal_section") {
+                    ActivityJournalCard(
+                        state = state,
+                        onOpenJournal = onOpenJournal
+                    )
+                }
             }
 
             item {
@@ -250,6 +268,196 @@ fun WeeklyActivityScreen(
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ActivityJournalCard(
+    state: HomeUiState,
+    onOpenJournal: () -> Unit
+) {
+    val colors = SixtyTheme.colors
+    val todayKey = remember { DateUtils.todayKey() }
+    val todayDate = remember(todayKey) {
+        runCatching { LocalDate.parse(todayKey) }.getOrElse { LocalDate.now() }
+    }
+    val currentMonth = remember(todayDate) { YearMonth.from(todayDate) }
+    val monthPrefix = remember(currentMonth) {
+        "%04d-%02d".format(currentMonth.year, currentMonth.monthValue)
+    }
+    val monthEntries = remember(state.journalEntries, monthPrefix) {
+        state.journalEntriesForMonth(monthPrefix).sortedByDescending { it.dateKey }
+    }
+    val todayEntry = state.journalEntryFor(todayKey)
+    val hasTodayEntry = todayEntry != null && (todayEntry.itemOne.isNotBlank() || todayEntry.itemTwo.isNotBlank())
+    val accentColor = todayEntry?.moodEnum?.let { Color(it.accentHex) } ?: colors.cobalt
+    val blueprint = remember(currentMonth) { landscapeBlueprintFor(currentMonth.monthValue) }
+    val daysInMonth = currentMonth.lengthOfMonth()
+    val filledDaysCount = monthEntries.count { it.itemOne.isNotBlank() || it.itemTwo.isNotBlank() }
+    val revealPlan = remember(blueprint, filledDaysCount, daysInMonth) {
+        computeLayerRevealPlan(blueprint, filledDaysCount, daysInMonth)
+    }
+
+    val progressCaption = when {
+        filledDaysCount <= 0 -> "0 / $daysInMonth days • Blank canvas"
+        revealPlan.isComplete -> "Painting complete • $filledDaysCount days"
+        else -> "Layer ${revealPlan.unlockedStages}/${revealPlan.totalStages} • $filledDaysCount / $daysInMonth days"
+    }
+
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = colors.card,
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (hasTodayEntry) accentColor.copy(alpha = 0.28f) else colors.pillBorder
+        ),
+        shadowElevation = 2.dp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(24.dp))
+            .clickable(onClick = onOpenJournal)
+            .testTag("activity_journal_card")
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.AutoAwesome,
+                        contentDescription = null,
+                        tint = accentColor,
+                        modifier = Modifier.size(17.dp)
+                    )
+                    Text(
+                        text = "Gratitude Journal",
+                        style = MaterialTheme.typography.titleSmall.copy(
+                            fontWeight = FontWeight.Bold,
+                            color = colors.ink
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    if (state.journalStreakDays > 0) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = accentColor.copy(alpha = 0.14f),
+                            modifier = Modifier.testTag("activity_journal_streak_badge")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.LocalFireDepartment,
+                                    contentDescription = null,
+                                    tint = accentColor,
+                                    modifier = Modifier.size(12.dp)
+                                )
+                                Text(
+                                    text = "${state.journalStreakDays}d",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        color = accentColor,
+                                        fontWeight = FontWeight.Bold,
+                                        fontFeatureSettings = "tnum"
+                                    )
+                                )
+                            }
+                        }
+                    }
+                    Text(
+                        text = if (hasTodayEntry) "Saved for Today" else "Log two notes",
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            color = if (hasTodayEntry) colors.ink else colors.mutedInk,
+                            fontWeight = if (hasTodayEntry) FontWeight.Medium else FontWeight.Normal
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                Text(
+                    text = progressCaption,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        color = colors.mutedInk,
+                        fontFeatureSettings = "tnum"
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+
+                Spacer(modifier = Modifier.height(2.dp))
+
+                Box(
+                    contentAlignment = Alignment.CenterStart,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable(onClick = onOpenJournal)
+                        .testTag("activity_open_journal_button")
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(accentColor.copy(alpha = 0.12f))
+                            .padding(horizontal = 12.dp, vertical = 7.dp)
+                    ) {
+                        Text(
+                            text = "Open Journal",
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                color = accentColor,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        )
+                        Spacer(modifier = Modifier.width(2.dp))
+                        Icon(
+                            imageVector = Icons.Rounded.ChevronRight,
+                            contentDescription = null,
+                            tint = accentColor,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+            }
+
+            Box(
+                modifier = Modifier
+                    .width(116.dp)
+                    .aspectRatio(16f / 10f)
+                    .clip(RoundedCornerShape(14.dp))
+                    .border(1.dp, colors.pillBorder, RoundedCornerShape(14.dp))
+                    .testTag("activity_journal_preview")
+            ) {
+                MonthlyLandscapeCanvas(
+                    entries = monthEntries,
+                    year = currentMonth.year,
+                    monthValue = currentMonth.monthValue,
+                    daysInMonth = daysInMonth,
+                    targetWidthPx = 384,
+                    targetHeightPx = 240,
+                    emptyLabel = "Day 1 awaits",
+                    modifier = Modifier.fillMaxSize()
+                )
             }
         }
     }

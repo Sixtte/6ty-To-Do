@@ -28,6 +28,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircleOutline
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudDownload
@@ -37,6 +38,7 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.NotificationsOff
 import androidx.compose.material.icons.rounded.Restore
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Swipe
 import androidx.compose.material3.AlertDialog
@@ -74,6 +76,7 @@ import com.example.data.TaskEntity
 import com.example.data.ThemeMode
 import com.example.ui.HomeUiState
 import com.example.ui.components.PastelTaskRow
+import com.example.ui.components.SixtyTimePickerDialog
 import com.example.ui.theme.SixtyTheme
 
 @Composable
@@ -89,7 +92,11 @@ fun HubScreen(
     modifier: Modifier = Modifier,
     onSetSwipeLeftAction: (SwipeAction) -> Unit = {},
     onSetSwipeRightAction: (SwipeAction) -> Unit = {},
-    onSetPushRemindersEnabled: (Boolean) -> Unit = {}
+    onSetPushRemindersEnabled: (Boolean) -> Unit = {},
+    onSetJournalEnabled: (Boolean) -> Unit = {},
+    onSetJournalReminderEnabled: (Boolean) -> Unit = {},
+    onSetJournalReminderTime: (String) -> Unit = {},
+    onOpenJournal: () -> Unit = {}
 ) {
     HubMenuContent(
         state = state,
@@ -100,6 +107,10 @@ fun HubScreen(
         onSetSwipeLeftAction = onSetSwipeLeftAction,
         onSetSwipeRightAction = onSetSwipeRightAction,
         onSetPushRemindersEnabled = onSetPushRemindersEnabled,
+        onSetJournalEnabled = onSetJournalEnabled,
+        onSetJournalReminderEnabled = onSetJournalReminderEnabled,
+        onSetJournalReminderTime = onSetJournalReminderTime,
+        onOpenJournal = onOpenJournal,
         onExportJson = onExportJson,
         onImportJson = onImportJson,
         onRequestNotificationPermission = onRequestNotificationPermission,
@@ -117,6 +128,10 @@ private fun HubMenuContent(
     onSetSwipeLeftAction: (SwipeAction) -> Unit,
     onSetSwipeRightAction: (SwipeAction) -> Unit,
     onSetPushRemindersEnabled: (Boolean) -> Unit,
+    onSetJournalEnabled: (Boolean) -> Unit,
+    onSetJournalReminderEnabled: (Boolean) -> Unit,
+    onSetJournalReminderTime: (String) -> Unit,
+    onOpenJournal: () -> Unit,
     onExportJson: () -> Unit,
     onImportJson: () -> Unit,
     onRequestNotificationPermission: () -> Unit,
@@ -124,6 +139,7 @@ private fun HubMenuContent(
 ) {
     val colors = SixtyTheme.colors
     val swipeOptions = remember { SwipeAction.entries.filter { it != SwipeAction.NONE } }
+    var showJournalTimePicker by remember { mutableStateOf(false) }
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
@@ -418,6 +434,178 @@ private fun HubMenuContent(
             }
         }
 
+        // Gratitude Journal card
+        item {
+            val journalEnabled = state.preferences.journalEnabled
+            val journalReminderEnabled = state.preferences.journalReminderEnabled
+            val reminderTimeLabel = remember(state.preferences.journalReminderTime) {
+                DateUtils.formatFriendlyTime(state.preferences.journalReminderTime)
+                    .ifBlank { state.preferences.journalReminderTime }
+            }
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = colors.card,
+                border = BorderStroke(1.dp, colors.pillBorder),
+                shadowElevation = 2.dp
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 12.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.AutoAwesome,
+                                contentDescription = null,
+                                tint = if (journalEnabled) colors.cobalt else colors.mutedInk,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Column {
+                                Text(
+                                    text = "Gratitude Journal",
+                                    style = MaterialTheme.typography.titleMedium.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        color = colors.ink
+                                    )
+                                )
+                                Text(
+                                    text = if (journalEnabled) {
+                                        "2 thankful things daily • Monthly word picture"
+                                    } else {
+                                        "Off • Enable to start your daily journal"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall.copy(color = colors.mutedInk)
+                                )
+                            }
+                        }
+                        Switch(
+                            checked = journalEnabled,
+                            onCheckedChange = onSetJournalEnabled,
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = Color.White,
+                                checkedTrackColor = colors.cobalt,
+                                checkedBorderColor = colors.cobalt,
+                                uncheckedThumbColor = colors.mutedInk,
+                                uncheckedTrackColor = colors.canvas,
+                                uncheckedBorderColor = colors.pillBorder
+                            ),
+                            modifier = Modifier.testTag("hub_journal_switch")
+                        )
+                    }
+
+                    if (journalEnabled) {
+                        HorizontalDivider(color = colors.divider)
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(end = 12.dp)
+                            ) {
+                                Text(
+                                    text = "Daily journal reminder",
+                                    style = MaterialTheme.typography.bodyLarge.copy(color = colors.ink)
+                                )
+                                Text(
+                                    text = when {
+                                        !journalReminderEnabled -> "Off • In-app prompt only"
+                                        notificationsGranted -> "Reminding daily at $reminderTimeLabel"
+                                        else -> "Permission needed for daily alert"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall.copy(color = colors.mutedInk)
+                                )
+                            }
+                            Switch(
+                                checked = journalReminderEnabled,
+                                onCheckedChange = { enabled ->
+                                    onSetJournalReminderEnabled(enabled)
+                                    if (enabled && !notificationsGranted) {
+                                        onRequestNotificationPermission()
+                                    }
+                                },
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = Color.White,
+                                    checkedTrackColor = colors.cobalt,
+                                    checkedBorderColor = colors.cobalt,
+                                    uncheckedThumbColor = colors.mutedInk,
+                                    uncheckedTrackColor = colors.canvas,
+                                    uncheckedBorderColor = colors.pillBorder
+                                ),
+                                modifier = Modifier.testTag("hub_journal_reminder_switch")
+                            )
+                        }
+
+                        if (journalReminderEnabled) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = "Reminder time",
+                                    style = MaterialTheme.typography.labelMedium.copy(color = colors.mutedInk)
+                                )
+                                OutlinedButton(
+                                    onClick = { showJournalTimePicker = true },
+                                    shape = RoundedCornerShape(18.dp),
+                                    border = BorderStroke(1.dp, colors.pillBorder),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                    modifier = Modifier.testTag("hub_journal_reminder_time")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Schedule,
+                                        contentDescription = null,
+                                        tint = colors.cobalt,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = reminderTimeLabel,
+                                        color = colors.ink,
+                                        style = MaterialTheme.typography.labelLarge
+                                    )
+                                }
+                            }
+                        }
+
+                        Button(
+                            onClick = onOpenJournal,
+                            shape = RoundedCornerShape(20.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = colors.cobalt,
+                                contentColor = Color.White
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("hub_open_journal_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.AutoAwesome,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Open Journal")
+                        }
+                    }
+                }
+            }
+        }
+
         // Manual JSON Backup / Restore
         item {
             Surface(
@@ -435,7 +623,7 @@ private fun HubMenuContent(
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold, color = colors.ink)
                     )
                     Text(
-                        text = "Export or import all categories, tasks, and sub-tasks as a portable JSON file.",
+                        text = "Export or import all categories, tasks, sub-tasks, and journal entries as a portable JSON file.",
                         style = MaterialTheme.typography.bodySmall.copy(color = colors.mutedInk)
                     )
                     Row(
@@ -471,6 +659,17 @@ private fun HubMenuContent(
                 }
             }
         }
+    }
+
+    if (showJournalTimePicker) {
+        SixtyTimePickerDialog(
+            initialTimeKey = state.preferences.journalReminderTime,
+            onDismiss = { showJournalTimePicker = false },
+            onConfirm = { newTime ->
+                onSetJournalReminderTime(newTime)
+                showJournalTimePicker = false
+            }
+        )
     }
 }
 

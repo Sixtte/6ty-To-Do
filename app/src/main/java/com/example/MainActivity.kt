@@ -61,6 +61,8 @@ import com.example.ui.screens.CalendarScreen
 import com.example.ui.screens.CompletedTasksScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.HubScreen
+import com.example.ui.screens.JournalOptInDialog
+import com.example.ui.screens.JournalScreen
 import com.example.ui.screens.QuickAddSheet
 import com.example.ui.screens.TaskDetailScreen
 import com.example.ui.screens.UpcomingRemindersSheet
@@ -72,6 +74,7 @@ class MainActivity : ComponentActivity() {
 
     private var deepLinkTaskId by mutableStateOf<String?>(null)
     private var deepLinkQuickAdd by mutableStateOf(false)
+    private var deepLinkOpenJournal by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -83,6 +86,7 @@ class MainActivity : ComponentActivity() {
         }
         deepLinkTaskId = intent?.getStringExtra(ReminderScheduler.EXTRA_TASK_ID)
         deepLinkQuickAdd = intent?.getBooleanExtra(ReminderScheduler.EXTRA_OPEN_QUICK_ADD, false) == true
+        deepLinkOpenJournal = intent?.getBooleanExtra(ReminderScheduler.EXTRA_OPEN_JOURNAL, false) == true
 
         setContent {
             val viewModel: SixtyViewModel = viewModel()
@@ -110,8 +114,10 @@ class MainActivity : ComponentActivity() {
                     useDarkTheme = useDarkTheme,
                     pendingDeepLinkTaskId = deepLinkTaskId,
                     pendingOpenQuickAdd = deepLinkQuickAdd,
+                    pendingOpenJournal = deepLinkOpenJournal,
                     onConsumeDeepLink = { deepLinkTaskId = null },
-                    onConsumeQuickAdd = { deepLinkQuickAdd = false }
+                    onConsumeQuickAdd = { deepLinkQuickAdd = false },
+                    onConsumeOpenJournal = { deepLinkOpenJournal = false }
                 )
             }
         }
@@ -124,6 +130,9 @@ class MainActivity : ComponentActivity() {
         if (intent.getBooleanExtra(ReminderScheduler.EXTRA_OPEN_QUICK_ADD, false)) {
             deepLinkQuickAdd = true
         }
+        if (intent.getBooleanExtra(ReminderScheduler.EXTRA_OPEN_JOURNAL, false)) {
+            deepLinkOpenJournal = true
+        }
     }
 }
 
@@ -133,8 +142,10 @@ private fun SixtyRootApp(
     useDarkTheme: Boolean,
     pendingDeepLinkTaskId: String?,
     pendingOpenQuickAdd: Boolean,
+    pendingOpenJournal: Boolean,
     onConsumeDeepLink: () -> Unit,
-    onConsumeQuickAdd: () -> Unit
+    onConsumeQuickAdd: () -> Unit,
+    onConsumeOpenJournal: () -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -145,6 +156,7 @@ private fun SixtyRootApp(
     var showSplash by remember { mutableStateOf(true) }
     var activeTab by remember { mutableStateOf(DockDestination.HOME) }
     var showCompletedFromActivity by remember { mutableStateOf(false) }
+    var showJournal by remember { mutableStateOf(false) }
     var selectedCalendarDate by remember { mutableStateOf(DateUtils.todayKey()) }
     var activeDetailTaskId by remember { mutableStateOf<String?>(null) }
 
@@ -152,6 +164,8 @@ private fun SixtyRootApp(
     var quickAddCategoryId by remember { mutableStateOf<String?>(null) }
     var quickAddDateKey by remember { mutableStateOf<String?>(null) }
     var showRemindersSheet by remember { mutableStateOf(false) }
+    var waitingForNotifResult by remember { mutableStateOf(false) }
+    var showJournalOptInDialog by remember { mutableStateOf(false) }
 
     var notificationsGranted by remember {
         mutableStateOf(
@@ -170,6 +184,7 @@ private fun SixtyRootApp(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
         notificationsGranted = granted
+        waitingForNotifResult = false
         if (granted) {
             viewModel.setPushRemindersEnabled(true)
         }
@@ -242,16 +257,42 @@ private fun SixtyRootApp(
         }
     }
 
+    LaunchedEffect(pendingOpenJournal) {
+        if (pendingOpenJournal) {
+            showJournal = true
+            showSplash = false
+            onConsumeOpenJournal()
+        }
+    }
+
     LaunchedEffect(showSplash, state.isLoaded, state.preferences.notificationPromptShown) {
         if (!showSplash && state.isLoaded && !state.preferences.notificationPromptShown) {
             viewModel.setNotificationPromptShown(true)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !notificationsGranted) {
+                waitingForNotifResult = true
                 notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
             }
         }
     }
 
-    BackHandler(enabled = activeDetailTaskId == null && activeTab != DockDestination.HOME) {
+    LaunchedEffect(
+        showSplash,
+        state.isLoaded,
+        state.preferences.notificationPromptShown,
+        state.preferences.journalPromptShown,
+        waitingForNotifResult
+    ) {
+        if (!showSplash &&
+            state.isLoaded &&
+            state.preferences.notificationPromptShown &&
+            !waitingForNotifResult &&
+            !state.preferences.journalPromptShown
+        ) {
+            showJournalOptInDialog = true
+        }
+    }
+
+    BackHandler(enabled = activeDetailTaskId == null && !showJournal && activeTab != DockDestination.HOME) {
         if (activeTab == DockDestination.ACTIVITY && showCompletedFromActivity) {
             showCompletedFromActivity = false
         } else {
@@ -316,7 +357,8 @@ private fun SixtyRootApp(
                     onDeleteCategoryMoveTasks = viewModel::deleteCategoryMoveTasks,
                     onDeleteCategoryWithTasks = viewModel::deleteCategoryWithTasks,
                     onDeleteTask = viewModel::triggerDeleteTask,
-                    onCycleTaskPriority = viewModel::cycleTaskPriority
+                    onCycleTaskPriority = viewModel::cycleTaskPriority,
+                    onOpenJournal = { showJournal = true }
                 )
 
                 DockDestination.CALENDAR -> CalendarScreen(
@@ -351,7 +393,8 @@ private fun SixtyRootApp(
                 } else {
                     WeeklyActivityScreen(
                         state = state,
-                        onOpenCompleted = { showCompletedFromActivity = true }
+                        onOpenCompleted = { showCompletedFromActivity = true },
+                        onOpenJournal = { showJournal = true }
                     )
                 }
 
@@ -363,6 +406,10 @@ private fun SixtyRootApp(
                     onSetSwipeLeftAction = viewModel::setSwipeLeftAction,
                     onSetSwipeRightAction = viewModel::setSwipeRightAction,
                     onSetPushRemindersEnabled = viewModel::setPushRemindersEnabled,
+                    onSetJournalEnabled = viewModel::setJournalEnabled,
+                    onSetJournalReminderEnabled = viewModel::setJournalReminderEnabled,
+                    onSetJournalReminderTime = viewModel::setJournalReminderTime,
+                    onOpenJournal = { showJournal = true },
                     onExportJson = {
                         exportJsonLauncher.launch("6ty-backup-${DateUtils.todayKey()}.json")
                     },
@@ -384,7 +431,7 @@ private fun SixtyRootApp(
                 .padding(bottom = 98.dp)
         )
 
-        if (activeDetailTaskId == null) {
+        if (activeDetailTaskId == null && !showJournal) {
             FrostedDock(
                 activeTab = activeTab,
                 onSelectTab = { nextTab ->
@@ -460,6 +507,34 @@ private fun SixtyRootApp(
                 reminders = state.upcomingReminders,
                 onDismiss = { showRemindersSheet = false },
                 onOpenTask = { taskId -> activeDetailTaskId = taskId }
+            )
+        }
+
+        AnimatedVisibility(
+            visible = showJournal,
+            enter = if (reduceMotion) fadeIn(tween(1)) else slideInVertically(tween(280, easing = FastOutSlowInEasing)) { it / 6 } + fadeIn(tween(200)),
+            exit = if (reduceMotion) fadeOut(tween(1)) else slideOutVertically(tween(240, easing = FastOutSlowInEasing)) { it / 6 } + fadeOut(tween(180))
+        ) {
+            JournalScreen(
+                state = state,
+                onBack = { showJournal = false },
+                onSaveEntry = { d, o, t -> viewModel.saveJournalEntry(d, o, t, null) },
+                onSaveEntryWithMood = { d, o, t, m -> viewModel.saveJournalEntry(d, o, t, m) },
+                onDeleteEntry = viewModel::deleteJournalEntry
+            )
+        }
+
+        if (showJournalOptInDialog) {
+            JournalOptInDialog(
+                onEnable = {
+                    showJournalOptInDialog = false
+                    viewModel.setJournalPromptShown(true)
+                    viewModel.setJournalEnabled(true)
+                },
+                onNotNow = {
+                    showJournalOptInDialog = false
+                    viewModel.setJournalPromptShown(true)
+                }
             )
         }
 

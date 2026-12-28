@@ -25,6 +25,7 @@ import androidx.compose.ui.test.swipeRight
 import com.example.data.AppPreferences
 import com.example.data.CategoryEntity
 import com.example.data.DateUtils
+import com.example.data.JournalEntryEntity
 import com.example.data.Priority
 import com.example.data.RecurrenceRule
 import com.example.data.SubTaskEntity
@@ -45,6 +46,8 @@ import com.example.ui.screens.CompletedTasksScreen
 import com.example.ui.screens.DeleteCategoryDialog
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.HubScreen
+import com.example.ui.screens.JournalOptInDialog
+import com.example.ui.screens.JournalScreen
 import com.example.ui.screens.QuickAddSheet
 import com.example.ui.screens.TaskDetailScreen
 import com.example.ui.screens.WeeklyActivityScreen
@@ -1281,5 +1284,241 @@ class SixtyUiJourneyTest {
         composeTestRule.onNodeWithTag("hub_default_priority_red").performScrollTo().performClick()
         composeTestRule.waitForIdle()
         assertEquals(Priority.RED, picked)
+    }
+
+    @Test
+    fun journalOptInDialog_enableAndNotNowCallbacksWork() {
+        var enabledCount = 0
+        var dismissedCount = 0
+        composeTestRule.setContent {
+            SixtyTheme(darkTheme = false) {
+                JournalOptInDialog(
+                    onEnable = { enabledCount++ },
+                    onNotNow = { dismissedCount++ }
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("journal_opt_in_dialog").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("journal_opt_in_enable").performClick()
+        composeTestRule.onNodeWithTag("journal_opt_in_not_now").performClick()
+
+        assertEquals(1, enabledCount)
+        assertEquals(1, dismissedCount)
+    }
+
+    @Test
+    fun homeScreen_journalCardHiddenWhenDisabledAndVisibleWhenEnabled() {
+        var prefs by mutableStateOf(AppPreferences(journalEnabled = false))
+        var openJournalCalls = 0
+
+        composeTestRule.setContent {
+            SixtyTheme(darkTheme = false) {
+                HomeScreen(
+                    state = HomeUiState(
+                        categories = sampleCategories,
+                        activeTasks = sampleTasks,
+                        preferences = prefs,
+                        isLoaded = true
+                    ),
+                    onSearchChange = {},
+                    onFilterChange = {},
+                    onTaskClick = {},
+                    onTaskCompleteToggle = {},
+                    onCreateCategory = {},
+                    onOpenQuickAdd = {},
+                    onOpenReminders = {},
+                    onToggleDarkMode = {},
+                    onCommitTaskOrder = { _, _ -> },
+                    onMoveTaskToCategory = { _, _, _ -> },
+                    onMoveTaskUpDown = { _, _, _, _ -> },
+                    onReorderCategories = {},
+                    onMoveCategoryUpDown = { _, _, _ -> },
+                    onOpenJournal = { openJournalCalls++ }
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        // Hidden by default when journalEnabled == false
+        composeTestRule.onNodeWithTag("home_journal_card").assertDoesNotExist()
+
+        // Visible once enabled and opens Journal on tap
+        prefs = prefs.copy(journalEnabled = true)
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("home_journal_card").assertIsDisplayed().performClick()
+        assertEquals(1, openJournalCalls)
+    }
+
+    @Test
+    fun hubScreen_journalSwitchReminderAndOpenWork() {
+        var openJournalCalls = 0
+        var journalToggleValue: Boolean? = null
+        var reminderToggleValue: Boolean? = null
+
+        composeTestRule.setContent {
+            SixtyTheme(darkTheme = false) {
+                HubScreen(
+                    state = HomeUiState(
+                        preferences = AppPreferences(journalEnabled = true, journalReminderEnabled = false, journalReminderTime = "20:00"),
+                        isLoaded = true
+                    ),
+                    onSetDefaultPriority = {},
+                    onSetDefaultReminderOffset = {},
+                    onSetThemeMode = {},
+                    onExportJson = {},
+                    onImportJson = {},
+                    onRequestNotificationPermission = {},
+                    notificationsGranted = true,
+                    onSetJournalEnabled = { journalToggleValue = it },
+                    onSetJournalReminderEnabled = { reminderToggleValue = it },
+                    onOpenJournal = { openJournalCalls++ }
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("hub_journal_switch").performScrollTo().assertIsDisplayed().performClick()
+        composeTestRule.onNodeWithTag("hub_journal_reminder_switch").performScrollTo().assertIsDisplayed().performClick()
+        composeTestRule.onNodeWithTag("hub_open_journal_button").performScrollTo().assertIsDisplayed().performClick()
+
+        assertEquals(false, journalToggleValue)
+        assertEquals(true, reminderToggleValue)
+        assertEquals(1, openJournalCalls)
+    }
+
+    @Test
+    fun activityScreen_journalCardHiddenWhenDisabled() {
+        composeTestRule.setContent {
+            SixtyTheme(darkTheme = false) {
+                WeeklyActivityScreen(
+                    state = HomeUiState(
+                        preferences = AppPreferences(journalEnabled = false),
+                        isLoaded = true
+                    ),
+                    onOpenJournal = {}
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("activity_journal_card").assertDoesNotExist()
+    }
+
+    @Test
+    fun activityScreen_journalCardShowsPreviewAndOpensJournal() {
+        var openJournalCalls = 0
+        val today = DateUtils.todayKey()
+        val entries = listOf(
+            JournalEntryEntity(today, "Warm sunlight", "Evening walk", "2026-12-28T10:00:00.000Z", mood = "calm")
+        )
+
+        composeTestRule.setContent {
+            SixtyTheme(darkTheme = false) {
+                WeeklyActivityScreen(
+                    state = HomeUiState(
+                        preferences = AppPreferences(journalEnabled = true),
+                        journalEntries = entries,
+                        isLoaded = true
+                    ),
+                    onOpenJournal = { openJournalCalls++ }
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("activity_list")
+            .performScrollToNode(hasTestTag("activity_journal_card"))
+        composeTestRule.onNodeWithTag("activity_journal_card").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("activity_journal_preview", useUnmergedTree = true).assertIsDisplayed()
+        composeTestRule.onNodeWithTag("activity_journal_streak_badge", useUnmergedTree = true).assertIsDisplayed()
+        composeTestRule.onNodeWithTag("activity_open_journal_button").performClick()
+
+        assertEquals(1, openJournalCalls)
+    }
+
+    @Test
+    fun journalScreen_savesTwoItemsAndSwitchesMonths() {
+        var savedTriple: Triple<String, String, String>? = null
+        var savedMood: String? = null
+        val today = DateUtils.todayKey()
+        val entriesState = androidx.compose.runtime.mutableStateOf<List<JournalEntryEntity>>(emptyList())
+
+        composeTestRule.setContent {
+            SixtyTheme(darkTheme = false) {
+                JournalScreen(
+                    state = HomeUiState(journalEntries = entriesState.value, isLoaded = true),
+                    onBack = {},
+                    onSaveEntry = { d, o, t ->
+                        savedTriple = Triple(d, o, t)
+                        entriesState.value = listOf(
+                            JournalEntryEntity(d, o, t, "2026-12-28T10:00:00.000Z")
+                        )
+                    },
+                    onSaveEntryWithMood = { d, o, t, m ->
+                        savedTriple = Triple(d, o, t)
+                        savedMood = m
+                        entriesState.value = listOf(
+                            JournalEntryEntity(d, o, t, "2026-12-28T10:00:00.000Z", mood = m)
+                        )
+                    },
+                    onDeleteEntry = { d ->
+                        entriesState.value = entriesState.value.filterNot { it.dateKey == d }
+                    }
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        // First visit with no entry today opens in Writing Mode
+        composeTestRule.onNodeWithTag("journal_entry_editor").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("journal_mood_cozy").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("journal_item_one_input").performTextReplacement("Fresh snow")
+        composeTestRule.onNodeWithTag("journal_item_two_input").performTextReplacement("Family dinner")
+        composeTestRule.onNodeWithTag("journal_save_button").performClick()
+        composeTestRule.waitForIdle()
+
+        assertEquals(Triple(today, "Fresh snow", "Family dinner"), savedTriple)
+        assertEquals("cozy", savedMood)
+
+        // Saving hides the thankful notes composer and shows the compact saved banner + painting
+        composeTestRule.onNodeWithTag("journal_entry_editor").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("journal_compact_saved_banner").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("journal_streak_badge").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("journal_layer_stage_label").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("journal_landscape_title").performScrollTo().assertIsDisplayed()
+
+        // Tapping history entry slides the composer open inline; Cancel closes it again
+        composeTestRule.onNodeWithTag("journal_history_item_$today").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("journal_entry_editor").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("journal_cancel_edit_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("journal_entry_editor").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("journal_compact_saved_banner").assertIsDisplayed()
+
+        // Switching to previous month keeps the composer hidden and shows that month's painting
+        val beforeMonthText = composeTestRule.onNodeWithTag("journal_month_title")
+            .performScrollTo()
+            .fetchSemanticsNode()
+            .config[androidx.compose.ui.semantics.SemanticsProperties.Text]
+            .joinToString("")
+        composeTestRule.onNodeWithTag("journal_prev_month").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+        val afterMonthText = composeTestRule.onNodeWithTag("journal_month_title")
+            .fetchSemanticsNode()
+            .config[androidx.compose.ui.semantics.SemanticsProperties.Text]
+            .joinToString("")
+        assertTrue("Expected month title to change from $beforeMonthText", beforeMonthText != afterMonthText)
+        composeTestRule.onNodeWithTag("journal_entry_editor").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("journal_compact_saved_banner").assertDoesNotExist()
+
+        composeTestRule.onNodeWithTag("journal_word_art_canvas").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("journal_fullscreen_art_dialog").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("journal_fullscreen_close").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("journal_fullscreen_art_dialog").assertDoesNotExist()
     }
 }

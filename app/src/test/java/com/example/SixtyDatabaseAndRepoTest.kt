@@ -8,6 +8,8 @@ import com.example.data.BackupManager
 import com.example.data.BackupPayload
 import com.example.data.CategoryEntity
 import com.example.data.DateUtils
+import com.example.data.JournalEntryEntity
+import com.example.data.JournalMood
 import com.example.data.PreferencesStore
 import com.example.data.Priority
 import com.example.data.RecurrenceRule
@@ -365,5 +367,72 @@ class SixtyDatabaseAndRepoTest {
         assertEquals(1, deleted)
         val remainingCompleted = dao.observeCompletedTasksWithSubTasks().first()
         assertEquals(listOf("t_done_now"), remainingCompleted.map { it.task.id })
+    }
+
+    @Test
+    fun journal_defaultsOff_crudAndBackupRoundTrip() = runTest {
+        val defaults = AppPreferences()
+        assertEquals(false, defaults.journalEnabled)
+        assertEquals(false, defaults.journalPromptShown)
+        assertEquals(false, defaults.journalReminderEnabled)
+        assertEquals("20:00", defaults.journalReminderTime)
+
+        val now = DateUtils.nowIsoUtc()
+        val entry = JournalEntryEntity(
+            dateKey = "2026-12-28",
+            itemOne = "Warm coffee",
+            itemTwo = "Sunny walk with family",
+            updatedAt = now,
+            mood = JournalMood.COZY.dbValue
+        )
+        dao.upsertJournalEntry(entry)
+        assertEquals(1, dao.observeAllJournalEntries().first().size)
+
+        // Update same date overwrites in place and preserves mood
+        dao.upsertJournalEntry(entry.copy(itemTwo = "Quiet evening reading", mood = JournalMood.CALM.dbValue))
+        val updated = dao.observeAllJournalEntries().first()
+        assertEquals(1, updated.size)
+        assertEquals("Quiet evening reading", updated.first().itemTwo)
+        assertEquals(JournalMood.CALM, updated.first().moodEnum)
+
+        // Backup round-trip includes journal entries, mood, and preferences
+        val payload = BackupPayload(
+            version = 4,
+            exportedAt = now,
+            categories = emptyList(),
+            tasks = emptyList(),
+            subtasks = emptyList(),
+            journalEntries = updated,
+            preferences = AppPreferences(
+                journalEnabled = true,
+                journalPromptShown = true,
+                journalReminderEnabled = true,
+                journalReminderTime = "21:15"
+            )
+        )
+        val json = BackupManager.encode(payload)
+        val decoded = BackupManager.decode(json)
+        assertEquals(4, decoded.version)
+        assertEquals(true, decoded.preferences.journalEnabled)
+        assertEquals(true, decoded.preferences.journalPromptShown)
+        assertEquals(true, decoded.preferences.journalReminderEnabled)
+        assertEquals("21:15", decoded.preferences.journalReminderTime)
+        assertEquals(1, decoded.journalEntries.size)
+        assertEquals("Warm coffee", decoded.journalEntries.first().itemOne)
+        assertEquals(JournalMood.CALM, decoded.journalEntries.first().moodEnum)
+
+        // Legacy backup without journal_entries decodes cleanly with defaults off
+        val legacyJson = """{"version":2,"exported_at":"$now","categories":[],"tasks":[],"subtasks":[],"preferences":{}}"""
+        val legacyDecoded = BackupManager.decode(legacyJson)
+        assertTrue(legacyDecoded.journalEntries.isEmpty())
+        assertEquals(false, legacyDecoded.preferences.journalEnabled)
+        assertEquals(false, legacyDecoded.preferences.journalReminderEnabled)
+        assertEquals("20:00", legacyDecoded.preferences.journalReminderTime)
+
+        // Replace into DB & delete by date
+        dao.replaceAllData(emptyList(), emptyList(), emptyList(), decoded.journalEntries)
+        assertEquals(1, dao.getAllJournalEntriesOnce().size)
+        dao.deleteJournalEntryByDate("2026-12-28")
+        assertTrue(dao.getAllJournalEntriesOnce().isEmpty())
     }
 }

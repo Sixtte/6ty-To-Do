@@ -37,6 +37,10 @@
             android:exported="false" />
 
         <receiver
+            android:name=".reminders.JournalReminderReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".reminders.BootRescheduleReceiver"
             android:exported="true">
             <intent-filter>

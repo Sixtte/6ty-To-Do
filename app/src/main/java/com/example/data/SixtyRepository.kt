@@ -13,6 +13,7 @@ class SixtyRepository(
     val categories: Flow<List<CategoryEntity>> = dao.observeCategories()
     val activeTasks: Flow<List<TaskWithSubTasks>> = dao.observeActiveTasksWithSubTasks()
     val completedTasks: Flow<List<TaskWithSubTasks>> = dao.observeCompletedTasksWithSubTasks()
+    val journalEntries: Flow<List<JournalEntryEntity>> = dao.observeAllJournalEntries()
     val preferences: Flow<AppPreferences> = prefsStore.preferences
 
     fun observeTask(taskId: String): Flow<TaskWithSubTasks?> = dao.observeTaskWithSubTasks(taskId)
@@ -350,14 +351,70 @@ class SixtyRepository(
     }
     suspend fun setNotificationPromptShown(shown: Boolean) = prefsStore.setNotificationPromptShown(shown)
 
+    // Gratitude Journal
+    suspend fun saveJournalEntry(dateKey: String, itemOne: String, itemTwo: String, mood: String? = null) {
+        val cleanOne = itemOne.trim()
+        val cleanTwo = itemTwo.trim()
+        if (cleanOne.isEmpty() && cleanTwo.isEmpty()) {
+            dao.deleteJournalEntryByDate(dateKey)
+            return
+        }
+        dao.upsertJournalEntry(
+            JournalEntryEntity(
+                dateKey = dateKey,
+                itemOne = cleanOne,
+                itemTwo = cleanTwo,
+                updatedAt = DateUtils.nowIsoUtc(),
+                mood = JournalMood.fromDb(mood)?.dbValue
+            )
+        )
+    }
+
+    suspend fun deleteJournalEntry(dateKey: String) {
+        dao.deleteJournalEntryByDate(dateKey)
+    }
+
+    suspend fun setJournalEnabled(enabled: Boolean) {
+        prefsStore.setJournalEnabled(enabled)
+        if (!enabled) {
+            reminderScheduler.cancelDailyJournalReminder()
+        } else {
+            val prefs = prefsStore.getOnce()
+            if (prefs.journalReminderEnabled) {
+                reminderScheduler.scheduleDailyJournalReminder(prefs.journalReminderTime)
+            }
+        }
+    }
+
+    suspend fun setJournalPromptShown(shown: Boolean) = prefsStore.setJournalPromptShown(shown)
+
+    suspend fun setJournalReminderEnabled(enabled: Boolean) {
+        prefsStore.setJournalReminderEnabled(enabled)
+        val prefs = prefsStore.getOnce()
+        if (enabled && prefs.journalEnabled) {
+            reminderScheduler.scheduleDailyJournalReminder(prefs.journalReminderTime)
+        } else {
+            reminderScheduler.cancelDailyJournalReminder()
+        }
+    }
+
+    suspend fun setJournalReminderTime(timeKey: String) {
+        prefsStore.setJournalReminderTime(timeKey)
+        val prefs = prefsStore.getOnce()
+        if (prefs.journalEnabled && prefs.journalReminderEnabled) {
+            reminderScheduler.scheduleDailyJournalReminder(timeKey)
+        }
+    }
+
     // Backup / Restore
     suspend fun exportBackupJson(): String {
         val payload = BackupPayload(
-            version = 2,
+            version = 4,
             exportedAt = DateUtils.nowIsoUtc(),
             categories = dao.getCategoriesOnce(),
             tasks = dao.getAllTasksOnce(),
             subtasks = dao.getAllSubTasksOnce(),
+            journalEntries = dao.getAllJournalEntriesOnce(),
             preferences = prefsStore.getOnce()
         )
         return BackupManager.encode(payload)
@@ -366,15 +423,32 @@ class SixtyRepository(
     suspend fun importBackupJson(json: String): Result<Int> = runCatching {
         val payload = BackupManager.decode(json)
         cancelAllScheduledReminders()
-        dao.replaceAllData(payload.categories, payload.tasks, payload.subtasks)
+        reminderScheduler.cancelDailyJournalReminder()
+        dao.replaceAllData(
+            payload.categories,
+            payload.tasks,
+            payload.subtasks,
+            payload.journalEntries
+        )
         prefsStore.applyAll(payload.preferences)
         rescheduleSoonestIfEnabled()
+        rescheduleJournalReminderIfEnabled()
         onTasksChanged()
         payload.tasks.size
     }
 
     suspend fun rescheduleAllReminders() {
         rescheduleSoonestIfEnabled()
+        rescheduleJournalReminderIfEnabled()
+    }
+
+    private suspend fun rescheduleJournalReminderIfEnabled() {
+        val prefs = prefsStore.getOnce()
+        if (prefs.journalEnabled && prefs.journalReminderEnabled) {
+            reminderScheduler.scheduleDailyJournalReminder(prefs.journalReminderTime)
+        } else {
+            reminderScheduler.cancelDailyJournalReminder()
+        }
     }
 
     private suspend fun scheduleIfEnabled(task: TaskEntity) {

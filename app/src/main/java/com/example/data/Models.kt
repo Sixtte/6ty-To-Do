@@ -217,6 +217,31 @@ enum class SwipeAction(val dbValue: String, val label: String) {
     }
 }
 
+enum class JournalMood(val dbValue: String, val label: String, val accentHex: Long) {
+    CALM("calm", "Calm", 0xFF4F8DA3),
+    JOYFUL("joyful", "Joyful", 0xFFE08E26),
+    COZY("cozy", "Cozy", 0xFFC96B52),
+    GRATEFUL("grateful", "Grateful", 0xFFD9538A),
+    INSPIRED("inspired", "Inspired", 0xFF7A56E0),
+    HOPEFUL("hopeful", "Hopeful", 0xFF40946E);
+
+    companion object {
+        fun fromDb(value: String?): JournalMood? =
+            entries.firstOrNull { it.dbValue == value?.lowercase() }
+    }
+}
+
+@Entity(tableName = "journal_entries")
+data class JournalEntryEntity(
+    @PrimaryKey @ColumnInfo(name = "date_key") val dateKey: String, // YYYY-MM-DD
+    @ColumnInfo(name = "item_one") val itemOne: String,
+    @ColumnInfo(name = "item_two") val itemTwo: String,
+    @ColumnInfo(name = "updated_at") val updatedAt: String,
+    @ColumnInfo(name = "mood") val mood: String? = null
+) {
+    val moodEnum: JournalMood? get() = JournalMood.fromDb(mood)
+}
+
 data class AppPreferences(
     val defaultPriority: Priority = Priority.NONE,
     val lastUsedCategoryId: String? = null,
@@ -227,14 +252,19 @@ data class AppPreferences(
     val swipeRightAction: SwipeAction = SwipeAction.MANAGE,
     val showPriorityBadges: Boolean = true,
     val pushRemindersEnabled: Boolean = false,
-    val notificationPromptShown: Boolean = false
+    val notificationPromptShown: Boolean = false,
+    val journalEnabled: Boolean = false,
+    val journalPromptShown: Boolean = false,
+    val journalReminderEnabled: Boolean = false,
+    val journalReminderTime: String = "20:00"
 )
 
 data class BackupPayload(
-    val version: Int = 2,
+    val version: Int = 4,
     val exportedAt: String,
     val categories: List<CategoryEntity>,
     val tasks: List<TaskEntity>,
     val subtasks: List<SubTaskEntity>,
-    val preferences: AppPreferences
+    val preferences: AppPreferences,
+    val journalEntries: List<JournalEntryEntity> = emptyList()
 )

@@ -75,6 +75,22 @@ object BackupManager {
                 put("show_priority_badges", payload.preferences.showPriorityBadges)
                 put("push_reminders_enabled", payload.preferences.pushRemindersEnabled)
                 put("notification_prompt_shown", payload.preferences.notificationPromptShown)
+                put("journal_enabled", payload.preferences.journalEnabled)
+                put("journal_prompt_shown", payload.preferences.journalPromptShown)
+                put("journal_reminder_enabled", payload.preferences.journalReminderEnabled)
+                put("journal_reminder_time", payload.preferences.journalReminderTime)
+            })
+
+            put("journal_entries", JSONArray().apply {
+                payload.journalEntries.forEach { entry ->
+                    put(JSONObject().apply {
+                        put("date_key", entry.dateKey)
+                        put("item_one", entry.itemOne)
+                        put("item_two", entry.itemTwo)
+                        put("updated_at", entry.updatedAt)
+                        if (entry.mood != null) put("mood", entry.mood) else put("mood", JSONObject.NULL)
+                    })
+                }
             })
         }
         return root.toString(2)
@@ -162,16 +178,39 @@ object BackupManager {
             ).takeIf { it != SwipeAction.NONE } ?: SwipeAction.MANAGE,
             showPriorityBadges = prefsObj?.optBoolean("show_priority_badges", true) ?: true,
             pushRemindersEnabled = prefsObj?.optBoolean("push_reminders_enabled", false) ?: false,
-            notificationPromptShown = prefsObj?.optBoolean("notification_prompt_shown", false) ?: false
+            notificationPromptShown = prefsObj?.optBoolean("notification_prompt_shown", false) ?: false,
+            journalEnabled = prefsObj?.optBoolean("journal_enabled", false) ?: false,
+            journalPromptShown = prefsObj?.optBoolean("journal_prompt_shown", false) ?: false,
+            journalReminderEnabled = prefsObj?.optBoolean("journal_reminder_enabled", false) ?: false,
+            journalReminderTime = prefsObj?.optNullableString("journal_reminder_time") ?: "20:00"
         )
 
+        val journalEntries = mutableListOf<JournalEntryEntity>()
+        val journalArr = root.optJSONArray("journal_entries") ?: JSONArray()
+        for (i in 0 until journalArr.length()) {
+            val obj = journalArr.getJSONObject(i)
+            val dateKey = obj.optString("date_key", "").trim()
+            if (dateKey.isNotEmpty()) {
+                journalEntries.add(
+                    JournalEntryEntity(
+                        dateKey = dateKey,
+                        itemOne = obj.optString("item_one", ""),
+                        itemTwo = obj.optString("item_two", ""),
+                        updatedAt = obj.optString("updated_at", DateUtils.nowIsoUtc()),
+                        mood = obj.optNullableString("mood")
+                    )
+                )
+            }
+        }
+
         return BackupPayload(
-            version = root.optInt("version", 2),
+            version = root.optInt("version", 4),
             exportedAt = root.optString("exported_at", DateUtils.nowIsoUtc()),
             categories = categories,
             tasks = tasks,
             subtasks = subtasks,
-            preferences = prefs
+            preferences = prefs,
+            journalEntries = journalEntries
         )
     }
 
