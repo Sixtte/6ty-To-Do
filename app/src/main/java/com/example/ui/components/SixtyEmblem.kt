@@ -17,8 +17,8 @@ import com.example.R
 import com.example.ui.theme.SixtyTheme
 
 /**
- * Transparent checklist brand emblem rendered directly on the active surface.
- * Adds a delicate soft glow in dark mode so the purple, blue, and pink bars pop crisply.
+ * Transparent layered-landscape brand emblem rendered directly on the active surface.
+ * Adds a delicate rose-and-teal glow in dark mode so the emblem stands out softly.
  */
 @Composable
 fun SixtyRibbonEmblem(
@@ -39,8 +39,8 @@ fun SixtyRibbonEmblem(
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            Color(0xFF8959F1).copy(alpha = 0.22f),
-                            Color(0xFFEB4697).copy(alpha = 0.10f),
+                            Color(0xFFD14A82).copy(alpha = 0.22f),
+                            Color(0xFF1BB89A).copy(alpha = 0.12f),
                             Color.Transparent
                         )
                     )
