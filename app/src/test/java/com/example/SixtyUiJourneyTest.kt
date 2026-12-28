@@ -1341,10 +1341,15 @@ class SixtyUiJourneyTest {
         }
         composeTestRule.waitForIdle()
 
+        // Brand wordmark sits beside the top-left arch logo
+        val logoBounds = composeTestRule.onNodeWithTag("home_brand_logo").getUnclippedBoundsInRoot()
+        val titleBounds = composeTestRule.onNodeWithTag("home_brand_title").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue("Expected Sydue title to sit right of arch logo", titleBounds.left >= logoBounds.right)
+
         // Hidden by default when journalEnabled == false
         composeTestRule.onNodeWithTag("home_journal_card").assertDoesNotExist()
 
-        // Visible once enabled and opens Journal on tap
+        // Visible immediately at the top once enabled and opens Journal on tap
         prefs = prefs.copy(journalEnabled = true)
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("home_journal_card").assertIsDisplayed().performClick()
@@ -1352,8 +1357,7 @@ class SixtyUiJourneyTest {
     }
 
     @Test
-    fun hubScreen_journalSwitchReminderAndOpenWork() {
-        var openJournalCalls = 0
+    fun hubScreen_journalSwitchAndReminderUnderPushReminders() {
         var journalToggleValue: Boolean? = null
         var reminderToggleValue: Boolean? = null
 
@@ -1372,20 +1376,18 @@ class SixtyUiJourneyTest {
                     onRequestNotificationPermission = {},
                     notificationsGranted = true,
                     onSetJournalEnabled = { journalToggleValue = it },
-                    onSetJournalReminderEnabled = { reminderToggleValue = it },
-                    onOpenJournal = { openJournalCalls++ }
+                    onSetJournalReminderEnabled = { reminderToggleValue = it }
                 )
             }
         }
         composeTestRule.waitForIdle()
 
-        composeTestRule.onNodeWithTag("hub_journal_switch").performScrollTo().assertIsDisplayed().performClick()
         composeTestRule.onNodeWithTag("hub_journal_reminder_switch").performScrollTo().assertIsDisplayed().performClick()
-        composeTestRule.onNodeWithTag("hub_open_journal_button").performScrollTo().assertIsDisplayed().performClick()
+        composeTestRule.onNodeWithTag("hub_journal_switch").performScrollTo().assertIsDisplayed().performClick()
+        composeTestRule.onNodeWithTag("hub_open_journal_button").assertDoesNotExist()
 
         assertEquals(false, journalToggleValue)
         assertEquals(true, reminderToggleValue)
-        assertEquals(1, openJournalCalls)
     }
 
     @Test

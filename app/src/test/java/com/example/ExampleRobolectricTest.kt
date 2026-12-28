@@ -20,7 +20,7 @@ class ExampleRobolectricTest {
   fun `read string from context`() {
     val context = ApplicationProvider.getApplicationContext<Context>()
     val appName = context.getString(R.string.app_name)
-    assertEquals("Daily Tasks", appName)
+    assertEquals("Sydue", appName)
     assertTrue("Expected launcher icon resource", context.applicationInfo.icon != 0)
     assertNotNull(context.getDrawable(R.mipmap.ic_launcher))
     assertNotNull(context.getDrawable(R.mipmap.ic_launcher_round))

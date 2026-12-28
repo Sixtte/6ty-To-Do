@@ -537,13 +537,14 @@ fun HomeScreen(
                         lightOnDark = false
                     )
                     Text(
-                        text = "Daily Tasks",
-                        style = MaterialTheme.typography.titleSmall.copy(
+                        text = "Sydue",
+                        style = MaterialTheme.typography.titleMedium.copy(
                             color = colors.ink,
                             fontWeight = FontWeight.Bold
                         ),
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.testTag("home_brand_title")
                     )
                 }
 
@@ -745,6 +746,13 @@ fun HomeScreen(
                     }
                 }
             } else {
+                var initialAnchorDone by remember { mutableStateOf(false) }
+                LaunchedEffect(state.isLoaded, state.preferences.journalEnabled, hasAnyContent, rows.isNotEmpty()) {
+                    if (!initialAnchorDone || state.preferences.journalEnabled) {
+                        listState.scrollToItem(0, 0)
+                        initialAnchorDone = true
+                    }
+                }
                 LazyColumn(
                     state = listState,
                     modifier = Modifier

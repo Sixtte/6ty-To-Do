@@ -95,7 +95,7 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
                 val notification = NotificationCompat.Builder(context, ReminderScheduler.CHANNEL_ID)
                     .setSmallIcon(R.drawable.ic_notification_6ty)
                     .setContentTitle(title)
-                    .setContentText("${priority.a11yLabel} • Tap to open in Daily Tasks")
+                    .setContentText("${priority.a11yLabel} • Tap to open in Sydue")
                     .setPriority(NotificationCompat.PRIORITY_HIGH)
                     .setAutoCancel(true)
                     .setContentIntent(contentIntent)

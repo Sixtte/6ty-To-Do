@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "Daily Tasks"
+rootProject.name = "Sydue"
 
 include(":app")

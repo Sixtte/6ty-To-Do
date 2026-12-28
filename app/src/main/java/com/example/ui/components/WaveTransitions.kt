@@ -36,12 +36,14 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
-private val LaunchPurple = Color(0xFF7A39EA)
-private val LaunchPurpleGlow = Color(0xFF8959F1)
-private val LaunchBlue = Color(0xFF2762E9)
-private val LaunchBlueGlow = Color(0xFF397DF4)
-private val LaunchPink = Color(0xFFEB4697)
-private val LaunchCoral = Color(0xFFF43E5F)
+private val LaunchBlushLight = Color(0xFFFFE9F0)
+private val LaunchBlushSky = Color(0xFFF5ABC4)
+private val LaunchSunGold = Color(0xFFF1B159)
+private val LaunchParchment = Color(0xFFFDF6EC)
+private val LaunchRoseRidge = Color(0xFFCC5481)
+private val LaunchTealHill = Color(0xFF30B29A)
+private val LaunchTealDeep = Color(0xFF2AAC90)
+private val LaunchEmeraldBase = Color(0xFF1D7B6B)
 
 fun isReduceMotionEnabled(context: Context): Boolean {
     return try {
@@ -91,7 +93,8 @@ fun DirectionalTextWipe(
 }
 
 /**
- * Vibrant layered curved wave sweep using the checklist logo's purple, blue, pink, and coral palette.
+ * Soft layered curved wave sweep using the Sydue logo's blush sky, dusty rose ridge,
+ * marigold sun glow, and teal-emerald hill palette.
  */
 @Composable
 fun LayeredCurvedWaves(
@@ -100,9 +103,9 @@ fun LayeredCurvedWaves(
     canvasColor: Color = SixtyTheme.colors.canvas
 ) {
     val isDark = SixtyTheme.colors.isDark
-    val bgTop = if (isDark) Color(0xFF1D1224) else Color(0xFFFFECF2)
-    val bgMid = if (isDark) Color(0xFF140D18) else Color(0xFFFFD8E5)
-    val bgBottom = if (isDark) Color(0xFF110C0F) else Color(0xFFFFC8DA)
+    val bgTop = if (isDark) Color(0xFF22141B) else LaunchBlushLight
+    val bgMid = if (isDark) Color(0xFF161013) else Color(0xFFFFD8E5)
+    val bgBottom = if (isDark) Color(0xFF110C0F) else LaunchBlushSky
 
     Canvas(modifier = modifier) {
         val w = size.width
@@ -112,12 +115,12 @@ fun LayeredCurvedWaves(
         drawRect(
             brush = Brush.radialGradient(
                 colors = listOf(bgTop, bgMid, bgBottom),
-                center = Offset(w * 0.5f, h * 0.46f),
-                radius = maxOf(w, h) * 0.78f
+                center = Offset(w * 0.5f, h * 0.44f),
+                radius = maxOf(w, h) * 0.80f
             )
         )
 
-        // Wave layer 1: vibrant purple ribbon swell
+        // Wave layer 1: dusty rose ridge sweep
         val wave1 = Path().apply {
             val yBase = h * (0.36f - 0.62f * sweepProgress)
             moveTo(0f, yBase)
@@ -134,15 +137,15 @@ fun LayeredCurvedWaves(
             wave1,
             brush = Brush.linearGradient(
                 colors = listOf(
-                    LaunchPurple.copy(alpha = if (isDark) 0.44f else 0.34f),
-                    LaunchPurpleGlow.copy(alpha = if (isDark) 0.32f else 0.24f)
+                    LaunchRoseRidge.copy(alpha = if (isDark) 0.46f else 0.38f),
+                    LaunchBlushSky.copy(alpha = if (isDark) 0.24f else 0.32f)
                 ),
                 start = Offset(0f, 0f),
                 end = Offset(w, h * 0.7f)
             )
         )
 
-        // Wave layer 2: electric blue-to-pink ribbon crest
+        // Wave layer 2: meadow teal to deep emerald crest
         val wave2 = Path().apply {
             val yBase = h * (0.58f - 0.78f * sweepProgress)
             moveTo(0f, yBase + h * 0.06f)
@@ -159,9 +162,9 @@ fun LayeredCurvedWaves(
             wave2,
             brush = Brush.linearGradient(
                 colors = listOf(
-                    LaunchBlue.copy(alpha = if (isDark) 0.48f else 0.36f),
-                    LaunchPink.copy(alpha = if (isDark) 0.46f else 0.36f),
-                    LaunchCoral.copy(alpha = if (isDark) 0.40f else 0.32f)
+                    LaunchTealHill.copy(alpha = if (isDark) 0.48f else 0.40f),
+                    LaunchTealDeep.copy(alpha = if (isDark) 0.44f else 0.36f),
+                    LaunchEmeraldBase.copy(alpha = if (isDark) 0.50f else 0.42f)
                 ),
                 start = Offset(0f, h * 0.2f),
                 end = Offset(w, h * 0.9f)
@@ -186,8 +189,8 @@ fun LayeredCurvedWaves(
 }
 
 /**
- * Seamless launch overlay displaying the transparent checklist logo directly on the
- * pastel pink (or dark plum) canvas, sweeping smoothly via purple-blue-pink waves into Home.
+ * Seamless launch overlay displaying the transparent Sydue arch logo on the
+ * blush sky (or dark plum) canvas, sweeping smoothly via dusty-rose and teal-emerald waves into Home.
  */
 @Composable
 fun SixtySplashOverlay(
@@ -239,18 +242,18 @@ fun SixtySplashOverlay(
                 modifier = Modifier.fillMaxSize()
             )
 
-            // Soft luminous purple-blue-pink aura behind the checklist emblem
+            // Warm parchment and marigold-sun aura behind the Sydue arch emblem
             Canvas(
                 modifier = Modifier
-                    .size(270.dp)
+                    .size(274.dp)
                     .alpha(glowPulse.value * (1f - waveSweep.value))
             ) {
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            Color.White.copy(alpha = if (colors.isDark) 0.14f else 0.55f),
-                            LaunchPurpleGlow.copy(alpha = if (colors.isDark) 0.24f else 0.16f),
-                            LaunchBlueGlow.copy(alpha = if (colors.isDark) 0.12f else 0.08f),
+                            LaunchParchment.copy(alpha = if (colors.isDark) 0.16f else 0.65f),
+                            LaunchSunGold.copy(alpha = if (colors.isDark) 0.22f else 0.24f),
+                            LaunchBlushSky.copy(alpha = if (colors.isDark) 0.12f else 0.16f),
                             Color.Transparent
                         )
                     )

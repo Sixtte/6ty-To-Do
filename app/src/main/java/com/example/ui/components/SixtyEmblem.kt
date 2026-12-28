@@ -30,7 +30,7 @@ fun SixtyRibbonEmblem(
     val isDarkSurface = SixtyTheme.colors.isDark && !lightOnDark
     Box(
         modifier = modifier.semantics {
-            contentDescription = "Daily Tasks logo"
+            contentDescription = "Sydue logo"
         },
         contentAlignment = Alignment.Center
     ) {

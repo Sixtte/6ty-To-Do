@@ -359,7 +359,13 @@ private fun HubMenuContent(
                     HorizontalDivider(color = colors.divider)
 
                     val remindersEnabled = state.preferences.pushRemindersEnabled
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    val journalEnabledForReminders = state.preferences.journalEnabled
+                    val journalReminderEnabled = state.preferences.journalReminderEnabled
+                    val reminderTimeLabel = remember(state.preferences.journalReminderTime) {
+                        DateUtils.formatFriendlyTime(state.preferences.journalReminderTime)
+                            .ifBlank { state.preferences.journalReminderTime }
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
@@ -429,6 +435,96 @@ private fun HubMenuContent(
                                 }
                             }
                         }
+
+                        if (journalEnabledForReminders) {
+                            HorizontalDivider(
+                                color = colors.divider,
+                                modifier = Modifier.padding(start = 30.dp)
+                            )
+
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 30.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .padding(end = 12.dp)
+                                ) {
+                                    Text(
+                                        text = "Daily journal reminder",
+                                        style = MaterialTheme.typography.bodyMedium.copy(
+                                            color = colors.ink,
+                                            fontWeight = FontWeight.Medium
+                                        )
+                                    )
+                                    Text(
+                                        text = when {
+                                            !journalReminderEnabled -> "Off • In-app prompt only"
+                                            notificationsGranted -> "Reminding daily at $reminderTimeLabel"
+                                            else -> "Permission needed for daily alert"
+                                        },
+                                        style = MaterialTheme.typography.bodySmall.copy(color = colors.mutedInk)
+                                    )
+                                }
+                                Switch(
+                                    checked = journalReminderEnabled,
+                                    onCheckedChange = { enabled ->
+                                        onSetJournalReminderEnabled(enabled)
+                                        if (enabled && !notificationsGranted) {
+                                            onRequestNotificationPermission()
+                                        }
+                                    },
+                                    colors = SwitchDefaults.colors(
+                                        checkedThumbColor = Color.White,
+                                        checkedTrackColor = colors.cobalt,
+                                        checkedBorderColor = colors.cobalt,
+                                        uncheckedThumbColor = colors.mutedInk,
+                                        uncheckedTrackColor = colors.canvas,
+                                        uncheckedBorderColor = colors.pillBorder
+                                    ),
+                                    modifier = Modifier.testTag("hub_journal_reminder_switch")
+                                )
+                            }
+
+                            if (journalReminderEnabled) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(start = 30.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = "Reminder time",
+                                        style = MaterialTheme.typography.labelMedium.copy(color = colors.mutedInk)
+                                    )
+                                    OutlinedButton(
+                                        onClick = { showJournalTimePicker = true },
+                                        shape = RoundedCornerShape(18.dp),
+                                        border = BorderStroke(1.dp, colors.pillBorder),
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                        modifier = Modifier.testTag("hub_journal_reminder_time")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Schedule,
+                                            contentDescription = null,
+                                            tint = colors.cobalt,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = reminderTimeLabel,
+                                            color = colors.ink,
+                                            style = MaterialTheme.typography.labelLarge
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -437,171 +533,63 @@ private fun HubMenuContent(
         // Gratitude Journal card
         item {
             val journalEnabled = state.preferences.journalEnabled
-            val journalReminderEnabled = state.preferences.journalReminderEnabled
-            val reminderTimeLabel = remember(state.preferences.journalReminderTime) {
-                DateUtils.formatFriendlyTime(state.preferences.journalReminderTime)
-                    .ifBlank { state.preferences.journalReminderTime }
-            }
             Surface(
                 shape = RoundedCornerShape(22.dp),
                 color = colors.card,
                 border = BorderStroke(1.dp, colors.pillBorder),
                 shadowElevation = 2.dp
             ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 12.dp)
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(end = 12.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.AutoAwesome,
-                                contentDescription = null,
-                                tint = if (journalEnabled) colors.cobalt else colors.mutedInk,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Column {
-                                Text(
-                                    text = "Gratitude Journal",
-                                    style = MaterialTheme.typography.titleMedium.copy(
-                                        fontWeight = FontWeight.Bold,
-                                        color = colors.ink
-                                    )
-                                )
-                                Text(
-                                    text = if (journalEnabled) {
-                                        "2 thankful things daily • Monthly word picture"
-                                    } else {
-                                        "Off • Enable to start your daily journal"
-                                    },
-                                    style = MaterialTheme.typography.bodySmall.copy(color = colors.mutedInk)
-                                )
-                            }
-                        }
-                        Switch(
-                            checked = journalEnabled,
-                            onCheckedChange = onSetJournalEnabled,
-                            colors = SwitchDefaults.colors(
-                                checkedThumbColor = Color.White,
-                                checkedTrackColor = colors.cobalt,
-                                checkedBorderColor = colors.cobalt,
-                                uncheckedThumbColor = colors.mutedInk,
-                                uncheckedTrackColor = colors.canvas,
-                                uncheckedBorderColor = colors.pillBorder
-                            ),
-                            modifier = Modifier.testTag("hub_journal_switch")
+                        Icon(
+                            imageVector = Icons.Rounded.AutoAwesome,
+                            contentDescription = null,
+                            tint = if (journalEnabled) colors.cobalt else colors.mutedInk,
+                            modifier = Modifier.size(20.dp)
                         )
-                    }
-
-                    if (journalEnabled) {
-                        HorizontalDivider(color = colors.divider)
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Column(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .padding(end = 12.dp)
-                            ) {
-                                Text(
-                                    text = "Daily journal reminder",
-                                    style = MaterialTheme.typography.bodyLarge.copy(color = colors.ink)
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Column {
+                            Text(
+                                text = "Gratitude Journal",
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    color = colors.ink
                                 )
-                                Text(
-                                    text = when {
-                                        !journalReminderEnabled -> "Off • In-app prompt only"
-                                        notificationsGranted -> "Reminding daily at $reminderTimeLabel"
-                                        else -> "Permission needed for daily alert"
-                                    },
-                                    style = MaterialTheme.typography.bodySmall.copy(color = colors.mutedInk)
-                                )
-                            }
-                            Switch(
-                                checked = journalReminderEnabled,
-                                onCheckedChange = { enabled ->
-                                    onSetJournalReminderEnabled(enabled)
-                                    if (enabled && !notificationsGranted) {
-                                        onRequestNotificationPermission()
-                                    }
+                            )
+                            Text(
+                                text = if (journalEnabled) {
+                                    "2 thankful things daily • Open from Home or Activity"
+                                } else {
+                                    "Off • Enable to start your daily journal"
                                 },
-                                colors = SwitchDefaults.colors(
-                                    checkedThumbColor = Color.White,
-                                    checkedTrackColor = colors.cobalt,
-                                    checkedBorderColor = colors.cobalt,
-                                    uncheckedThumbColor = colors.mutedInk,
-                                    uncheckedTrackColor = colors.canvas,
-                                    uncheckedBorderColor = colors.pillBorder
-                                ),
-                                modifier = Modifier.testTag("hub_journal_reminder_switch")
+                                style = MaterialTheme.typography.bodySmall.copy(color = colors.mutedInk)
                             )
-                        }
-
-                        if (journalReminderEnabled) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text(
-                                    text = "Reminder time",
-                                    style = MaterialTheme.typography.labelMedium.copy(color = colors.mutedInk)
-                                )
-                                OutlinedButton(
-                                    onClick = { showJournalTimePicker = true },
-                                    shape = RoundedCornerShape(18.dp),
-                                    border = BorderStroke(1.dp, colors.pillBorder),
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                    modifier = Modifier.testTag("hub_journal_reminder_time")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Schedule,
-                                        contentDescription = null,
-                                        tint = colors.cobalt,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = reminderTimeLabel,
-                                        color = colors.ink,
-                                        style = MaterialTheme.typography.labelLarge
-                                    )
-                                }
-                            }
-                        }
-
-                        Button(
-                            onClick = onOpenJournal,
-                            shape = RoundedCornerShape(20.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = colors.cobalt,
-                                contentColor = Color.White
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("hub_open_journal_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.AutoAwesome,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Open Journal")
                         }
                     }
+                    Switch(
+                        checked = journalEnabled,
+                        onCheckedChange = onSetJournalEnabled,
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = Color.White,
+                            checkedTrackColor = colors.cobalt,
+                            checkedBorderColor = colors.cobalt,
+                            uncheckedThumbColor = colors.mutedInk,
+                            uncheckedTrackColor = colors.canvas,
+                            uncheckedBorderColor = colors.pillBorder
+                        ),
+                        modifier = Modifier.testTag("hub_journal_switch")
+                    )
                 }
             }
         }

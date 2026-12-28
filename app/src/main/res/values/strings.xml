@@ -1,9 +1,9 @@
 <resources>
-    <string name="app_name">Daily Tasks</string>
+    <string name="app_name">Sydue</string>
     <string name="reminder_channel_name">Task Reminders</string>
-    <string name="reminder_channel_desc">Local push reminders for scheduled Daily Tasks items</string>
+    <string name="reminder_channel_desc">Local push reminders for scheduled Sydue items</string>
     <string name="nav_add">Quick add task</string>
-    <string name="widget_label">Daily Tasks</string>
+    <string name="widget_label">Sydue</string>
     <string name="widget_desc">Today\'s upcoming tasks with quick check-off and add button</string>
     <string name="widget_all_clear">All clear</string>
     <string name="widget_add_symbol">+</string>
