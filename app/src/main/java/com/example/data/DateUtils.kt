@@ -14,6 +14,16 @@ data class CalendarDayCell(
 )
 
 data class YearMonthKey(val year: Int, val monthZeroBased: Int) {
+    val monthValue: Int get() = monthZeroBased + 1
+
+    fun lengthOfMonth(): Int {
+        val cal = Calendar.getInstance()
+        cal.set(Calendar.YEAR, year)
+        cal.set(Calendar.MONTH, monthZeroBased)
+        cal.set(Calendar.DAY_OF_MONTH, 1)
+        return cal.getActualMaximum(Calendar.DAY_OF_MONTH)
+    }
+
     fun plusMonths(delta: Int): YearMonthKey {
         val cal = Calendar.getInstance()
         cal.set(Calendar.YEAR, year)
@@ -29,6 +39,14 @@ data class YearMonthKey(val year: Int, val monthZeroBased: Int) {
         cal.set(Calendar.MONTH, monthZeroBased)
         cal.set(Calendar.DAY_OF_MONTH, 1)
         return SimpleDateFormat("MMM yyyy", Locale.getDefault()).format(cal.time)
+    }
+
+    fun formatFullLabel(): String {
+        val cal = Calendar.getInstance()
+        cal.set(Calendar.YEAR, year)
+        cal.set(Calendar.MONTH, monthZeroBased)
+        cal.set(Calendar.DAY_OF_MONTH, 1)
+        return SimpleDateFormat("MMMM yyyy", Locale.getDefault()).format(cal.time)
     }
 }
 

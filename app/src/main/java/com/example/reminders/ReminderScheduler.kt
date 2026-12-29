@@ -10,9 +10,7 @@ import android.os.Build
 import com.example.data.DateUtils
 import com.example.data.SixtyDao
 import com.example.data.TaskEntity
-import java.time.LocalDateTime
-import java.time.LocalTime
-import java.time.ZoneId
+import java.util.Calendar
 
 class ReminderScheduler(private val context: Context) {
 
@@ -148,7 +146,7 @@ class ReminderScheduler(private val context: Context) {
     }
 
     fun scheduleDailyJournalReminder(timeKey: String, forceNextDay: Boolean = false): Boolean {
-        val triggerAt = computeNextJournalTriggerMillis(timeKey, forceNextDay) ?: return false
+        val triggerAt = computeNextJournalTriggerMillis(timeKey, forceNextDay)
         ensureChannel(context)
         val pendingIntent = buildJournalPendingIntent()
         return scheduleExactOrFallback(triggerAt, pendingIntent)
@@ -173,16 +171,19 @@ class ReminderScheduler(private val context: Context) {
         )
     }
 
-    private fun computeNextJournalTriggerMillis(timeKey: String, forceNextDay: Boolean): Long? {
-        val parsed = DateUtils.parseTimeKey(timeKey)
-        val localTime = if (parsed != null) LocalTime.of(parsed.first, parsed.second) else LocalTime.of(20, 0)
-        val zone = ZoneId.systemDefault()
-        val now = LocalDateTime.now(zone)
-        var target = now.toLocalDate().atTime(localTime)
-        if (forceNextDay || !target.isAfter(now)) {
-            target = target.plusDays(1)
+    private fun computeNextJournalTriggerMillis(timeKey: String, forceNextDay: Boolean): Long {
+        val (hour, minute) = DateUtils.parseTimeKey(timeKey) ?: (20 to 0)
+        val now = Calendar.getInstance()
+        val target = (now.clone() as Calendar).apply {
+            set(Calendar.HOUR_OF_DAY, hour)
+            set(Calendar.MINUTE, minute)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
         }
-        return target.atZone(zone).toInstant().toEpochMilli()
+        if (forceNextDay || !target.after(now)) {
+            target.add(Calendar.DAY_OF_YEAR, 1)
+        }
+        return target.timeInMillis
     }
 
     private fun buildPendingIntent(task: TaskEntity, notifId: Int): PendingIntent {

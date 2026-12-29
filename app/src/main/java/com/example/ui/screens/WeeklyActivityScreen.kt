@@ -75,8 +75,7 @@ import com.example.ui.components.computeLayerRevealPlan
 import com.example.ui.components.landscapeBlueprintFor
 import com.example.ui.components.parseCategoryColor
 import com.example.ui.theme.SixtyTheme
-import java.time.LocalDate
-import java.time.YearMonth
+import java.util.Locale
 
 @Composable
 fun WeeklyActivityScreen(
@@ -280,12 +279,9 @@ private fun ActivityJournalCard(
 ) {
     val colors = SixtyTheme.colors
     val todayKey = remember { DateUtils.todayKey() }
-    val todayDate = remember(todayKey) {
-        runCatching { LocalDate.parse(todayKey) }.getOrElse { LocalDate.now() }
-    }
-    val currentMonth = remember(todayDate) { YearMonth.from(todayDate) }
+    val currentMonth = remember(todayKey) { DateUtils.yearMonthFromKey(todayKey) }
     val monthPrefix = remember(currentMonth) {
-        "%04d-%02d".format(currentMonth.year, currentMonth.monthValue)
+        "%04d-%02d".format(Locale.US, currentMonth.year, currentMonth.monthValue)
     }
     val monthEntries = remember(state.journalEntries, monthPrefix) {
         state.journalEntriesForMonth(monthPrefix).sortedByDescending { it.dateKey }

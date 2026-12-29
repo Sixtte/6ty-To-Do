@@ -33,6 +33,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.data.JournalEntryEntity
 import com.example.ui.theme.SixtyTheme
+import androidx.core.graphics.createBitmap
+import androidx.core.graphics.withClip
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.max
@@ -355,7 +357,7 @@ fun renderLandscapeBitmap(
         if (!cached.isRecycled) return cached
     }
 
-    val bitmap = Bitmap.createBitmap(safeW, safeH, Bitmap.Config.ARGB_8888)
+    val bitmap = createBitmap(safeW, safeH)
     val canvas = AndroidCanvas(bitmap)
     val w = safeW.toFloat()
     val h = safeH.toFloat()
@@ -444,35 +446,34 @@ fun renderLandscapeBitmap(
         washPaint.color = withAlpha(layer.washColorHex, smoothWashAlpha)
         canvas.drawPath(path, washPaint)
 
-        canvas.save()
-        canvas.clipPath(path)
-        cursor = if (layer.vertical) {
-            fillBoundsWithVerticalWords(
-                canvas = canvas,
-                bounds = bounds,
-                wordPool = wordPool,
-                colorsHex = layer.wordColorsHex,
-                baseTextSizePx = baseUnit * layer.wordScale,
-                rng = rng,
-                cursorStart = cursor,
-                densityProgress = progress
-            )
-        } else {
-            fillBoundsWithHorizontalWords(
-                canvas = canvas,
-                bounds = bounds,
-                wordPool = wordPool,
-                colorsHex = layer.wordColorsHex,
-                baseTextSizePx = baseUnit * layer.wordScale,
-                alphaMultiplier = if (layer.role == LandscapeLayerRole.WATER) 0.78f else 0.94f,
-                boldBias = layer.boldBias,
-                rng = rng,
-                cursorStart = cursor,
-                waveDrift = layer.role == LandscapeLayerRole.WATER,
-                densityProgress = progress
-            )
+        canvas.withClip(path) {
+            cursor = if (layer.vertical) {
+                fillBoundsWithVerticalWords(
+                    canvas = this,
+                    bounds = bounds,
+                    wordPool = wordPool,
+                    colorsHex = layer.wordColorsHex,
+                    baseTextSizePx = baseUnit * layer.wordScale,
+                    rng = rng,
+                    cursorStart = cursor,
+                    densityProgress = progress
+                )
+            } else {
+                fillBoundsWithHorizontalWords(
+                    canvas = this,
+                    bounds = bounds,
+                    wordPool = wordPool,
+                    colorsHex = layer.wordColorsHex,
+                    baseTextSizePx = baseUnit * layer.wordScale,
+                    alphaMultiplier = if (layer.role == LandscapeLayerRole.WATER) 0.78f else 0.94f,
+                    boldBias = layer.boldBias,
+                    rng = rng,
+                    cursorStart = cursor,
+                    waveDrift = layer.role == LandscapeLayerRole.WATER,
+                    densityProgress = progress
+                )
+            }
         }
-        canvas.restore()
 
         if (layer.role == LandscapeLayerRole.FOLIAGE || layer.role == LandscapeLayerRole.MOUNTAIN) {
             edgePaint.color = withAlpha(layer.wordColorsHex.lastOrNull() ?: layer.washColorHex, 0.16f * progress)

@@ -101,13 +101,9 @@ import com.example.ui.components.landscapeBlueprintFor
 import com.example.ui.theme.SixtyTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import java.time.LocalDate
-import java.time.YearMonth
-import java.time.format.DateTimeFormatter
+import androidx.compose.ui.res.stringResource
+import com.example.R
 import java.util.Locale
-
-private val MONTH_LABEL_FORMATTER = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.getDefault())
-private val ENTRY_DATE_FORMATTER = DateTimeFormatter.ofPattern("EEE, MMM d", Locale.getDefault())
 
 @Composable
 fun JournalScreen(
@@ -125,8 +121,7 @@ fun JournalScreen(
     val listState = rememberLazyListState()
     val coroutineScope = rememberCoroutineScope()
     val todayKey = remember { DateUtils.todayKey() }
-    val todayDate = remember(todayKey) { runCatching { LocalDate.parse(todayKey) }.getOrElse { LocalDate.now() } }
-    val currentMonth = remember(todayDate) { YearMonth.from(todayDate) }
+    val currentMonth = remember(todayKey) { DateUtils.yearMonthFromKey(todayKey) }
 
     var editingDateKey by remember { mutableStateOf(todayKey) }
     var isEditingEntry by remember { mutableStateOf(false) }
@@ -184,7 +179,7 @@ fun JournalScreen(
     }
 
     val monthPrefix = remember(visibleMonth) {
-        "%04d-%02d".format(visibleMonth.year, visibleMonth.monthValue)
+        "%04d-%02d".format(Locale.US, visibleMonth.year, visibleMonth.monthValue)
     }
     val monthEntries = remember(state.journalEntries, monthPrefix) {
         state.journalEntriesForMonth(monthPrefix).sortedByDescending { it.dateKey }
@@ -205,8 +200,7 @@ fun JournalScreen(
         if (editingDateKey == todayKey) {
             "Today"
         } else {
-            runCatching { LocalDate.parse(editingDateKey).format(ENTRY_DATE_FORMATTER) }
-                .getOrDefault(editingDateKey)
+            DateUtils.formatFriendlyDate(editingDateKey).ifBlank { editingDateKey }
         }
     }
 
@@ -265,7 +259,7 @@ fun JournalScreen(
                     }
                 }
                 Text(
-                    text = "Gratitude Journal",
+                    text = stringResource(R.string.journal_title),
                     style = MaterialTheme.typography.titleLarge.copy(
                         fontWeight = FontWeight.Bold,
                         color = colors.ink
@@ -638,7 +632,7 @@ fun JournalScreen(
                                 ) {
                                     IconButton(
                                         onClick = {
-                                            visibleMonth = visibleMonth.minusMonths(1)
+                                            visibleMonth = visibleMonth.plusMonths(-1)
                                             isEditingEntry = false
                                             editingDateKey = todayKey
                                             savedBannerText = null
@@ -654,7 +648,7 @@ fun JournalScreen(
 
                                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                         Text(
-                                            text = visibleMonth.format(MONTH_LABEL_FORMATTER),
+                                            text = visibleMonth.formatFullLabel(),
                                             style = MaterialTheme.typography.titleMedium.copy(
                                                 fontWeight = FontWeight.Bold,
                                                 color = colors.ink
@@ -763,7 +757,7 @@ fun JournalScreen(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
-                            text = "Entries in ${visibleMonth.format(MONTH_LABEL_FORMATTER)}",
+                            text = "Entries in ${visibleMonth.formatFullLabel()}",
                             style = MaterialTheme.typography.titleSmall.copy(
                                 fontWeight = FontWeight.Bold,
                                 color = colors.ink
@@ -802,8 +796,7 @@ fun JournalScreen(
                             if (entry.dateKey == todayKey) {
                                 "Today"
                             } else {
-                                runCatching { LocalDate.parse(entry.dateKey).format(ENTRY_DATE_FORMATTER) }
-                                    .getOrDefault(entry.dateKey)
+                                DateUtils.formatFriendlyDate(entry.dateKey).ifBlank { entry.dateKey }
                             }
                         }
                         val entryMood = entry.moodEnum
@@ -949,7 +942,7 @@ fun JournalScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = visibleMonth.format(MONTH_LABEL_FORMATTER),
+                                text = visibleMonth.formatFullLabel(),
                                 style = MaterialTheme.typography.titleLarge.copy(
                                     fontWeight = FontWeight.Bold,
                                     color = colors.ink

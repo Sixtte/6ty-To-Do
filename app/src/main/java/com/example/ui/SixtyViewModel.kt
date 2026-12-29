@@ -502,6 +502,7 @@ class SixtyViewModel(application: Application) : AndroidViewModel(application) {
             repository.updateTask(
                 task.copy(
                     dueDate = dueDate,
+                    dueTime = if (dueDate == null) null else task.dueTime,
                     reminderOffsetMins = if (dueDate == null) null else task.reminderOffsetMins,
                     recurrenceAnchorDay = nextAnchor,
                     recurrenceEndDate = nextEndDate

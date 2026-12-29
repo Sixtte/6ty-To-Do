@@ -79,6 +79,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -252,7 +253,7 @@ fun HomeScreen(
     var showDisplaySheet by remember { mutableStateOf(false) }
     var showReorderCategoriesSheet by remember { mutableStateOf(false) }
     var scrollToBoardCategoryRequest by remember { mutableStateOf<Pair<String, Int>?>(null) }
-    var scrollNonce by remember { mutableStateOf(0) }
+    var scrollNonce by remember { mutableIntStateOf(0) }
 
     val activeLayout = state.preferences.taskViewLayout
     val activeGrouping = state.preferences.taskGrouping
