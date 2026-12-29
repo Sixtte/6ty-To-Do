@@ -79,6 +79,10 @@ object BackupManager {
                 put("journal_prompt_shown", payload.preferences.journalPromptShown)
                 put("journal_reminder_enabled", payload.preferences.journalReminderEnabled)
                 put("journal_reminder_time", payload.preferences.journalReminderTime)
+                put("task_view_layout", payload.preferences.taskViewLayout.dbValue)
+                put("task_grouping", payload.preferences.taskGrouping.dbValue)
+                put("task_sort_order", payload.preferences.taskSortOrder.dbValue)
+                put("task_due_filter", payload.preferences.taskDueFilter.dbValue)
             })
 
             put("journal_entries", JSONArray().apply {
@@ -182,7 +186,11 @@ object BackupManager {
             journalEnabled = prefsObj?.optBoolean("journal_enabled", false) ?: false,
             journalPromptShown = prefsObj?.optBoolean("journal_prompt_shown", false) ?: false,
             journalReminderEnabled = prefsObj?.optBoolean("journal_reminder_enabled", false) ?: false,
-            journalReminderTime = prefsObj?.optNullableString("journal_reminder_time") ?: "20:00"
+            journalReminderTime = prefsObj?.optNullableString("journal_reminder_time") ?: "20:00",
+            taskViewLayout = TaskViewLayout.fromDb(prefsObj?.optNullableString("task_view_layout")),
+            taskGrouping = TaskGrouping.fromDb(prefsObj?.optNullableString("task_grouping")),
+            taskSortOrder = TaskSortOrder.fromDb(prefsObj?.optNullableString("task_sort_order")),
+            taskDueFilter = TaskDueFilter.fromDb(prefsObj?.optNullableString("task_due_filter"))
         )
 
         val journalEntries = mutableListOf<JournalEntryEntity>()

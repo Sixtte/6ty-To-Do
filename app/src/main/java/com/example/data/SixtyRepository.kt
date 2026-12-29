@@ -350,6 +350,11 @@ class SixtyRepository(
         }
     }
     suspend fun setNotificationPromptShown(shown: Boolean) = prefsStore.setNotificationPromptShown(shown)
+    suspend fun setTaskViewLayout(layout: TaskViewLayout) = prefsStore.setTaskViewLayout(layout)
+    suspend fun setTaskGrouping(grouping: TaskGrouping) = prefsStore.setTaskGrouping(grouping)
+    suspend fun setTaskSortOrder(sortOrder: TaskSortOrder) = prefsStore.setTaskSortOrder(sortOrder)
+    suspend fun setTaskDueFilter(filter: TaskDueFilter) = prefsStore.setTaskDueFilter(filter)
+    suspend fun resetDisplaySettings() = prefsStore.resetDisplaySettings()
 
     // Gratitude Journal
     suspend fun saveJournalEntry(dateKey: String, itemOne: String, itemTwo: String, mood: String? = null) {

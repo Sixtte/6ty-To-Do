@@ -1,0 +1,482 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Sydue — Plan your day. Paint your month.</title>
+  <meta name="description" content="Sydue is a calm, offline-first Android daily planner with an optional Gratitude Journal that turns two thankful notes a day into a layered seasonal landscape." />
+  <meta property="og:title" content="Sydue — Plan your day. Paint your month." />
+  <meta property="og:description" content="Calm, offline-first daily planning and an optional Gratitude Journal that reveals a seasonal landscape layer by layer each month." />
+  <meta property="og:image" content="assets/sydue-icon.png" />
+  <meta property="og:type" content="website" />
+  <link rel="icon" type="image/png" href="assets/sydue-logo.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="container nav-inner">
+      <a href="#top" class="brand" aria-label="Sydue home">
+        <img src="assets/sydue-logo.png" alt="Sydue arch logo" width="38" height="38" />
+        <span>Sydue</span>
+      </a>
+      <nav class="nav-links" aria-label="Primary navigation">
+        <a href="#features">Features</a>
+        <a href="#landscapes">Landscapes</a>
+        <a href="#privacy">Privacy</a>
+        <a href="#faq">FAQ</a>
+      </nav>
+      <div class="nav-actions">
+        <button id="themeToggle" class="icon-btn" type="button" aria-label="Switch to dark mode" title="Toggle light and dark theme">
+          <svg class="icon-moon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+            <path fill="currentColor" d="M12.2 3a9 9 0 1 0 8.8 11.4A7.2 7.2 0 0 1 12.2 3Z"/>
+          </svg>
+          <svg class="icon-sun" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+            <path fill="currentColor" d="M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10Zm0-4a1 1 0 0 1 1 1v1.5a1 1 0 1 1-2 0V4a1 1 0 0 1 1-1Zm0 15.5a1 1 0 0 1 1 1V21a1 1 0 1 1-2 0v-1.5a1 1 0 0 1 1-1ZM4.2 5.6a1 1 0 0 1 1.4 0l1.1 1.1a1 1 0 1 1-1.4 1.4L4.2 7a1 1 0 0 1 0-1.4Zm13.1 13.1a1 1 0 0 1 1.4 0l1.1 1.1a1 1 0 1 1-1.4 1.4l-1.1-1.1a1 1 0 0 1 0-1.4ZM3 12a1 1 0 0 1 1-1h1.5a1 1 0 1 1 0 2H4a1 1 0 0 1-1-1Zm15.5 0a1 1 0 0 1 1-1H21a1 1 0 1 1 0 2h-1.5a1 1 0 0 1-1-1ZM6.7 17.3a1 1 0 0 1 0 1.4l-1.1 1.1a1 1 0 1 1-1.4-1.4l1.1-1.1a1 1 0 0 1 1.4 0Zm13.1-11.7a1 1 0 0 1 0 1.4l-1.1 1.1a1 1 0 1 1-1.4-1.4l1.1-1.1a1 1 0 0 1 1.4 0Z"/>
+          </svg>
+        </button>
+        <a href="#waitlist" class="btn btn-primary btn-sm">Early Access</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="top">
+    <!-- Hero Section -->
+    <section class="hero">
+      <div class="container hero-grid">
+        <div class="hero-copy">
+          <div class="eyebrow">
+            <img src="assets/sydue-logo.png" alt="" width="18" height="18" aria-hidden="true" />
+            <span>Offline-First Android Planner</span>
+          </div>
+          <h1>Plan your day.<br />Paint your month.</h1>
+          <p class="hero-subhead">
+            Sydue is a calm, private daily planner with an optional Gratitude Journal that turns two thankful notes a day into a layered seasonal landscape.
+          </p>
+
+          <div id="waitlist" class="cta-wrap" data-launch-slot>
+            <form class="waitlist-form" data-waitlist-form novalidate>
+              <label for="hero-email" class="sr-only">Email address</label>
+              <input id="hero-email" name="email" type="email" autocomplete="email" placeholder="you@example.com" required />
+              <input class="hp-field" type="text" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" />
+              <button class="btn btn-primary" type="submit">Join Waitlist</button>
+            </form>
+            <p class="form-status" data-form-status role="status" aria-live="polite"></p>
+            <div class="play-badge-slot" data-play-slot hidden>
+              <a class="btn btn-primary btn-lg" data-play-link href="#" rel="noopener noreferrer">
+                Download on Google Play
+              </a>
+            </div>
+          </div>
+
+          <p class="trust-line">Android • No mandatory account • Your data stays on your device</p>
+        </div>
+
+        <div class="hero-visual">
+          <button class="phone-card-trigger" type="button" data-lightbox-src="hero-home" data-lightbox-caption="Sydue Home screen — calm daily planning with your optional Gratitude Journal anchored right at the top.">
+            <div class="phone-frame" aria-label="Preview of the Sydue Home screen">
+              <div class="phone-topbar">
+                <div class="phone-brand">
+                  <img src="assets/sydue-logo.png" alt="" width="24" height="24" />
+                  <span>Sydue</span>
+                </div>
+                <div class="phone-utils">
+                  <span class="mini-circle" aria-hidden="true">☾</span>
+                  <span class="mini-circle dot" aria-hidden="true">🔔</span>
+                </div>
+              </div>
+              <div class="phone-headline">Today's Planning</div>
+              <div class="phone-filters">
+                <span class="chip active">All</span>
+                <span class="chip">Today</span>
+                <span class="chip">High</span>
+              </div>
+              <div class="phone-journal-card">
+                <div class="journal-dot">✦</div>
+                <div>
+                  <strong>Gratitude Journal</strong>
+                  <small>Add today's two thankful notes</small>
+                </div>
+                <span class="chevron">›</span>
+              </div>
+              <div class="phone-section-label">Morning</div>
+              <div class="task-row neutral"><span class="task-check"></span><span>Plan top 3 priorities</span></div>
+              <div class="task-row red"><span class="task-check"></span><span>Send quarterly recap</span><span class="rag-dot red"></span></div>
+              <div class="task-row amber"><span class="task-check"></span><span>Pick up coffee beans</span><span class="rag-dot amber"></span></div>
+              <div class="task-row green"><span class="task-check"></span><span>Afternoon walk</span><span class="rag-dot green"></span></div>
+              <div class="phone-dock">
+                <span class="dock-item active">Home</span>
+                <span class="dock-item">Calendar</span>
+                <span class="dock-add">+</span>
+                <span class="dock-item">Activity</span>
+                <span class="dock-item">Hub</span>
+              </div>
+            </div>
+          </button>
+          <p class="visual-caption">Preview updates live with the Light / Dark toggle • Click to enlarge</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3-Pillar Value Strip -->
+    <section class="pillars">
+      <div class="container pillars-grid">
+        <article class="pillar-card">
+          <div class="pillar-icon rose">✓</div>
+          <h2>60-Second Daily Planning</h2>
+          <p>Neutral-by-default tasks, optional pastel Red/Amber/Green flags, drag-and-drop sorting, and quick swipe actions.</p>
+        </article>
+        <article class="pillar-card">
+          <div class="pillar-icon teal">✦</div>
+          <h2>Living Monthly Paintings</h2>
+          <p>Opt in anytime. Two thankful notes a day slowly unlock a seasonal landscape layer by layer from sky to foreground.</p>
+        </article>
+        <article class="pillar-card">
+          <div class="pillar-icon gold">⌂</div>
+          <h2>100% Local &amp; Private</h2>
+          <p>Offline-first on-device storage, opt-in local reminders, and portable JSON backup and restore—no account wall.</p>
+        </article>
+      </div>
+    </section>
+
+    <!-- Clean Screenshot Gallery (5 Feature Stories) -->
+    <section id="features" class="section">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-kicker">Inside Sydue</span>
+          <h2>Simple daily focus, paired with a quiet creative ritual.</h2>
+          <p>Every screenshot preview below matches Sydue's real Light and Dark design system—swap in your device captures directly inside <code>website/assets/</code> whenever ready.</p>
+        </div>
+
+        <div class="story-list">
+          <!-- Story 1 -->
+          <article class="story-row">
+            <div class="story-copy">
+              <span class="story-num">01</span>
+              <h3>Plan calmly, organize fast</h3>
+              <p>Keep today uncluttered with clean neutral rows by default, or highlight what matters most with soft pastel Red, Amber, and Green flags. Reorder tasks and categories with drag-and-drop drop lines, safely reassign removed categories to <em>Unassigned</em>, and add subtasks, notes, or recurring rules in seconds.</p>
+              <div class="feature-chips">
+                <span>Drag &amp; Drop</span>
+                <span>Subtasks &amp; Recurrence</span>
+                <span>Custom Swipes</span>
+              </div>
+            </div>
+            <button class="story-visual" type="button" data-lightbox-src="story-tasks" data-lightbox-caption="Task Detail & Categories — subtasks, neutral default priority, pastel RAG flags, and recurring schedules.">
+              <div class="mock-card">
+                <div class="mock-bar">
+                  <strong>Prepare weekend trip</strong>
+                  <span class="pill-soft">Unassigned</span>
+                </div>
+                <div class="mock-rag-row">
+                  <span class="rag-pill selected">None</span>
+                  <span class="rag-pill red">High</span>
+                  <span class="rag-pill amber">Med</span>
+                  <span class="rag-pill green">Low</span>
+                </div>
+                <div class="mock-subtask done">✓ Check train times</div>
+                <div class="mock-subtask">○ Pack camera charger</div>
+                <div class="mock-subtask">○ Download offline map</div>
+                <div class="mock-meta">Repeats: Never · Reminder: Off</div>
+              </div>
+            </button>
+          </article>
+
+          <!-- Story 2 -->
+          <article class="story-row reverse">
+            <div class="story-copy">
+              <span class="story-num">02</span>
+              <h3>Two warm thankful notes a day</h3>
+              <p>The Gratitude Journal stays off until you choose to enable it. When you open it, two warm <strong>01</strong> and <strong>02</strong> keepsake stationery cards invite you to capture small moments, tinted softly by your chosen mood with gentle one-tap starter prompts and a daily streak badge.</p>
+              <div class="mood-dots" aria-label="Six mood accents">
+                <span style="--mood:#4F8DA3">Calm</span>
+                <span style="--mood:#E08E26">Joyful</span>
+                <span style="--mood:#C96B52">Cozy</span>
+                <span style="--mood:#D9538A">Grateful</span>
+                <span style="--mood:#7A56E0">Inspired</span>
+                <span style="--mood:#40946E">Hopeful</span>
+              </div>
+            </div>
+            <button class="story-visual" type="button" data-lightbox-src="story-journal" data-lightbox-caption="Gratitude Journal Writing Mode — warm 01/02 keepsake cards, mood tinting, starter prompt chips, and streak badge.">
+              <div class="mock-card">
+                <div class="mock-bar">
+                  <strong>Today's two notes</strong>
+                  <span class="streak-pill">🔥 6d</span>
+                </div>
+                <div class="keepsake-card">
+                  <span class="keepsake-num">01</span>
+                  <div>
+                    <small>A small moment of warmth</small>
+                    <p>Morning sunlight over warm tea…</p>
+                  </div>
+                </div>
+                <div class="keepsake-card cozy">
+                  <span class="keepsake-num">02</span>
+                  <div>
+                    <small>Someone I appreciate</small>
+                    <p>A thoughtful message from Sam…</p>
+                  </div>
+                </div>
+                <div class="prompt-row">
+                  <span>A good meal</span>
+                  <span>Time outside</span>
+                  <span>Small win</span>
+                </div>
+              </div>
+            </button>
+          </article>
+
+          <!-- Story 3 -->
+          <article class="story-row">
+            <div class="story-copy">
+              <span class="story-num">03</span>
+              <h3>Watch your month unfold—no spoilers</h3>
+              <p>Every month begins as a quiet blank parchment canvas. Each saved entry sends your words settling into the artwork, revealing layers gradually from sky to foreground. Once today is saved, the note cards tuck away behind a compact banner so your painting takes center stage—tap any history item to edit inline or pinch to zoom full-screen.</p>
+              <div class="feature-chips">
+                <span>Layer-by-Layer Reveal</span>
+                <span>Gallery Mode</span>
+                <span>Pinch to Zoom</span>
+              </div>
+            </div>
+            <button class="story-visual" type="button" data-lightbox-src="story-reveal" data-lightbox-caption="Progressive Reveal — Blank parchment on Day 0, unlocked sky & hills mid-month, and the completed 16:10 layered painting.">
+              <div class="reveal-trio">
+                <div class="mini-scene blank">
+                  <span class="scene-tag">Day 0</span>
+                  <div class="scene-canvas parchment">
+                    <span>Blank canvas</span>
+                  </div>
+                </div>
+                <div class="mini-scene mid">
+                  <span class="scene-tag">Day 12</span>
+                  <div class="scene-canvas partial">
+                    <span class="band sky"></span>
+                    <span class="band ridge"></span>
+                    <span class="band misty"></span>
+                  </div>
+                </div>
+                <div class="mini-scene full">
+                  <span class="scene-tag">Complete</span>
+                  <div class="scene-canvas finished">
+                    <span class="band sky"></span>
+                    <span class="sun-dot"></span>
+                    <span class="band ridge"></span>
+                    <span class="band hill-a"></span>
+                    <span class="band hill-b"></span>
+                  </div>
+                </div>
+              </div>
+            </button>
+          </article>
+
+          <!-- Story 4 -->
+          <article class="story-row reverse">
+            <div class="story-copy">
+              <span class="story-num">04</span>
+              <h3>Calendar, streaks &amp; glanceable progress</h3>
+              <p>Plan ahead with a clean Monday-start monthly calendar. Check your gentle momentum inside Weekly Activity with XP levels, completion bars, priority and category breakdowns, streak badges, and a live mini preview of this month's painting right under your Streak card—plus a home screen widget for quick check-offs.</p>
+              <div class="feature-chips">
+                <span>Monday-Start Calendar</span>
+                <span>Weekly Activity</span>
+                <span>Android Widget</span>
+              </div>
+            </div>
+            <button class="story-visual" type="button" data-lightbox-src="story-activity" data-lightbox-caption="Weekly Activity — Streak hero, live mini Gratitude Journal painting preview, and weekly completion chart.">
+              <div class="mock-card">
+                <div class="mock-bar">
+                  <strong>Weekly Activity</strong>
+                  <span class="pill-soft">Lv 4</span>
+                </div>
+                <div class="activity-journal-preview">
+                  <div>
+                    <small>✦ Gratitude Journal</small>
+                    <strong>Saved for Today</strong>
+                    <span class="tiny-meta">Layer 4/7 • 14 / 31 days</span>
+                  </div>
+                  <div class="thumb-scene">
+                    <span class="band sky"></span>
+                    <span class="sun-dot"></span>
+                    <span class="band ridge"></span>
+                    <span class="band hill-a"></span>
+                  </div>
+                </div>
+                <div class="bar-chart" aria-hidden="true">
+                  <span style="height:42%"></span>
+                  <span style="height:75%"></span>
+                  <span style="height:58%"></span>
+                  <span style="height:90%"></span>
+                  <span style="height:64%"></span>
+                  <span style="height:36%"></span>
+                  <span style="height:82%" class="today"></span>
+                </div>
+              </div>
+            </button>
+          </article>
+
+          <!-- Story 5 -->
+          <article class="story-row">
+            <div class="story-copy">
+              <span class="story-num">05</span>
+              <h3>Your reminders, your rules, your data</h3>
+              <p>Both local push reminders and the Gratitude Journal stay off until you opt in. When enabled, your daily journal reminder and time picker sit neatly under Local Push Reminders in Hub. Switch Light, Dark, or System themes anytime, customize swipe gestures, and export or restore your entire database—including journal moods—as JSON.</p>
+              <div class="feature-chips">
+                <span>Opt-In Reminders</span>
+                <span>Light / Dark / System</span>
+                <span>JSON Backup</span>
+              </div>
+            </div>
+            <button class="story-visual" type="button" data-lightbox-src="story-hub" data-lightbox-caption="Hub Settings — Local Push Reminders with nested Daily Journal Reminder, Gratitude Journal toggle, and manual JSON Backup & Restore.">
+              <div class="mock-card">
+                <div class="setting-row">
+                  <div><strong>Local Push Reminders</strong><small>Task alerts muted by default</small></div>
+                  <span class="toggle on"></span>
+                </div>
+                <div class="setting-row nested">
+                  <div><strong>Daily journal reminder</strong><small>Reminding daily at 8:00 PM</small></div>
+                  <span class="toggle on"></span>
+                </div>
+                <div class="setting-row">
+                  <div><strong>Gratitude Journal</strong><small>Open from Home or Activity</small></div>
+                  <span class="toggle on"></span>
+                </div>
+                <div class="setting-row">
+                  <div><strong>Manual JSON Backup</strong><small>Tasks, categories &amp; journal moods</small></div>
+                  <span class="pill-soft">Export</span>
+                </div>
+              </div>
+            </button>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- 12 Monthly Landscapes Showcase -->
+    <section id="landscapes" class="section section-alt">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-kicker">Year-Round Collection</span>
+          <h2>12 unique seasonal landscapes.</h2>
+          <p>Each month introduces its own seasonal word-art scenery with soft translucent washes, sunlit-to-shadow color ramps, and bark-brown vertical trunks.</p>
+        </div>
+
+        <div class="landscapes-grid">
+          <div class="landscape-tile" style="--a:#DCEEFF;--b:#6E9BB8;--c:#2F4F66"><span>Jan</span><strong>Snowy Alpine Pines</strong></div>
+          <div class="landscape-tile" style="--a:#FAD4E4;--b:#B06C99;--c:#3D406B"><span>Feb</span><strong>Twilight Blossom Lake</strong></div>
+          <div class="landscape-tile" style="--a:#FFE4EE;--b:#F29CB8;--c:#4E9A6E"><span>Mar</span><strong>Spring Cherry Orchard</strong></div>
+          <div class="landscape-tile" style="--a:#DCE8EE;--b:#7CA4B5;--c:#3E7A6C"><span>Apr</span><strong>Misty Raindrop Valley</strong></div>
+          <div class="landscape-tile" style="--a:#FFF3C9;--b:#81C784;--c:#2E7D5E"><span>May</span><strong>Sunlit Wildflower Meadow</strong></div>
+          <div class="landscape-tile" style="--a:#FFE0B5;--b:#E3A05B;--c:#2E8B99"><span>Jun</span><strong>Golden Coastal Cliffs</strong></div>
+          <div class="landscape-tile" style="--a:#FFC4A3;--b:#E86F7A;--c:#266D7A"><span>Jul</span><strong>Sunset Beach &amp; Palms</strong></div>
+          <div class="landscape-tile" style="--a:#FFF0B8;--b:#E8AE2E;--c:#4D8A4E"><span>Aug</span><strong>Sunflower Valley</strong></div>
+          <div class="landscape-tile" style="--a:#FBE2C6;--b:#D47F45;--c:#4A7C7E"><span>Sep</span><strong>Early Autumn River</strong></div>
+          <div class="landscape-tile" style="--a:#F7D4B5;--b:#C4583D;--c:#3B5E6B"><span>Oct</span><strong>Autumn Forest Lake</strong></div>
+          <div class="landscape-tile" style="--a:#D4D8F0;--b:#6B739E;--c:#263947"><span>Nov</span><strong>Moonlit Misty Pines</strong></div>
+          <div class="landscape-tile" style="--a:#D7DCF0;--b:#6D5E82;--c:#1F4D47"><span>Dec</span><strong>Winter Evergreen Dusk</strong></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Privacy & Offline-First Band -->
+    <section id="privacy" class="section">
+      <div class="container">
+        <div class="privacy-card">
+          <div class="privacy-copy">
+            <span class="section-kicker">Offline-First Promise</span>
+            <h2>Private by design—no accounts, no tracking.</h2>
+            <p>Your daily plans, streaks, and personal reflections stay right on your Android device. Nothing is uploaded behind the scenes, and optional features never turn themselves on.</p>
+          </div>
+          <ul class="privacy-list">
+            <li><strong>No sign-up wall</strong> — open Sydue and plan immediately</li>
+            <li><strong>On-device database</strong> — works completely offline</li>
+            <li><strong>Portable JSON backups</strong> — export and restore anytime</li>
+            <li><strong>Opt-in by default</strong> — reminders and journal start turned off</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- FAQ Accordion -->
+    <section id="faq" class="section section-alt">
+      <div class="container faq-container">
+        <div class="section-header">
+          <span class="section-kicker">Questions</span>
+          <h2>Frequently asked</h2>
+        </div>
+
+        <div class="faq-list">
+          <details class="faq-item">
+            <summary>Is the Gratitude Journal mandatory?</summary>
+            <p>No. It stays completely off unless you opt in on first launch or toggle it on in Hub. When disabled, it stays hidden on both Home and Activity.</p>
+          </details>
+          <details class="faq-item">
+            <summary>Does it show the full monthly picture straight away?</summary>
+            <p>Never. Each month starts as a quiet blank parchment canvas and reveals layers gradually from sky to foreground as you add daily entries.</p>
+          </details>
+          <details class="faq-item">
+            <summary>Where can I open the Gratitude Journal?</summary>
+            <p>Open it from the top card on Home or the live mini preview card under Streaks in Activity. You can also enable an optional daily reminder under Local Push Reminders in Hub.</p>
+          </details>
+          <details class="faq-item">
+            <summary>Can I edit or delete a thankful note after saving?</summary>
+            <p>Yes. Once today's entry is saved, the editor tucks away so your painting takes center stage—your saved history stays right underneath. Tap any day to slide the editor back open inline.</p>
+          </details>
+          <details class="faq-item">
+            <summary>Is my data backed up or shared?</summary>
+            <p>All data lives locally on your phone with no required account or ads. You can manually export and import a full JSON backup whenever you want—including tasks, categories, preferences, and journal moods.</p>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <!-- Final Horizon CTA Band -->
+    <section class="final-cta">
+      <div class="container final-cta-inner">
+        <img src="assets/sydue-logo.png" alt="Sydue arch emblem" width="60" height="60" />
+        <h2>Ready for calmer days?</h2>
+        <p>Join the Sydue pre-launch waitlist and we'll let you know the moment it lands on Google Play.</p>
+        <div class="cta-wrap center" data-launch-slot>
+          <form class="waitlist-form" data-waitlist-form novalidate>
+            <label for="footer-email" class="sr-only">Email address</label>
+            <input id="footer-email" name="email" type="email" autocomplete="email" placeholder="you@example.com" required />
+            <input class="hp-field" type="text" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" />
+            <button class="btn btn-primary" type="submit">Join Waitlist</button>
+          </form>
+          <p class="form-status" data-form-status role="status" aria-live="polite"></p>
+          <div class="play-badge-slot" data-play-slot hidden>
+            <a class="btn btn-primary btn-lg" data-play-link href="#" rel="noopener noreferrer">
+              Download on Google Play
+            </a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <a href="#top" class="brand">
+        <img src="assets/sydue-logo.png" alt="Sydue logo" width="28" height="28" />
+        <span>Sydue</span>
+      </a>
+      <div class="footer-links">
+        <a href="privacy.html">Privacy Policy</a>
+        <a href="#features">Features</a>
+        <a href="#faq">FAQ</a>
+      </div>
+      <p class="copyright">© <span id="year">2026</span> Sydue</p>
+    </div>
+  </footer>
+
+  <!-- Lightbox Modal -->
+  <div id="lightbox" class="lightbox" role="dialog" aria-modal="true" aria-labelledby="lightboxCaption" hidden>
+    <div class="lightbox-backdrop" data-lightbox-close></div>
+    <div class="lightbox-panel">
+      <button class="icon-btn lightbox-close" type="button" data-lightbox-close aria-label="Close preview">✕</button>
+      <div id="lightboxContent" class="lightbox-content"></div>
+      <p id="lightboxCaption" class="lightbox-caption"></p>
+    </div>
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>

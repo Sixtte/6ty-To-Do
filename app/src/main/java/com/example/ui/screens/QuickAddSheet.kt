@@ -85,6 +85,7 @@ fun QuickAddSheet(
     preferences: AppPreferences,
     preselectedCategoryId: String?,
     preselectedDateKey: String?,
+    preselectedPriority: Priority? = null,
     onDismiss: () -> Unit,
     onCreateCategoryInline: (String, (CategoryEntity) -> Unit) -> Unit,
     onCreateTask: (
@@ -107,7 +108,7 @@ fun QuickAddSheet(
 
     var title by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
-    var priority by remember { mutableStateOf(preferences.defaultPriority) }
+    var priority by remember { mutableStateOf(preselectedPriority ?: preferences.defaultPriority) }
     var categoryId by remember {
         mutableStateOf(
             preselectedCategoryId

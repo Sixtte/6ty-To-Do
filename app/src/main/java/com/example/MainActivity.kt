@@ -163,6 +163,7 @@ private fun SixtyRootApp(
     var showQuickAdd by remember { mutableStateOf(false) }
     var quickAddCategoryId by remember { mutableStateOf<String?>(null) }
     var quickAddDateKey by remember { mutableStateOf<String?>(null) }
+    var quickAddPriority by remember { mutableStateOf<com.example.data.Priority?>(null) }
     var showRemindersSheet by remember { mutableStateOf(false) }
     var waitingForNotifResult by remember { mutableStateOf(false) }
     var showJournalOptInDialog by remember { mutableStateOf(false) }
@@ -251,6 +252,7 @@ private fun SixtyRootApp(
         if (pendingOpenQuickAdd) {
             quickAddCategoryId = null
             quickAddDateKey = DateUtils.todayKey()
+            quickAddPriority = null
             showQuickAdd = true
             showSplash = false
             onConsumeQuickAdd()
@@ -338,6 +340,13 @@ private fun SixtyRootApp(
                     onOpenQuickAdd = { catId ->
                         quickAddCategoryId = catId
                         quickAddDateKey = null
+                        quickAddPriority = null
+                        showQuickAdd = true
+                    },
+                    onOpenQuickAddWithDefaults = { catId, priority, dueDateKey ->
+                        quickAddCategoryId = catId
+                        quickAddPriority = priority
+                        quickAddDateKey = dueDateKey
                         showQuickAdd = true
                     },
                     onOpenReminders = { showRemindersSheet = true },
@@ -358,6 +367,13 @@ private fun SixtyRootApp(
                     onDeleteCategoryWithTasks = viewModel::deleteCategoryWithTasks,
                     onDeleteTask = viewModel::triggerDeleteTask,
                     onCycleTaskPriority = viewModel::cycleTaskPriority,
+                    onUpdateTaskPriority = viewModel::updateTaskPriority,
+                    onUpdateTaskDueDate = viewModel::updateTaskDueDate,
+                    onSetTaskViewLayout = viewModel::setTaskViewLayout,
+                    onSetTaskGrouping = viewModel::setTaskGrouping,
+                    onSetTaskSortOrder = viewModel::setTaskSortOrder,
+                    onSetTaskDueFilter = viewModel::setTaskDueFilter,
+                    onResetDisplaySettings = viewModel::resetDisplaySettings,
                     onOpenJournal = { showJournal = true }
                 )
 
@@ -371,6 +387,7 @@ private fun SixtyRootApp(
                     onAddTaskForDate = { dateKey ->
                         quickAddCategoryId = null
                         quickAddDateKey = dateKey
+                        quickAddPriority = null
                         showQuickAdd = true
                     },
                     onCommitTaskOrder = viewModel::commitTaskOrder,
@@ -443,6 +460,7 @@ private fun SixtyRootApp(
                 onQuickAdd = {
                     quickAddCategoryId = null
                     quickAddDateKey = if (activeTab == DockDestination.CALENDAR) selectedCalendarDate else null
+                    quickAddPriority = null
                     showQuickAdd = true
                 },
                 modifier = Modifier.align(Alignment.BottomCenter)
@@ -481,6 +499,7 @@ private fun SixtyRootApp(
                 preferences = state.preferences,
                 preselectedCategoryId = quickAddCategoryId,
                 preselectedDateKey = quickAddDateKey,
+                preselectedPriority = quickAddPriority,
                 onDismiss = { showQuickAdd = false },
                 onCreateCategoryInline = { name, onCreated ->
                     viewModel.createCategory(name, onCreated = onCreated)

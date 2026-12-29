@@ -30,7 +30,11 @@ import com.example.data.Priority
 import com.example.data.RecurrenceRule
 import com.example.data.SubTaskEntity
 import com.example.data.SwipeAction
+import com.example.data.TaskDueFilter
 import com.example.data.TaskEntity
+import com.example.data.TaskGrouping
+import com.example.data.TaskSortOrder
+import com.example.data.TaskViewLayout
 import com.example.data.TaskWithSubTasks
 import com.example.data.ThemeMode
 import com.example.ui.HomeUiState
@@ -1522,5 +1526,254 @@ class SixtyUiJourneyTest {
         composeTestRule.onNodeWithTag("journal_fullscreen_close").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("journal_fullscreen_art_dialog").assertDoesNotExist()
+    }
+
+    @Test
+    fun homeScreen_displaySheetShowsOnlyListAndBoardAndSwitchesViews() {
+        var currentPrefs by mutableStateOf(AppPreferences())
+        val today = DateUtils.todayKey()
+        val tasks = listOf(
+            TaskWithSubTasks(
+                TaskEntity("bt1", "c1", "Prepare deck", priority = Priority.RED.dbValue, dueDate = today, sortOrder = 0.0, createdAt = "2026-12-20T00:00:00.000Z")
+            ),
+            TaskWithSubTasks(
+                TaskEntity("bt2", "c2", "Evening walk", priority = Priority.GREEN.dbValue, dueDate = null, sortOrder = 0.0, createdAt = "2026-12-20T00:00:00.000Z")
+            )
+        )
+
+        composeTestRule.setContent {
+            SixtyTheme(darkTheme = false) {
+                HomeScreen(
+                    state = HomeUiState(
+                        categories = sampleCategories,
+                        activeTasks = tasks,
+                        preferences = currentPrefs,
+                        isLoaded = true
+                    ),
+                    onSearchChange = {},
+                    onFilterChange = {},
+                    onTaskClick = {},
+                    onTaskCompleteToggle = {},
+                    onCreateCategory = {},
+                    onOpenQuickAdd = {},
+                    onOpenReminders = {},
+                    onToggleDarkMode = {},
+                    onCommitTaskOrder = { _, _ -> },
+                    onMoveTaskToCategory = { _, _, _ -> },
+                    onMoveTaskUpDown = { _, _, _, _ -> },
+                    onReorderCategories = {},
+                    onMoveCategoryUpDown = { _, _, _ -> },
+                    onSetTaskViewLayout = { currentPrefs = currentPrefs.copy(taskViewLayout = it) },
+                    onSetTaskGrouping = { currentPrefs = currentPrefs.copy(taskGrouping = it) },
+                    onSetTaskSortOrder = { currentPrefs = currentPrefs.copy(taskSortOrder = it) },
+                    onSetTaskDueFilter = { currentPrefs = currentPrefs.copy(taskDueFilter = it) },
+                    onResetDisplaySettings = {
+                        currentPrefs = currentPrefs.copy(
+                            taskViewLayout = TaskViewLayout.LIST,
+                            taskGrouping = TaskGrouping.CATEGORY,
+                            taskSortOrder = TaskSortOrder.MANUAL,
+                            taskDueFilter = TaskDueFilter.ALL
+                        )
+                    }
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        // Default is List view
+        composeTestRule.onNodeWithTag("board_view_root").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("home_display_button").assertIsDisplayed().performClick()
+        composeTestRule.waitForIdle()
+
+        // Display sheet contains only List and Board layout preview cards
+        composeTestRule.onNodeWithTag("display_sheet_root").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("display_layout_list").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("display_layout_board").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("display_layout_calendar").assertDoesNotExist()
+
+        // Switch to Board
+        composeTestRule.onNodeWithTag("display_layout_board").performClick()
+        composeTestRule.waitForIdle()
+        assertEquals(TaskViewLayout.BOARD, currentPrefs.taskViewLayout)
+
+        // Reset defaults returns to List
+        composeTestRule.onNodeWithTag("display_reset_button").assertIsDisplayed().performClick()
+        composeTestRule.waitForIdle()
+        assertEquals(TaskViewLayout.LIST, currentPrefs.taskViewLayout)
+    }
+
+    @Test
+    fun homeScreen_boardViewMoveMenuUpdatesCategoryPriorityAndDueDate() {
+        val today = DateUtils.todayKey()
+        var currentPrefs by mutableStateOf(
+            AppPreferences(
+                taskViewLayout = TaskViewLayout.BOARD,
+                taskGrouping = TaskGrouping.CATEGORY,
+                journalEnabled = true
+            )
+        )
+        var movedCat: Pair<String, String?>? = null
+        var updatedPriority: Pair<String, Priority>? = null
+        var updatedDueDate: Pair<String, String?>? = null
+        val tasks = listOf(
+            TaskWithSubTasks(
+                TaskEntity("bt1", "c1", "Prepare deck", priority = Priority.RED.dbValue, dueDate = today, sortOrder = 0.0, createdAt = "2026-12-20T00:00:00.000Z")
+            )
+        )
+
+        composeTestRule.setContent {
+            SixtyTheme(darkTheme = false) {
+                HomeScreen(
+                    state = HomeUiState(
+                        categories = sampleCategories,
+                        activeTasks = tasks,
+                        preferences = currentPrefs,
+                        isLoaded = true
+                    ),
+                    onSearchChange = {},
+                    onFilterChange = {},
+                    onTaskClick = {},
+                    onTaskCompleteToggle = {},
+                    onCreateCategory = {},
+                    onOpenQuickAdd = {},
+                    onOpenReminders = {},
+                    onToggleDarkMode = {},
+                    onCommitTaskOrder = { destCatId, ordered ->
+                        movedCat = ordered.first().id to destCatId
+                    },
+                    onMoveTaskToCategory = { task, destCatId, _ ->
+                        movedCat = task.id to destCatId
+                    },
+                    onMoveTaskUpDown = { _, _, _, _ -> },
+                    onReorderCategories = {},
+                    onMoveCategoryUpDown = { _, _, _ -> },
+                    onUpdateTaskPriority = { task, prio -> updatedPriority = task.id to prio },
+                    onUpdateTaskDueDate = { task, due -> updatedDueDate = task.id to due }
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        // Journal prompt stays visible above Board columns
+        composeTestRule.onNodeWithTag("home_journal_card").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("board_view_root").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("board_column_cat_c1").assertIsDisplayed()
+
+        // New category trailing column card appears in Category Board mode and opens create dialog
+        composeTestRule.onNodeWithTag("board_add_category_card").performScrollTo().assertIsDisplayed().performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("category_name_input").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Cancel").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("board_column_cat_c1").performScrollTo().assertIsDisplayed()
+
+        // Move bt1 from c1 to c2 via overflow menu
+        composeTestRule.onNodeWithTag("board_card_menu_bt1").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("board_move_action_bt1").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("move_target_cat_c2").performClick()
+        composeTestRule.waitForIdle()
+        assertEquals("bt1" to "c2", movedCat)
+
+        // Switch grouping to Priority and move bt1 to Low
+        composeTestRule.runOnIdle {
+            currentPrefs = currentPrefs.copy(taskGrouping = TaskGrouping.PRIORITY)
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("board_card_menu_bt1").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("board_move_action_bt1").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("move_target_prio_green").performClick()
+        composeTestRule.waitForIdle()
+        assertEquals("bt1" to Priority.GREEN, updatedPriority)
+
+        // Switch grouping to Due date and move bt1 to No date
+        composeTestRule.runOnIdle {
+            currentPrefs = currentPrefs.copy(taskGrouping = TaskGrouping.DUE_DATE)
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("board_column_due_today").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("board_card_menu_bt1").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("board_move_action_bt1").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("move_target_due_none").performClick()
+        composeTestRule.waitForIdle()
+        assertEquals("bt1" to null, updatedDueDate)
+    }
+
+    @Test
+    fun homeScreen_boardViewReordersCategoriesViaColumnMenu() {
+        var movedStep: Pair<String, Int>? = null
+        var reorderedIds: List<String>? = null
+        var renamedTo: Pair<String, String>? = null
+        val now = "2026-12-20T00:00:00.000Z"
+        val cats = listOf(
+            CategoryEntity("c1", "Work", 0.0, now),
+            CategoryEntity("c2", "Personal", 1.0, now)
+        )
+
+        composeTestRule.setContent {
+            SixtyTheme(darkTheme = false) {
+                HomeScreen(
+                    state = HomeUiState(
+                        categories = cats,
+                        activeTasks = emptyList(),
+                        preferences = AppPreferences(
+                            taskViewLayout = TaskViewLayout.BOARD,
+                            taskGrouping = TaskGrouping.CATEGORY
+                        ),
+                        isLoaded = true
+                    ),
+                    onSearchChange = {},
+                    onFilterChange = {},
+                    onTaskClick = {},
+                    onTaskCompleteToggle = {},
+                    onCreateCategory = {},
+                    onOpenQuickAdd = {},
+                    onOpenReminders = {},
+                    onToggleDarkMode = {},
+                    onCommitTaskOrder = { _, _ -> },
+                    onMoveTaskToCategory = { _, _, _ -> },
+                    onMoveTaskUpDown = { _, _, _, _ -> },
+                    onReorderCategories = { reorderedIds = it.map { c -> c.id } },
+                    onMoveCategoryUpDown = { _, catId, delta -> movedStep = catId to delta },
+                    onRenameCategory = { cat, newName -> renamedTo = cat.id to newName }
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        // Three-dots column menu is removed in board view; press and hold opens the reorder sheet
+        composeTestRule.onNodeWithTag("board_col_menu_cat_c1").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("board_col_header_cat_c1")
+            .assertIsDisplayed()
+            .performTouchInput { longClick() }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("reorder_categories_sheet").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("reorder_cat_row_c1").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("reorder_cat_handle_c1").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("reorder_cat_edit_c1").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("reorder_cat_row_c2").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("reorder_cat_handle_c2").assertIsDisplayed()
+
+        // Editing a category name directly inside the reorder sheet opens the edit dialog
+        composeTestRule.onNodeWithTag("reorder_cat_edit_c1").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("category_name_input").performTextReplacement("Deep Work")
+        composeTestRule.onNodeWithTag("category_confirm_button").performClick()
+        composeTestRule.waitForIdle()
+        assertEquals("c1" to "Deep Work", renamedTo)
+        composeTestRule.onNodeWithTag("reorder_categories_sheet").assertIsDisplayed()
+
+        // Tapping the circular arrow jumps to that category and closes the sheet
+        composeTestRule.onNodeWithTag("reorder_cat_jump_c2").assertIsDisplayed().performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("reorder_categories_sheet").assertDoesNotExist()
+        assertEquals(null, movedStep)
+        assertEquals(null, reorderedIds)
     }
 }

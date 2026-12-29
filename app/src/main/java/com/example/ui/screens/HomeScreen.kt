@@ -1,7 +1,11 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -56,6 +60,7 @@ import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.DragIndicator
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -116,14 +121,20 @@ import com.example.data.CategoryTagPalette
 import com.example.data.DateUtils
 import com.example.data.Priority
 import com.example.data.SwipeAction
+import com.example.data.TaskDueFilter
 import com.example.data.TaskEntity
+import com.example.data.TaskGrouping
+import com.example.data.TaskSortOrder
+import com.example.data.TaskViewLayout
 import com.example.data.TaskWithSubTasks
 import com.example.ui.HomeUiState
 import com.example.ui.QuickFilter
 import com.example.ui.components.DirectionalTextWipe
 import com.example.ui.components.PastelTaskRow
+import com.example.ui.components.ReorderCategoriesBottomSheet
 import com.example.ui.components.SixtyRibbonEmblem
 import com.example.ui.components.SwipeActionContainer
+import com.example.ui.components.TaskDisplayBottomSheet
 import com.example.ui.components.categoryIconVector
 import com.example.ui.components.isReduceMotionEnabled
 import com.example.ui.components.parseCategoryColor
@@ -145,6 +156,13 @@ private sealed interface HomeListRow {
     data class UncategorisedHeaderRow(val label: String = "Unassigned") : HomeListRow {
         override val key: String = "cat_uncategorised"
     }
+
+    data class GroupHeaderRow(
+        override val key: String,
+        val label: String,
+        val accentColor: Color,
+        val count: Int
+    ) : HomeListRow
 
     data class TaskRowItem(
         val item: TaskWithSubTasks,
@@ -208,7 +226,15 @@ fun HomeScreen(
     onDeleteCategoryWithTasks: (String) -> Unit = {},
     onDeleteTask: (TaskWithSubTasks) -> Unit = {},
     onCycleTaskPriority: (TaskEntity) -> Unit = {},
-    onOpenJournal: () -> Unit = {}
+    onOpenJournal: () -> Unit = {},
+    onOpenQuickAddWithDefaults: (String?, Priority?, String?) -> Unit = { catId, _, _ -> onOpenQuickAdd(catId) },
+    onUpdateTaskPriority: (TaskEntity, Priority) -> Unit = { _, _ -> },
+    onUpdateTaskDueDate: (TaskEntity, String?) -> Unit = { _, _ -> },
+    onSetTaskViewLayout: (TaskViewLayout) -> Unit = {},
+    onSetTaskGrouping: (TaskGrouping) -> Unit = {},
+    onSetTaskSortOrder: (TaskSortOrder) -> Unit = {},
+    onSetTaskDueFilter: (TaskDueFilter) -> Unit = {},
+    onResetDisplaySettings: () -> Unit = {}
 ) {
     val colors = SixtyTheme.colors
     val context = LocalContext.current
@@ -223,33 +249,96 @@ fun HomeScreen(
     var deleteCategoryTarget by remember { mutableStateOf<CategoryEntity?>(null) }
     var manageTaskTarget by remember { mutableStateOf<TaskWithSubTasks?>(null) }
     var taskPendingMoveDialog by remember { mutableStateOf<TaskEntity?>(null) }
+    var showDisplaySheet by remember { mutableStateOf(false) }
+    var showReorderCategoriesSheet by remember { mutableStateOf(false) }
+    var scrollToBoardCategoryRequest by remember { mutableStateOf<Pair<String, Int>?>(null) }
+    var scrollNonce by remember { mutableStateOf(0) }
 
-    val filteredTasks = remember(state.activeTasks, state.searchQuery, state.activeFilter) {
-        val q = state.searchQuery.trim().lowercase()
-        state.activeTasks.filter { tws ->
-            val matchesQuery = if (q.isEmpty()) true else {
-                tws.task.title.lowercase().contains(q) ||
-                    (tws.task.description?.lowercase()?.contains(q) == true) ||
-                    tws.subTasks.any { it.title.lowercase().contains(q) }
-            }
-            val matchesFilter = when (val f = state.activeFilter) {
-                QuickFilter.All -> true
-                is QuickFilter.ByPriority -> tws.task.priorityEnum == f.priority
-                is QuickFilter.ByCategory -> tws.task.categoryId == f.categoryId
-            }
-            matchesQuery && matchesFilter
-        }
+    val activeLayout = state.preferences.taskViewLayout
+    val activeGrouping = state.preferences.taskGrouping
+    val activeSortOrder = state.preferences.taskSortOrder
+    val activeDueFilter = state.preferences.taskDueFilter
+
+    val filteredTasks = remember(state.activeTasks, state.searchQuery, state.activeFilter, activeDueFilter) {
+        filterTasksForDisplay(
+            tasks = state.activeTasks,
+            searchQuery = state.searchQuery,
+            quickFilter = state.activeFilter,
+            dueFilter = activeDueFilter
+        )
     }
 
-    val uncategorisedTasks = remember(filteredTasks) {
-        filteredTasks.filter { it.task.categoryId == null }.sortedBy { it.task.sortOrder }
+    val uncategorisedTasks = remember(filteredTasks, activeSortOrder) {
+        sortTasksForDisplay(filteredTasks.filter { it.task.categoryId == null }, activeSortOrder)
     }
 
     val hasAnyContent = state.categories.isNotEmpty() || state.activeTasks.isNotEmpty()
+    val hasAnyFilter = state.activeFilter != QuickFilter.All ||
+        state.searchQuery.isNotBlank() ||
+        activeDueFilter != TaskDueFilter.ALL
 
-    val rows = remember(state.categories, filteredTasks, state.activeFilter, state.searchQuery) {
+    val boardColumns = remember(
+        state.categories,
+        filteredTasks,
+        state.activeFilter,
+        hasAnyFilter,
+        activeGrouping,
+        activeSortOrder,
+        colors
+    ) {
+        buildBoardColumns(
+            grouping = activeGrouping,
+            sortOrder = activeSortOrder,
+            categories = state.categories,
+            filteredTasks = filteredTasks,
+            activeFilter = state.activeFilter,
+            hasActiveFiltering = hasAnyFilter,
+            colors = colors
+        )
+    }
+
+    val rows = remember(
+        state.categories,
+        filteredTasks,
+        state.activeFilter,
+        state.searchQuery,
+        activeGrouping,
+        activeSortOrder,
+        activeDueFilter,
+        colors
+    ) {
         val result = mutableListOf<HomeListRow>()
-        val isFiltered = state.activeFilter != QuickFilter.All || state.searchQuery.isNotBlank()
+        val isFiltered = state.activeFilter != QuickFilter.All ||
+            state.searchQuery.isNotBlank() ||
+            activeDueFilter != TaskDueFilter.ALL
+
+        if (activeGrouping != TaskGrouping.CATEGORY) {
+            val groupedCols = buildBoardColumns(
+                grouping = activeGrouping,
+                sortOrder = activeSortOrder,
+                categories = state.categories,
+                filteredTasks = filteredTasks,
+                activeFilter = state.activeFilter,
+                hasActiveFiltering = isFiltered,
+                colors = colors
+            )
+            groupedCols.forEach { col ->
+                if (col.tasks.isEmpty()) return@forEach
+                result.add(
+                    HomeListRow.GroupHeaderRow(
+                        key = "grp_${col.id}",
+                        label = col.title,
+                        accentColor = col.accentColor,
+                        count = col.tasks.size
+                    )
+                )
+                col.tasks.forEachIndexed { idx, tws ->
+                    result.add(HomeListRow.TaskRowItem(tws, tws.task.categoryId, idx, col.tasks.size))
+                }
+                result.add(HomeListRow.CategorySpacer(col.id))
+            }
+            return@remember result
+        }
 
         val visibleCategories = when (val f = state.activeFilter) {
             is QuickFilter.ByCategory -> state.categories.filter { it.id == f.categoryId }
@@ -257,9 +346,10 @@ fun HomeScreen(
         }
 
         visibleCategories.forEachIndexed { catIdx, category ->
-            val catTasks = filteredTasks
-                .filter { it.task.categoryId == category.id }
-                .sortedBy { it.task.sortOrder }
+            val catTasks = sortTasksForDisplay(
+                filteredTasks.filter { it.task.categoryId == category.id },
+                activeSortOrder
+            )
 
             if (isFiltered && state.activeFilter !is QuickFilter.ByCategory && catTasks.isEmpty()) {
                 return@forEachIndexed
@@ -645,45 +735,56 @@ fun HomeScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
                     .padding(horizontal = 20.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                QuickFilterTile(
-                    label = "All",
-                    active = state.activeFilter == QuickFilter.All,
-                    dotColor = null,
-                    testTag = "filter_all",
-                    onClick = { onFilterChange(QuickFilter.All) }
-                )
-                QuickFilterTile(
-                    label = "High",
-                    active = state.activeFilter == QuickFilter.ByPriority(Priority.RED),
-                    dotColor = colors.ragRedDot,
-                    testTag = "filter_high",
-                    onClick = { onFilterChange(QuickFilter.ByPriority(Priority.RED)) }
-                )
-                QuickFilterTile(
-                    label = "Medium",
-                    active = state.activeFilter == QuickFilter.ByPriority(Priority.AMBER),
-                    dotColor = colors.ragAmberDot,
-                    testTag = "filter_medium",
-                    onClick = { onFilterChange(QuickFilter.ByPriority(Priority.AMBER)) }
-                )
-                QuickFilterTile(
-                    label = "Low",
-                    active = state.activeFilter == QuickFilter.ByPriority(Priority.GREEN),
-                    dotColor = colors.ragGreenDot,
-                    testTag = "filter_low",
-                    onClick = { onFilterChange(QuickFilter.ByPriority(Priority.GREEN)) }
-                )
-                QuickFilterTile(
-                    label = "None",
-                    active = state.activeFilter == QuickFilter.ByPriority(Priority.NONE),
-                    dotColor = null,
-                    testTag = "filter_none",
-                    onClick = { onFilterChange(QuickFilter.ByPriority(Priority.NONE)) }
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    QuickFilterTile(
+                        label = "All",
+                        active = state.activeFilter == QuickFilter.All,
+                        dotColor = null,
+                        testTag = "filter_all",
+                        onClick = { onFilterChange(QuickFilter.All) }
+                    )
+                    QuickFilterTile(
+                        label = "High",
+                        active = state.activeFilter == QuickFilter.ByPriority(Priority.RED),
+                        dotColor = colors.ragRedDot,
+                        testTag = "filter_high",
+                        onClick = { onFilterChange(QuickFilter.ByPriority(Priority.RED)) }
+                    )
+                    QuickFilterTile(
+                        label = "Medium",
+                        active = state.activeFilter == QuickFilter.ByPriority(Priority.AMBER),
+                        dotColor = colors.ragAmberDot,
+                        testTag = "filter_medium",
+                        onClick = { onFilterChange(QuickFilter.ByPriority(Priority.AMBER)) }
+                    )
+                    QuickFilterTile(
+                        label = "Low",
+                        active = state.activeFilter == QuickFilter.ByPriority(Priority.GREEN),
+                        dotColor = colors.ragGreenDot,
+                        testTag = "filter_low",
+                        onClick = { onFilterChange(QuickFilter.ByPriority(Priority.GREEN)) }
+                    )
+                    QuickFilterTile(
+                        label = "None",
+                        active = state.activeFilter == QuickFilter.ByPriority(Priority.NONE),
+                        dotColor = null,
+                        testTag = "filter_none",
+                        onClick = { onFilterChange(QuickFilter.ByPriority(Priority.NONE)) }
+                    )
+                }
+                DisplayTriggerPill(
+                    hasCustomSettings = state.preferences.hasCustomDisplaySettings,
+                    onClick = { showDisplaySheet = true }
                 )
             }
 
@@ -717,7 +818,9 @@ fun HomeScreen(
                             .padding(horizontal = 24.dp)
                     )
                 }
-            } else if (rows.isEmpty()) {
+            } else if ((activeLayout == TaskViewLayout.LIST && rows.isEmpty()) ||
+                (activeLayout == TaskViewLayout.BOARD && boardColumns.all { it.tasks.isEmpty() } && hasAnyFilter)
+            ) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -743,21 +846,116 @@ fun HomeScreen(
                             style = MaterialTheme.typography.bodySmall.copy(color = colors.mutedInk),
                             textAlign = TextAlign.Center
                         )
+                        if (hasAnyFilter) {
+                            Spacer(modifier = Modifier.height(14.dp))
+                            OutlinedButton(
+                                onClick = {
+                                    onSearchChange("")
+                                    onFilterChange(QuickFilter.All)
+                                    onSetTaskDueFilter(TaskDueFilter.ALL)
+                                },
+                                shape = RoundedCornerShape(20.dp),
+                                border = BorderStroke(1.dp, colors.pillBorder),
+                                modifier = Modifier.testTag("home_clear_filters_button")
+                            ) {
+                                Text("Clear filters", color = colors.cobalt)
+                            }
+                        }
                     }
                 }
             } else {
-                var initialAnchorDone by remember { mutableStateOf(false) }
-                LaunchedEffect(state.isLoaded, state.preferences.journalEnabled, hasAnyContent, rows.isNotEmpty()) {
-                    if (!initialAnchorDone || state.preferences.journalEnabled) {
-                        listState.scrollToItem(0, 0)
-                        initialAnchorDone = true
-                    }
-                }
+                AnimatedContent(
+                    targetState = activeLayout,
+                    transitionSpec = {
+                        if (reduceMotion) {
+                            fadeIn(tween(1)) togetherWith fadeOut(tween(1))
+                        } else {
+                            fadeIn(tween(220)) togetherWith fadeOut(tween(160))
+                        }
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    label = "homeTaskLayoutSwitch"
+                ) { layout ->
+                    if (layout == TaskViewLayout.BOARD) {
+                        Column(modifier = Modifier.fillMaxSize()) {
+                            if (state.preferences.journalEnabled) {
+                                HomeJournalPromptCard(
+                                    hasEntryToday = state.journalEntryFor(DateUtils.todayKey()) != null,
+                                    onClick = onOpenJournal,
+                                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)
+                                )
+                            }
+                            TaskBoardView(
+                                columns = boardColumns,
+                                grouping = activeGrouping,
+                                sortOrder = activeSortOrder,
+                                pendingCompletedIds = state.pendingCompletedIds,
+                                showPriorityBadges = state.preferences.showPriorityBadges,
+                                onTaskClick = onTaskClick,
+                                onTaskCompleteToggle = onTaskCompleteToggle,
+                                onAddTaskForColumn = { catId, prio, dueKey ->
+                                    onOpenQuickAddWithDefaults(catId, prio, dueKey)
+                                },
+                                onMoveTaskToColumn = { task, targetColumn, insertBeforeTaskId ->
+                                    when (activeGrouping) {
+                                        TaskGrouping.CATEGORY -> {
+                                            val destCatId = targetColumn.targetCategoryId
+                                            if (activeSortOrder == TaskSortOrder.MANUAL) {
+                                                val destTasks = state.activeTasks
+                                                    .filter { it.task.categoryId == destCatId && it.task.id != task.id }
+                                                    .map { it.task }
+                                                    .sortedBy { it.sortOrder }
+                                                    .toMutableList()
+                                                val insertIdx = insertBeforeTaskId?.let { refId ->
+                                                    destTasks.indexOfFirst { it.id == refId }.takeIf { it >= 0 }
+                                                } ?: destTasks.size
+                                                destTasks.add(insertIdx, task)
+                                                onCommitTaskOrder(destCatId, destTasks)
+                                            } else if (task.categoryId != destCatId) {
+                                                onMoveTaskToCategory(task, destCatId, false)
+                                            }
+                                        }
+                                        TaskGrouping.PRIORITY -> {
+                                            targetColumn.targetPriority?.let { prio ->
+                                                onUpdateTaskPriority(task, prio)
+                                            }
+                                        }
+                                        TaskGrouping.DUE_DATE -> {
+                                            val nextDate = if (targetColumn.clearsDueDate) null else targetColumn.targetDueDateKey
+                                            onUpdateTaskDueDate(task, nextDate)
+                                        }
+                                    }
+                                },
+                                onCycleTaskPriority = onCycleTaskPriority,
+                                onDeleteTask = onDeleteTask,
+                                onAddCategory = if (activeGrouping == TaskGrouping.CATEGORY && state.activeFilter !is QuickFilter.ByCategory) {
+                                    { showCreateCategoryDialog = true }
+                                } else null,
+                                onMoveCategoryStep = { catId, delta ->
+                                    onMoveCategoryUpDown(state.categories, catId, delta)
+                                },
+                                onOpenReorderSheet = { showReorderCategoriesSheet = true },
+                                scrollToCategoryRequest = scrollToBoardCategoryRequest,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f)
+                                    .padding(top = 6.dp)
+                            )
+                        }
+                    } else {
+                        var initialAnchorDone by remember { mutableStateOf(false) }
+                        LaunchedEffect(state.isLoaded, state.preferences.journalEnabled, hasAnyContent, rows.isNotEmpty()) {
+                            if (!initialAnchorDone || state.preferences.journalEnabled) {
+                                listState.scrollToItem(0, 0)
+                                initialAnchorDone = true
+                            }
+                        }
                 LazyColumn(
                     state = listState,
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
+                        .fillMaxSize()
                         .onGloballyPositioned { coords ->
                             listTopInRoot = coords.positionInRoot().y
                             listHeightPx = coords.size.height.toFloat().coerceAtLeast(1f)
@@ -918,6 +1116,38 @@ fun HomeScreen(
                                         style = MaterialTheme.typography.titleMedium.copy(
                                             fontWeight = FontWeight.SemiBold,
                                             color = colors.mutedInk
+                                        )
+                                    )
+                                }
+                            }
+
+                            is HomeListRow.GroupHeaderRow -> {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = 8.dp, bottom = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(10.dp)
+                                            .clip(CircleShape)
+                                            .background(row.accentColor)
+                                    )
+                                    Text(
+                                        text = row.label,
+                                        style = MaterialTheme.typography.titleMedium.copy(
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = colors.ink
+                                        )
+                                    )
+                                    Text(
+                                        text = row.count.toString(),
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            color = colors.mutedInk,
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontFeatureSettings = "tnum"
                                         )
                                     )
                                 }
@@ -1089,8 +1319,53 @@ fun HomeScreen(
                         }
                     }
                 }
+                    }
+                }
             }
         }
+    }
+
+    if (showDisplaySheet) {
+        TaskDisplayBottomSheet(
+            layout = activeLayout,
+            grouping = activeGrouping,
+            sortOrder = activeSortOrder,
+            dueFilter = activeDueFilter,
+            hasCustomSettings = state.preferences.hasCustomDisplaySettings,
+            onSelectLayout = onSetTaskViewLayout,
+            onSelectGrouping = onSetTaskGrouping,
+            onSelectSortOrder = onSetTaskSortOrder,
+            onSelectDueFilter = onSetTaskDueFilter,
+            onResetDefaults = {
+                onResetDisplaySettings()
+            },
+            onDismiss = { showDisplaySheet = false },
+            onOpenReorderCategories = if (activeLayout == TaskViewLayout.BOARD &&
+                activeGrouping == TaskGrouping.CATEGORY &&
+                state.categories.isNotEmpty()
+            ) {
+                {
+                    showDisplaySheet = false
+                    showReorderCategoriesSheet = true
+                }
+            } else null
+        )
+    }
+
+    if (showReorderCategoriesSheet) {
+        ReorderCategoriesBottomSheet(
+            categories = state.categories,
+            onCommitOrder = onReorderCategories,
+            onJumpToCategory = { cat ->
+                showReorderCategoriesSheet = false
+                scrollNonce++
+                scrollToBoardCategoryRequest = cat.id to scrollNonce
+            },
+            onDismiss = { showReorderCategoriesSheet = false },
+            onEditCategory = { cat ->
+                renameCategoryTarget = cat
+            }
+        )
     }
 
     if (showCreateCategoryDialog) {
@@ -1334,6 +1609,59 @@ private fun QuickFilterTile(
                 ),
                 maxLines = 1
             )
+        }
+    }
+}
+
+@Composable
+private fun DisplayTriggerPill(
+    hasCustomSettings: Boolean,
+    onClick: () -> Unit
+) {
+    val colors = SixtyTheme.colors
+    val bg by animateColorAsState(
+        targetValue = if (hasCustomSettings) colors.cobalt.copy(alpha = 0.12f) else colors.card,
+        animationSpec = tween(180),
+        label = "displayPillBg"
+    )
+    val borderColor = if (hasCustomSettings) colors.cobalt.copy(alpha = 0.45f) else colors.pillBorder
+    val fg = if (hasCustomSettings) colors.cobalt else colors.ink
+
+    Surface(
+        modifier = Modifier
+            .minimumInteractiveComponentSize()
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = ripple(bounded = true, color = colors.cobalt),
+                role = Role.Button,
+                onClick = onClick
+            )
+            .testTag("home_display_button"),
+        shape = RoundedCornerShape(16.dp),
+        color = bg,
+        border = BorderStroke(1.dp, borderColor),
+        shadowElevation = 1.dp
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Tune,
+                contentDescription = "Display options",
+                tint = fg,
+                modifier = Modifier.size(16.dp)
+            )
+            if (hasCustomSettings) {
+                Box(
+                    modifier = Modifier
+                        .size(6.dp)
+                        .clip(CircleShape)
+                        .background(colors.cobalt)
+                )
+            }
         }
     }
 }

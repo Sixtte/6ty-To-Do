@@ -12,7 +12,11 @@ import com.example.data.Priority
 import com.example.data.RecurrenceRule
 import com.example.data.SubTaskEntity
 import com.example.data.SwipeAction
+import com.example.data.TaskDueFilter
 import com.example.data.TaskEntity
+import com.example.data.TaskGrouping
+import com.example.data.TaskSortOrder
+import com.example.data.TaskViewLayout
 import com.example.data.TaskWithSubTasks
 import com.example.ui.components.UndoBannerState
 import kotlinx.coroutines.Job
@@ -477,6 +481,25 @@ class SixtyViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { repository.updateTask(task) }
     }
 
+    fun updateTaskPriority(task: TaskEntity, priority: Priority) {
+        if (task.priorityEnum == priority) return
+        viewModelScope.launch {
+            repository.updateTask(task.copy(priority = priority.dbValue))
+        }
+    }
+
+    fun updateTaskDueDate(task: TaskEntity, dueDate: String?) {
+        if (task.dueDate == dueDate) return
+        viewModelScope.launch {
+            repository.updateTask(
+                task.copy(
+                    dueDate = dueDate,
+                    reminderOffsetMins = if (dueDate == null) null else task.reminderOffsetMins
+                )
+            )
+        }
+    }
+
     fun cycleTaskPriority(task: TaskEntity) {
         val next = when (task.priorityEnum) {
             Priority.RED -> Priority.AMBER
@@ -693,6 +716,26 @@ class SixtyViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setNotificationPromptShown(shown: Boolean) {
         viewModelScope.launch { repository.setNotificationPromptShown(shown) }
+    }
+
+    fun setTaskViewLayout(layout: TaskViewLayout) {
+        viewModelScope.launch { repository.setTaskViewLayout(layout) }
+    }
+
+    fun setTaskGrouping(grouping: TaskGrouping) {
+        viewModelScope.launch { repository.setTaskGrouping(grouping) }
+    }
+
+    fun setTaskSortOrder(sortOrder: TaskSortOrder) {
+        viewModelScope.launch { repository.setTaskSortOrder(sortOrder) }
+    }
+
+    fun setTaskDueFilter(filter: TaskDueFilter) {
+        viewModelScope.launch { repository.setTaskDueFilter(filter) }
+    }
+
+    fun resetDisplaySettings() {
+        viewModelScope.launch { repository.resetDisplaySettings() }
     }
 
     // --- Gratitude Journal ---

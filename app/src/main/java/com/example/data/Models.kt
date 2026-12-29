@@ -242,6 +242,66 @@ data class JournalEntryEntity(
     val moodEnum: JournalMood? get() = JournalMood.fromDb(mood)
 }
 
+enum class TaskViewLayout(val dbValue: String, val label: String) {
+    LIST("list", "List"),
+    BOARD("board", "Board");
+
+    companion object {
+        fun fromDb(value: String?): TaskViewLayout = when (value?.lowercase()) {
+            "board" -> BOARD
+            else -> LIST
+        }
+    }
+}
+
+enum class TaskGrouping(val dbValue: String, val label: String) {
+    CATEGORY("category", "Category"),
+    PRIORITY("priority", "Priority"),
+    DUE_DATE("due_date", "Due date");
+
+    companion object {
+        fun fromDb(value: String?): TaskGrouping = when (value?.lowercase()) {
+            "priority" -> PRIORITY
+            "due_date" -> DUE_DATE
+            else -> CATEGORY
+        }
+    }
+}
+
+enum class TaskSortOrder(val dbValue: String, val label: String) {
+    MANUAL("manual", "Manual order"),
+    SMART("smart", "Smart"),
+    DUE_DATE("due_date", "Due date"),
+    PRIORITY("priority", "Priority");
+
+    companion object {
+        fun fromDb(value: String?): TaskSortOrder = when (value?.lowercase()) {
+            "smart" -> SMART
+            "due_date" -> DUE_DATE
+            "priority" -> PRIORITY
+            else -> MANUAL
+        }
+    }
+}
+
+enum class TaskDueFilter(val dbValue: String, val label: String) {
+    ALL("all", "All tasks"),
+    OVERDUE("overdue", "Overdue"),
+    TODAY("today", "Today"),
+    NEXT_7_DAYS("next_7_days", "Next 7 days"),
+    NO_DATE("no_date", "No date");
+
+    companion object {
+        fun fromDb(value: String?): TaskDueFilter = when (value?.lowercase()) {
+            "overdue" -> OVERDUE
+            "today" -> TODAY
+            "next_7_days" -> NEXT_7_DAYS
+            "no_date" -> NO_DATE
+            else -> ALL
+        }
+    }
+}
+
 data class AppPreferences(
     val defaultPriority: Priority = Priority.NONE,
     val lastUsedCategoryId: String? = null,
@@ -256,8 +316,18 @@ data class AppPreferences(
     val journalEnabled: Boolean = false,
     val journalPromptShown: Boolean = false,
     val journalReminderEnabled: Boolean = false,
-    val journalReminderTime: String = "20:00"
-)
+    val journalReminderTime: String = "20:00",
+    val taskViewLayout: TaskViewLayout = TaskViewLayout.LIST,
+    val taskGrouping: TaskGrouping = TaskGrouping.CATEGORY,
+    val taskSortOrder: TaskSortOrder = TaskSortOrder.MANUAL,
+    val taskDueFilter: TaskDueFilter = TaskDueFilter.ALL
+) {
+    val hasCustomDisplaySettings: Boolean
+        get() = taskViewLayout != TaskViewLayout.LIST ||
+            taskGrouping != TaskGrouping.CATEGORY ||
+            taskSortOrder != TaskSortOrder.MANUAL ||
+            taskDueFilter != TaskDueFilter.ALL
+}
 
 data class BackupPayload(
     val version: Int = 4,

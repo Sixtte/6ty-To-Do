@@ -31,6 +31,10 @@ class PreferencesStore(private val context: Context) {
         val JOURNAL_PROMPT_SHOWN = booleanPreferencesKey("journal_prompt_shown")
         val JOURNAL_REMINDER_ENABLED = booleanPreferencesKey("journal_reminder_enabled")
         val JOURNAL_REMINDER_TIME = stringPreferencesKey("journal_reminder_time")
+        val TASK_VIEW_LAYOUT = stringPreferencesKey("task_view_layout")
+        val TASK_GROUPING = stringPreferencesKey("task_grouping")
+        val TASK_SORT_ORDER = stringPreferencesKey("task_sort_order")
+        val TASK_DUE_FILTER = stringPreferencesKey("task_due_filter")
         // Legacy keys read for graceful upgrade
         val LEGACY_TASK_SWIPE_LEFT = stringPreferencesKey("task_swipe_left")
         val LEGACY_TASK_SWIPE_RIGHT = stringPreferencesKey("task_swipe_right")
@@ -68,7 +72,11 @@ class PreferencesStore(private val context: Context) {
             journalEnabled = prefs[Keys.JOURNAL_ENABLED] ?: false,
             journalPromptShown = prefs[Keys.JOURNAL_PROMPT_SHOWN] ?: false,
             journalReminderEnabled = prefs[Keys.JOURNAL_REMINDER_ENABLED] ?: false,
-            journalReminderTime = prefs[Keys.JOURNAL_REMINDER_TIME] ?: "20:00"
+            journalReminderTime = prefs[Keys.JOURNAL_REMINDER_TIME] ?: "20:00",
+            taskViewLayout = TaskViewLayout.fromDb(prefs[Keys.TASK_VIEW_LAYOUT]),
+            taskGrouping = TaskGrouping.fromDb(prefs[Keys.TASK_GROUPING]),
+            taskSortOrder = TaskSortOrder.fromDb(prefs[Keys.TASK_SORT_ORDER]),
+            taskDueFilter = TaskDueFilter.fromDb(prefs[Keys.TASK_DUE_FILTER])
         )
     }
 
@@ -141,6 +149,31 @@ class PreferencesStore(private val context: Context) {
         context.sixtyDataStore.edit { it[Keys.JOURNAL_REMINDER_TIME] = timeKey }
     }
 
+    suspend fun setTaskViewLayout(layout: TaskViewLayout) {
+        context.sixtyDataStore.edit { it[Keys.TASK_VIEW_LAYOUT] = layout.dbValue }
+    }
+
+    suspend fun setTaskGrouping(grouping: TaskGrouping) {
+        context.sixtyDataStore.edit { it[Keys.TASK_GROUPING] = grouping.dbValue }
+    }
+
+    suspend fun setTaskSortOrder(sortOrder: TaskSortOrder) {
+        context.sixtyDataStore.edit { it[Keys.TASK_SORT_ORDER] = sortOrder.dbValue }
+    }
+
+    suspend fun setTaskDueFilter(filter: TaskDueFilter) {
+        context.sixtyDataStore.edit { it[Keys.TASK_DUE_FILTER] = filter.dbValue }
+    }
+
+    suspend fun resetDisplaySettings() {
+        context.sixtyDataStore.edit {
+            it[Keys.TASK_VIEW_LAYOUT] = TaskViewLayout.LIST.dbValue
+            it[Keys.TASK_GROUPING] = TaskGrouping.CATEGORY.dbValue
+            it[Keys.TASK_SORT_ORDER] = TaskSortOrder.MANUAL.dbValue
+            it[Keys.TASK_DUE_FILTER] = TaskDueFilter.ALL.dbValue
+        }
+    }
+
     suspend fun applyAll(prefs: AppPreferences) {
         setDefaultPriority(prefs.defaultPriority)
         setLastUsedCategoryId(prefs.lastUsedCategoryId)
@@ -156,5 +189,9 @@ class PreferencesStore(private val context: Context) {
         setJournalPromptShown(prefs.journalPromptShown)
         setJournalReminderEnabled(prefs.journalReminderEnabled)
         setJournalReminderTime(prefs.journalReminderTime)
+        setTaskViewLayout(prefs.taskViewLayout)
+        setTaskGrouping(prefs.taskGrouping)
+        setTaskSortOrder(prefs.taskSortOrder)
+        setTaskDueFilter(prefs.taskDueFilter)
     }
 }
