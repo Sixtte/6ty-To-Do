@@ -458,6 +458,7 @@ class SixtyViewModel(application: Application) : AndroidViewModel(application) {
         reminderOffsetMins: Int? = null,
         subTaskTitles: List<String> = emptyList(),
         recurrence: RecurrenceRule = RecurrenceRule.NONE,
+        recurrenceEndDate: String? = null,
         onCreated: ((TaskEntity) -> Unit)? = null
     ) {
         if (title.isBlank()) return
@@ -471,7 +472,8 @@ class SixtyViewModel(application: Application) : AndroidViewModel(application) {
                 dueTime = dueTime,
                 reminderOffsetMins = reminderOffsetMins,
                 subTaskTitles = subTaskTitles,
-                recurrence = recurrence
+                recurrence = recurrence,
+                recurrenceEndDate = recurrenceEndDate
             )
             onCreated?.invoke(task)
         }
@@ -490,11 +492,19 @@ class SixtyViewModel(application: Application) : AndroidViewModel(application) {
 
     fun updateTaskDueDate(task: TaskEntity, dueDate: String?) {
         if (task.dueDate == dueDate) return
+        val nextAnchor = if (task.recurrenceEnum == RecurrenceRule.MONTHLY) {
+            DateUtils.dayOfMonthFromKey(dueDate)
+        } else null
+        val nextEndDate = if (dueDate != null && task.recurrenceEndDate != null && task.recurrenceEndDate >= dueDate) {
+            task.recurrenceEndDate
+        } else null
         viewModelScope.launch {
             repository.updateTask(
                 task.copy(
                     dueDate = dueDate,
-                    reminderOffsetMins = if (dueDate == null) null else task.reminderOffsetMins
+                    reminderOffsetMins = if (dueDate == null) null else task.reminderOffsetMins,
+                    recurrenceAnchorDay = nextAnchor,
+                    recurrenceEndDate = nextEndDate
                 )
             )
         }
@@ -528,7 +538,15 @@ class SixtyViewModel(application: Application) : AndroidViewModel(application) {
 
         pendingUndo = PendingUndoAction.CompleteTask(task)
         _pendingCompletedIds.update { it + task.id }
-        val repeatNote = if (task.recurrenceEnum != RecurrenceRule.NONE) " · next scheduled" else ""
+        val repeatNote = if (task.recurrenceEnum != RecurrenceRule.NONE) {
+            val nextDate = DateUtils.nextOccurrenceDateKey(
+                baseDateKey = task.dueDate,
+                rule = task.recurrenceEnum,
+                anchorDayOfMonth = task.recurrenceAnchorDay ?: DateUtils.dayOfMonthFromKey(task.dueDate),
+                endDateKey = task.recurrenceEndDate
+            )
+            if (nextDate != null) " · next scheduled" else " · series ended"
+        } else ""
         _undoBanner.value = UndoBannerState(
             id = UUID.randomUUID().toString(),
             message = "Completed \"${task.title}\"$repeatNote",

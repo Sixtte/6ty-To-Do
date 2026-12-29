@@ -116,13 +116,26 @@ object DateUtils {
         )
     }
 
+    fun dayOfMonthFromKey(dateKey: String?): Int? =
+        parseDateKey(dateKey)?.get(Calendar.DAY_OF_MONTH)
+
     /**
      * Computes the next scheduled YYYY-MM-DD key for a recurring task.
+     * For MONTHLY rules, [anchorDayOfMonth] preserves the original day-of-month so
+     * Dec 31 -> Jan 31 -> Feb 28/29 -> Mar 31 instead of permanently drifting to the 28th.
+     * Returns null if [rule] is NONE or if the next occurrence would fall after [endDateKey].
      */
-    fun nextOccurrenceDateKey(baseDateKey: String?, rule: RecurrenceRule, referenceToday: String = todayKey()): String? {
+    fun nextOccurrenceDateKey(
+        baseDateKey: String?,
+        rule: RecurrenceRule,
+        referenceToday: String = todayKey(),
+        anchorDayOfMonth: Int? = null,
+        endDateKey: String? = null
+    ): String? {
         if (rule == RecurrenceRule.NONE) return null
         val anchorKey = if (!baseDateKey.isNullOrBlank()) baseDateKey else referenceToday
         val cal = parseDateKey(anchorKey) ?: parseDateKey(referenceToday) ?: Calendar.getInstance()
+        val resolvedAnchorDay = anchorDayOfMonth?.coerceIn(1, 31) ?: cal.get(Calendar.DAY_OF_MONTH)
         when (rule) {
             RecurrenceRule.NONE -> return null
             RecurrenceRule.DAILY -> cal.add(Calendar.DAY_OF_YEAR, 1)
@@ -134,13 +147,59 @@ object DateUtils {
                 )
             }
             RecurrenceRule.WEEKLY -> cal.add(Calendar.DAY_OF_YEAR, 7)
-            RecurrenceRule.MONTHLY -> cal.add(Calendar.MONTH, 1)
+            RecurrenceRule.MONTHLY -> {
+                cal.set(Calendar.DAY_OF_MONTH, 1)
+                cal.add(Calendar.MONTH, 1)
+                val maxDay = cal.getActualMaximum(Calendar.DAY_OF_MONTH)
+                cal.set(Calendar.DAY_OF_MONTH, resolvedAnchorDay.coerceAtMost(maxDay))
+            }
         }
-        return formatDateKey(
+        val nextKey = formatDateKey(
             cal.get(Calendar.YEAR),
             cal.get(Calendar.MONTH),
             cal.get(Calendar.DAY_OF_MONTH)
         )
+        return if (!endDateKey.isNullOrBlank() && nextKey > endDateKey) null else nextKey
+    }
+
+    /**
+     * Generates projected future occurrence date keys (YYYY-MM-DD) strictly after the task's
+     * active due date within [fromDateKey]..[toDateKey], stopping at [TaskEntity.recurrenceEndDate].
+     */
+    fun projectFutureOccurrences(
+        baseDateKey: String?,
+        rule: RecurrenceRule,
+        fromDateKey: String,
+        toDateKey: String,
+        anchorDayOfMonth: Int? = null,
+        endDateKey: String? = null,
+        referenceToday: String = todayKey(),
+        maxOccurrences: Int = 180
+    ): List<String> {
+        if (rule == RecurrenceRule.NONE || fromDateKey > toDateKey) return emptyList()
+        val effectiveEnd = if (!endDateKey.isNullOrBlank() && endDateKey < toDateKey) endDateKey else toDateKey
+        val activeBase = if (!baseDateKey.isNullOrBlank()) baseDateKey else referenceToday
+        if (activeBase >= effectiveEnd) return emptyList()
+
+        val resolvedAnchor = anchorDayOfMonth?.coerceIn(1, 31) ?: dayOfMonthFromKey(activeBase)
+        val results = mutableListOf<String>()
+        var cursor: String? = activeBase
+        var iterations = 0
+        while (iterations < 2000 && results.size < maxOccurrences) {
+            iterations++
+            val next = nextOccurrenceDateKey(
+                baseDateKey = cursor,
+                rule = rule,
+                referenceToday = referenceToday,
+                anchorDayOfMonth = resolvedAnchor,
+                endDateKey = effectiveEnd
+            ) ?: break
+            if (next >= fromDateKey) {
+                results.add(next)
+            }
+            cursor = next
+        }
+        return results
     }
 
     fun formatUpcomingGroupDate(dateKey: String): String {

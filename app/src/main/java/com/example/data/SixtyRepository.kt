@@ -95,11 +95,18 @@ class SixtyRepository(
         dueTime: String? = null,
         reminderOffsetMins: Int? = null,
         subTaskTitles: List<String> = emptyList(),
-        recurrence: RecurrenceRule = RecurrenceRule.NONE
+        recurrence: RecurrenceRule = RecurrenceRule.NONE,
+        recurrenceEndDate: String? = null
     ): TaskEntity {
         val id = UUID.randomUUID().toString()
         val maxSort = dao.getMaxTaskSortOrder(categoryId) ?: -1.0
         val effectiveDate = dueDate ?: if (recurrence != RecurrenceRule.NONE) DateUtils.todayKey() else null
+        val effectiveEndDate = if (recurrence != RecurrenceRule.NONE && effectiveDate != null) {
+            recurrenceEndDate?.takeIf { it.isNotBlank() && it >= effectiveDate }
+        } else null
+        val anchorDay = if (recurrence == RecurrenceRule.MONTHLY) {
+            DateUtils.dayOfMonthFromKey(effectiveDate)
+        } else null
         val effectiveReminder = if (effectiveDate != null && dueTime != null) reminderOffsetMins else null
         val notifId = if (effectiveReminder != null) ReminderScheduler.notificationIdForTask(id) else null
 
@@ -117,7 +124,9 @@ class SixtyRepository(
             sortOrder = maxSort + 1.0,
             createdAt = DateUtils.nowIsoUtc(),
             completedAt = null,
-            recurrence = recurrence.dbValue
+            recurrence = recurrence.dbValue,
+            recurrenceEndDate = effectiveEndDate,
+            recurrenceAnchorDay = anchorDay
         )
         dao.insertTask(task)
 
@@ -147,11 +156,20 @@ class SixtyRepository(
         } else {
             null
         }
+        val rule = task.recurrenceEnum
+        val cleanEndDate = if (rule != RecurrenceRule.NONE && task.dueDate != null) {
+            task.recurrenceEndDate?.takeIf { it.isNotBlank() && it >= task.dueDate }
+        } else null
+        val cleanAnchorDay = if (rule == RecurrenceRule.MONTHLY) {
+            task.recurrenceAnchorDay ?: DateUtils.dayOfMonthFromKey(task.dueDate)
+        } else null
         val cleanTask = task.copy(
             title = task.title.trim(),
             description = task.description?.trim()?.takeIf { it.isNotEmpty() },
             reminderOffsetMins = effectiveReminder,
-            notificationId = notifId
+            notificationId = notifId,
+            recurrenceEndDate = cleanEndDate,
+            recurrenceAnchorDay = cleanAnchorDay
         )
         dao.updateTask(cleanTask)
         if (cleanTask.isCompleted || effectiveReminder == null) {
@@ -178,7 +196,13 @@ class SixtyRepository(
         var spawnedTaskId: String? = null
         val rule = task.recurrenceEnum
         if (rule != RecurrenceRule.NONE) {
-            val nextDate = DateUtils.nextOccurrenceDateKey(task.dueDate, rule)
+            val anchorDay = task.recurrenceAnchorDay ?: DateUtils.dayOfMonthFromKey(task.dueDate)
+            val nextDate = DateUtils.nextOccurrenceDateKey(
+                baseDateKey = task.dueDate,
+                rule = rule,
+                anchorDayOfMonth = anchorDay,
+                endDateKey = task.recurrenceEndDate
+            )
             if (nextDate != null) {
                 val existingSubs = dao.getSubTasksForTaskOnce(task.id)
                 val nextId = UUID.randomUUID().toString()
@@ -194,7 +218,9 @@ class SixtyRepository(
                     isCompleted = false,
                     sortOrder = maxSort + 1.0,
                     createdAt = DateUtils.nowIsoUtc(),
-                    completedAt = null
+                    completedAt = null,
+                    recurrenceEndDate = task.recurrenceEndDate,
+                    recurrenceAnchorDay = anchorDay
                 )
                 dao.insertTask(nextTask)
                 if (existingSubs.isNotEmpty()) {
@@ -414,7 +440,7 @@ class SixtyRepository(
     // Backup / Restore
     suspend fun exportBackupJson(): String {
         val payload = BackupPayload(
-            version = 4,
+            version = 5,
             exportedAt = DateUtils.nowIsoUtc(),
             categories = dao.getCategoriesOnce(),
             tasks = dao.getAllTasksOnce(),

@@ -1250,6 +1250,128 @@ summary:focus-visible,
   }
 }
 
+/* Board & Recurring Preview Showcase */
+.chip.display-chip {
+  margin-left: auto;
+  color: var(--primary);
+  border-color: color-mix(in srgb, var(--primary) 35%, var(--border));
+}
+
+.mini-board {
+  display: grid;
+  grid-template-columns: 1fr 1fr 0.72fr;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.mini-col {
+  background: var(--canvas);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mini-col-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: var(--ink);
+}
+
+.mini-col-head small {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 1px 6px;
+  color: var(--muted);
+  font-size: 0.65rem;
+}
+
+.mini-col-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 7px 8px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.mini-col-card.red {
+  background: var(--rag-red-bg);
+  border-color: transparent;
+}
+
+.mini-col-card.green {
+  background: var(--rag-green-bg);
+  border-color: transparent;
+}
+
+.mini-col.add-col {
+  border-style: dashed;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  color: var(--primary);
+  font-size: 0.68rem;
+  font-weight: 700;
+  background: transparent;
+}
+
+.mock-preview-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  border: 1.25px dashed var(--border);
+  background: color-mix(in srgb, var(--card) 82%, var(--canvas));
+  margin-bottom: 10px;
+  font-size: 0.82rem;
+}
+
+.mock-preview-row strong {
+  display: block;
+  line-height: 1.2;
+}
+
+.mock-preview-row small {
+  color: var(--muted);
+  font-size: 0.72rem;
+}
+
+.mock-preview-row .pill-soft {
+  margin-left: auto;
+}
+
+.repeat-badge {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--primary) 14%, transparent);
+  color: var(--primary);
+  display: grid;
+  place-items: center;
+  font-weight: 800;
+  flex-shrink: 0;
+}
+
+@media (max-width: 640px) {
+  .mini-board {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .mini-col.add-col {
+    grid-column: span 2;
+    padding: 10px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     transition-duration: 0.01ms !important;

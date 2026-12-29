@@ -504,7 +504,7 @@ private fun SixtyRootApp(
                 onCreateCategoryInline = { name, onCreated ->
                     viewModel.createCategory(name, onCreated = onCreated)
                 },
-                onCreateTask = { title, catId, priority, desc, dueDate, dueTime, offset, subs, recurrence ->
+                onCreateTask = { title, catId, priority, desc, dueDate, dueTime, offset, subs, recurrence, endDate ->
                     viewModel.createTask(
                         title = title,
                         categoryId = catId,
@@ -514,7 +514,8 @@ private fun SixtyRootApp(
                         dueTime = dueTime,
                         reminderOffsetMins = offset,
                         subTaskTitles = subs,
-                        recurrence = recurrence
+                        recurrence = recurrence,
+                        recurrenceEndDate = endDate
                     )
                 },
                 onRequestNotificationPermission = requestNotificationsIfNeeded

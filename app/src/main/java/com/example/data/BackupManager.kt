@@ -40,6 +40,8 @@ object BackupManager {
                         put("created_at", task.createdAt)
                         if (task.completedAt != null) put("completed_at", task.completedAt) else put("completed_at", JSONObject.NULL)
                         put("recurrence", task.recurrence)
+                        if (task.recurrenceEndDate != null) put("recurrence_end_date", task.recurrenceEndDate) else put("recurrence_end_date", JSONObject.NULL)
+                        if (task.recurrenceAnchorDay != null) put("recurrence_anchor_day", task.recurrenceAnchorDay) else put("recurrence_anchor_day", JSONObject.NULL)
                     })
                 }
             })
@@ -137,7 +139,9 @@ object BackupManager {
                     sortOrder = obj.optDouble("sort_order", i.toDouble()),
                     createdAt = obj.optString("created_at", DateUtils.nowIsoUtc()),
                     completedAt = obj.optNullableString("completed_at"),
-                    recurrence = RecurrenceRule.fromDb(obj.optNullableString("recurrence")).dbValue
+                    recurrence = RecurrenceRule.fromDb(obj.optNullableString("recurrence")).dbValue,
+                    recurrenceEndDate = obj.optNullableString("recurrence_end_date"),
+                    recurrenceAnchorDay = if (!obj.has("recurrence_anchor_day") || obj.isNull("recurrence_anchor_day")) null else obj.optInt("recurrence_anchor_day")
                 )
             )
         }
@@ -212,7 +216,7 @@ object BackupManager {
         }
 
         return BackupPayload(
-            version = root.optInt("version", 4),
+            version = root.optInt("version", 5),
             exportedAt = root.optString("exported_at", DateUtils.nowIsoUtc()),
             categories = categories,
             tasks = tasks,

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -97,7 +98,8 @@ fun QuickAddSheet(
         dueTime: String?,
         reminderOffsetMins: Int?,
         subTasks: List<String>,
-        recurrence: RecurrenceRule
+        recurrence: RecurrenceRule,
+        recurrenceEndDate: String?
     ) -> Unit,
     onRequestNotificationPermission: () -> Unit
 ) {
@@ -120,19 +122,24 @@ fun QuickAddSheet(
     var dueTime by remember { mutableStateOf<String?>(null) }
     var reminderOffset by remember { mutableStateOf<Int?>(preferences.defaultReminderOffsetMins) }
     var recurrence by remember { mutableStateOf(RecurrenceRule.NONE) }
+    var recurrenceEndDate by remember { mutableStateOf<String?>(null) }
 
     var showCreateCatDialog by remember { mutableStateOf(false) }
     var showScheduleDialog by remember { mutableStateOf(false) }
     var showDatePicker by remember { mutableStateOf(false) }
+    var showEndDatePicker by remember { mutableStateOf(false) }
     var showTimePicker by remember { mutableStateOf(false) }
 
     val hasSchedule = dueDate != null || dueTime != null || recurrence != RecurrenceRule.NONE
 
-    val scheduleSummary = remember(dueDate, dueTime, recurrence, reminderOffset) {
+    val scheduleSummary = remember(dueDate, dueTime, recurrence, recurrenceEndDate, reminderOffset) {
         buildList {
             dueDate?.let { add(DateUtils.formatFriendlyDate(it)) }
             dueTime?.let { add(DateUtils.formatFriendlyTime(it)) }
-            if (recurrence != RecurrenceRule.NONE) add(recurrence.label)
+            if (recurrence != RecurrenceRule.NONE) {
+                val endLabel = recurrenceEndDate?.let { " until ${DateUtils.formatFriendlyDate(it)}" } ?: ""
+                add("${recurrence.label}$endLabel")
+            }
             if (dueTime != null && reminderOffset != null) {
                 add(ReminderOffset.formatCustom(reminderOffset))
             }
@@ -403,6 +410,7 @@ fun QuickAddSheet(
                                     dueDate = null
                                     dueTime = null
                                     recurrence = RecurrenceRule.NONE
+                                    recurrenceEndDate = null
                                 },
                                 modifier = Modifier.testTag("quick_add_clear_schedule")
                             ) {
@@ -468,7 +476,8 @@ fun QuickAddSheet(
                                 dueTime,
                                 if (dueTime != null) reminderOffset else null,
                                 emptyList(),
-                                recurrence
+                                recurrence,
+                                if (recurrence != RecurrenceRule.NONE) recurrenceEndDate else null
                             )
                             onDismiss()
                         }
@@ -495,13 +504,18 @@ fun QuickAddSheet(
             dueDate = dueDate,
             dueTime = dueTime,
             recurrence = recurrence,
+            recurrenceEndDate = recurrenceEndDate,
             reminderOffset = reminderOffset,
             onDismiss = { showScheduleDialog = false },
             onPickDate = { showDatePicker = true },
             onPickTime = { showTimePicker = true },
+            onPickEndDate = { showEndDatePicker = true },
+            onClearEndDate = { recurrenceEndDate = null },
             onSelectRecurrence = { rule ->
                 recurrence = rule
-                if (rule != RecurrenceRule.NONE && dueDate == null) {
+                if (rule == RecurrenceRule.NONE) {
+                    recurrenceEndDate = null
+                } else if (dueDate == null) {
                     dueDate = todayKey
                 }
             },
@@ -514,6 +528,7 @@ fun QuickAddSheet(
                     dueDate = null
                     dueTime = null
                     recurrence = RecurrenceRule.NONE
+                    recurrenceEndDate = null
                 }
             } else null
         )
@@ -525,13 +540,38 @@ fun QuickAddSheet(
             onDismiss = { showDatePicker = false },
             onConfirm = { picked ->
                 dueDate = picked
+                if (recurrenceEndDate != null && recurrenceEndDate!! < picked) {
+                    recurrenceEndDate = null
+                }
                 showDatePicker = false
             },
             onClear = if (dueDate != null) {
                 {
                     dueDate = null
                     dueTime = null
+                    recurrenceEndDate = null
                     showDatePicker = false
+                }
+            } else null
+        )
+    }
+
+    if (showEndDatePicker) {
+        SixtyDatePickerDialog(
+            initialDateKey = recurrenceEndDate ?: dueDate ?: todayKey,
+            title = "Repeat ends on",
+            minDateKey = dueDate ?: todayKey,
+            showShortcuts = false,
+            clearLabel = "Never",
+            onDismiss = { showEndDatePicker = false },
+            onConfirm = { picked ->
+                recurrenceEndDate = picked
+                showEndDatePicker = false
+            },
+            onClear = if (recurrenceEndDate != null) {
+                {
+                    recurrenceEndDate = null
+                    showEndDatePicker = false
                 }
             } else null
         )
@@ -573,10 +613,13 @@ private fun QuickAddScheduleDialog(
     dueDate: String?,
     dueTime: String?,
     recurrence: RecurrenceRule,
+    recurrenceEndDate: String?,
     reminderOffset: Int?,
     onDismiss: () -> Unit,
     onPickDate: () -> Unit,
     onPickTime: () -> Unit,
+    onPickEndDate: () -> Unit,
+    onClearEndDate: () -> Unit,
     onSelectRecurrence: (RecurrenceRule) -> Unit,
     onSelectReminder: (Int?) -> Unit,
     onClearAll: (() -> Unit)?
@@ -651,6 +694,37 @@ private fun QuickAddScheduleDialog(
                                 onClick = { onSelectRecurrence(rule) },
                                 modifier = Modifier.testTag("quick_add_repeat_${rule.dbValue}")
                             )
+                        }
+                    }
+
+                    if (recurrence != RecurrenceRule.NONE) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        ScheduleOptionRow(
+                            icon = Icons.Rounded.Repeat,
+                            label = "Repeat ends",
+                            value = recurrenceEndDate?.let { "On ${DateUtils.formatFriendlyDate(it)}" } ?: "Never",
+                            hasValue = recurrenceEndDate != null,
+                            testTag = "quick_add_repeat_end_button",
+                            onClick = onPickEndDate
+                        )
+                        if (recurrenceEndDate != null) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                SelectablePill(
+                                    label = "Never",
+                                    selected = false,
+                                    onClick = onClearEndDate,
+                                    modifier = Modifier.testTag("quick_add_repeat_end_never")
+                                )
+                                SelectablePill(
+                                    label = "Ends ${DateUtils.formatFriendlyDate(recurrenceEndDate)}",
+                                    selected = true,
+                                    onClick = onPickEndDate,
+                                    modifier = Modifier.testTag("quick_add_repeat_end_date")
+                                )
+                            }
                         }
                     }
                 }

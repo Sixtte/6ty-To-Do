@@ -145,7 +145,9 @@ data class TaskEntity(
     @ColumnInfo(name = "sort_order") val sortOrder: Double = 0.0,
     @ColumnInfo(name = "created_at") val createdAt: String,
     @ColumnInfo(name = "completed_at") val completedAt: String? = null,
-    @ColumnInfo(name = "recurrence") val recurrence: String = RecurrenceRule.NONE.dbValue
+    @ColumnInfo(name = "recurrence") val recurrence: String = RecurrenceRule.NONE.dbValue,
+    @ColumnInfo(name = "recurrence_end_date") val recurrenceEndDate: String? = null,
+    @ColumnInfo(name = "recurrence_anchor_day") val recurrenceAnchorDay: Int? = null
 ) {
     val priorityEnum: Priority get() = Priority.fromDb(priority)
     val recurrenceEnum: RecurrenceRule get() = RecurrenceRule.fromDb(recurrence)

@@ -782,7 +782,7 @@ class SixtyUiJourneyTest {
                     preselectedDateKey = null,
                     onDismiss = { dismissed = true },
                     onCreateCategoryInline = { _, _ -> },
-                    onCreateTask = { title, _, _, _, _, _, _, subs, recurrence ->
+                    onCreateTask = { title, _, _, _, _, _, _, subs, recurrence, _ ->
                         createdTitle = title
                         createdSubTasks = subs
                         createdRecurrence = recurrence
@@ -1222,7 +1222,7 @@ class SixtyUiJourneyTest {
                         preselectedDateKey = null,
                         onDismiss = { showQuickAdd = false },
                         onCreateCategoryInline = { _, _ -> },
-                        onCreateTask = { _, _, p, _, _, _, _, _, _ -> createdPriority = p },
+                        onCreateTask = { _, _, p, _, _, _, _, _, _, _ -> createdPriority = p },
                         onRequestNotificationPermission = {}
                     )
                 } else {
@@ -1775,5 +1775,98 @@ class SixtyUiJourneyTest {
         composeTestRule.onNodeWithTag("reorder_categories_sheet").assertDoesNotExist()
         assertEquals(null, movedStep)
         assertEquals(null, reorderedIds)
+    }
+
+    @Test
+    fun dateUtils_monthlyAnchorPreservesEndOfMonthAndHonorsEndDate() {
+        val jan31 = DateUtils.nextOccurrenceDateKey(
+            baseDateKey = "2026-12-31",
+            rule = RecurrenceRule.MONTHLY,
+            anchorDayOfMonth = 31
+        )
+        assertEquals("2027-01-31", jan31)
+
+        val feb28 = DateUtils.nextOccurrenceDateKey(
+            baseDateKey = jan31,
+            rule = RecurrenceRule.MONTHLY,
+            anchorDayOfMonth = 31
+        )
+        assertEquals("2027-02-28", feb28)
+
+        val mar31 = DateUtils.nextOccurrenceDateKey(
+            baseDateKey = feb28,
+            rule = RecurrenceRule.MONTHLY,
+            anchorDayOfMonth = 31
+        )
+        assertEquals("2027-03-31", mar31)
+
+        // Leap year 2028 clamps to Feb 29 and snaps back to Mar 31
+        val feb29 = DateUtils.nextOccurrenceDateKey(
+            baseDateKey = "2028-01-31",
+            rule = RecurrenceRule.MONTHLY,
+            anchorDayOfMonth = 31
+        )
+        assertEquals("2028-02-29", feb29)
+        assertEquals(
+            "2028-03-31",
+            DateUtils.nextOccurrenceDateKey(
+                baseDateKey = feb29,
+                rule = RecurrenceRule.MONTHLY,
+                anchorDayOfMonth = 31
+            )
+        )
+
+        // End date cuts off occurrences after 2027-02-28
+        val projected = DateUtils.projectFutureOccurrences(
+            baseDateKey = "2026-12-31",
+            rule = RecurrenceRule.MONTHLY,
+            fromDateKey = "2027-01-01",
+            toDateKey = "2027-05-31",
+            anchorDayOfMonth = 31,
+            endDateKey = "2027-02-28",
+            referenceToday = "2026-12-29"
+        )
+        assertEquals(listOf("2027-01-31", "2027-02-28"), projected)
+    }
+
+    @Test
+    fun calendarScreen_showsProjectedMonthlyOccurrenceOnJan31AndOpensParent() {
+        var openedTaskId: String? = null
+        val recurringTask = TaskEntity(
+            id = "rec_rent",
+            categoryId = null,
+            title = "Pay rent",
+            dueDate = "2026-12-31",
+            recurrence = RecurrenceRule.MONTHLY.dbValue,
+            recurrenceAnchorDay = 31,
+            createdAt = "2026-12-01T00:00:00.000Z"
+        )
+
+        composeTestRule.setContent {
+            SixtyTheme(darkTheme = false) {
+                CalendarScreen(
+                    state = HomeUiState(
+                        activeTasks = listOf(TaskWithSubTasks(recurringTask)),
+                        isLoaded = true
+                    ),
+                    selectedDateKey = "2027-01-31",
+                    onSelectDate = {},
+                    onBack = {},
+                    onTaskClick = { openedTaskId = it },
+                    onTaskCompleteToggle = {},
+                    onAddTaskForDate = {},
+                    onCommitTaskOrder = { _, _ -> }
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("calendar_ribbon_2027-01-31", useUnmergedTree = true).assertExists()
+        composeTestRule.onNodeWithTag("calendar_group_header_2027-01-31").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("calendar_projected_task_rec_rent_2027-01-31")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performClick()
+        assertEquals("rec_rent", openedTaskId)
     }
 }

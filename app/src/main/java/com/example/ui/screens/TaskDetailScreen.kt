@@ -120,6 +120,7 @@ fun TaskDetailScreen(
     var showCustomReminderDialog by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var showDatePicker by remember { mutableStateOf(false) }
+    var showEndDatePicker by remember { mutableStateOf(false) }
     var showTimePicker by remember { mutableStateOf(false) }
     var showRecurrenceMenu by remember { mutableStateOf(false) }
 
@@ -752,10 +753,75 @@ fun TaskDetailScreen(
                                             } else {
                                                 task.dueDate
                                             }
-                                            onUpdateTask(task.copy(recurrence = rule.dbValue, dueDate = updatedDate))
+                                            val updatedAnchor = if (rule == RecurrenceRule.MONTHLY) {
+                                                DateUtils.dayOfMonthFromKey(updatedDate)
+                                            } else null
+                                            val updatedEndDate = if (rule == RecurrenceRule.NONE) {
+                                                null
+                                            } else {
+                                                task.recurrenceEndDate?.takeIf { end -> updatedDate == null || end >= updatedDate }
+                                            }
+                                            onUpdateTask(
+                                                task.copy(
+                                                    recurrence = rule.dbValue,
+                                                    dueDate = updatedDate,
+                                                    recurrenceAnchorDay = updatedAnchor,
+                                                    recurrenceEndDate = updatedEndDate
+                                                )
+                                            )
                                             showRecurrenceMenu = false
                                         },
                                         modifier = Modifier.testTag("detail_repeat_${rule.dbValue}")
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    if (task.recurrenceEnum != RecurrenceRule.NONE) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(colors.canvas)
+                                .border(1.dp, colors.pillBorder, RoundedCornerShape(14.dp))
+                                .clickable(role = Role.Button) { showEndDatePicker = true }
+                                .padding(start = 12.dp, end = if (task.recurrenceEndDate != null) 4.dp else 12.dp, top = 8.dp, bottom = 8.dp)
+                                .testTag("detail_repeat_end_button"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Repeat,
+                                contentDescription = null,
+                                tint = colors.cobalt,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "Repeat ends:",
+                                style = MaterialTheme.typography.bodySmall.copy(
+                                    color = colors.mutedInk,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            )
+                            Text(
+                                text = task.recurrenceEndDate?.let { DateUtils.formatFriendlyDate(it) } ?: "Never",
+                                style = MaterialTheme.typography.bodySmall.copy(
+                                    color = if (task.recurrenceEndDate != null) colors.cobalt else colors.ink,
+                                    fontWeight = FontWeight.SemiBold
+                                ),
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (task.recurrenceEndDate != null) {
+                                IconButton(
+                                    onClick = { onUpdateTask(task.copy(recurrenceEndDate = null)) },
+                                    modifier = Modifier.testTag("detail_clear_repeat_end")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Close,
+                                        contentDescription = "Repeat forever",
+                                        tint = colors.mutedInk,
+                                        modifier = Modifier.size(16.dp)
                                     )
                                 }
                             }
@@ -810,13 +876,53 @@ fun TaskDetailScreen(
             initialDateKey = task.dueDate,
             onDismiss = { showDatePicker = false },
             onConfirm = { picked ->
-                onUpdateTask(task.copy(dueDate = picked))
+                val nextAnchor = if (task.recurrenceEnum == RecurrenceRule.MONTHLY) {
+                    DateUtils.dayOfMonthFromKey(picked)
+                } else null
+                val nextEnd = task.recurrenceEndDate?.takeIf { it >= picked }
+                onUpdateTask(
+                    task.copy(
+                        dueDate = picked,
+                        recurrenceAnchorDay = nextAnchor,
+                        recurrenceEndDate = nextEnd
+                    )
+                )
                 showDatePicker = false
             },
             onClear = if (task.dueDate != null) {
                 {
-                    onUpdateTask(task.copy(dueDate = null, dueTime = null, reminderOffsetMins = null))
+                    onUpdateTask(
+                        task.copy(
+                            dueDate = null,
+                            dueTime = null,
+                            reminderOffsetMins = null,
+                            recurrenceEndDate = null,
+                            recurrenceAnchorDay = null
+                        )
+                    )
                     showDatePicker = false
+                }
+            } else null
+        )
+    }
+
+    if (showEndDatePicker) {
+        val minKey = task.dueDate ?: DateUtils.todayKey()
+        SixtyDatePickerDialog(
+            initialDateKey = task.recurrenceEndDate ?: minKey,
+            title = "Repeat ends on",
+            minDateKey = minKey,
+            showShortcuts = false,
+            clearLabel = "Never",
+            onDismiss = { showEndDatePicker = false },
+            onConfirm = { picked ->
+                onUpdateTask(task.copy(recurrenceEndDate = picked))
+                showEndDatePicker = false
+            },
+            onClear = if (task.recurrenceEndDate != null) {
+                {
+                    onUpdateTask(task.copy(recurrenceEndDate = null))
+                    showEndDatePicker = false
                 }
             } else null
         )

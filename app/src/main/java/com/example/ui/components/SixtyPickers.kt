@@ -70,7 +70,11 @@ fun SixtyDatePickerDialog(
     initialDateKey: String?,
     onDismiss: () -> Unit,
     onConfirm: (String) -> Unit,
-    onClear: (() -> Unit)? = null
+    onClear: (() -> Unit)? = null,
+    title: String = "Select due date",
+    minDateKey: String? = null,
+    showShortcuts: Boolean = true,
+    clearLabel: String = "Clear"
 ) {
     val colors = SixtyTheme.colors
     val context = LocalContext.current
@@ -79,8 +83,10 @@ fun SixtyDatePickerDialog(
     val tomorrowKey = remember(todayKey) { DateUtils.plusDaysKey(todayKey, 1) }
     val nextWeekKey = remember(todayKey) { DateUtils.plusDaysKey(todayKey, 7) }
 
-    var selectedKey by remember(initialDateKey) {
-        mutableStateOf(initialDateKey?.takeIf { it.isNotBlank() } ?: todayKey)
+    var selectedKey by remember(initialDateKey, minDateKey) {
+        val raw = initialDateKey?.takeIf { it.isNotBlank() } ?: minDateKey ?: todayKey
+        val clamped = if (!minDateKey.isNullOrBlank() && raw < minDateKey) minDateKey else raw
+        mutableStateOf(clamped)
     }
     var displayedMonth by remember(selectedKey) {
         mutableStateOf(DateUtils.yearMonthFromKey(selectedKey))
@@ -128,7 +134,7 @@ fun SixtyDatePickerDialog(
                     }
                     Column {
                         Text(
-                            text = "Select due date",
+                            text = title,
                             style = MaterialTheme.typography.titleMedium.copy(
                                 fontWeight = FontWeight.Bold,
                                 color = colors.ink
@@ -146,43 +152,45 @@ fun SixtyDatePickerDialog(
                 }
 
                 // Quick shortcut pills
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    PickerShortcutPill(
-                        label = "Today",
-                        selected = selectedKey == todayKey,
-                        onClick = {
-                            selectedKey = todayKey
-                            displayedMonth = DateUtils.yearMonthFromKey(todayKey)
-                        },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("date_picker_today")
-                    )
-                    PickerShortcutPill(
-                        label = "Tomorrow",
-                        selected = selectedKey == tomorrowKey,
-                        onClick = {
-                            selectedKey = tomorrowKey
-                            displayedMonth = DateUtils.yearMonthFromKey(tomorrowKey)
-                        },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("date_picker_tomorrow")
-                    )
-                    PickerShortcutPill(
-                        label = "Next week",
-                        selected = selectedKey == nextWeekKey,
-                        onClick = {
-                            selectedKey = nextWeekKey
-                            displayedMonth = DateUtils.yearMonthFromKey(nextWeekKey)
-                        },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("date_picker_next_week")
-                    )
+                if (showShortcuts) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        PickerShortcutPill(
+                            label = "Today",
+                            selected = selectedKey == todayKey,
+                            onClick = {
+                                selectedKey = todayKey
+                                displayedMonth = DateUtils.yearMonthFromKey(todayKey)
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("date_picker_today")
+                        )
+                        PickerShortcutPill(
+                            label = "Tomorrow",
+                            selected = selectedKey == tomorrowKey,
+                            onClick = {
+                                selectedKey = tomorrowKey
+                                displayedMonth = DateUtils.yearMonthFromKey(tomorrowKey)
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("date_picker_tomorrow")
+                        )
+                        PickerShortcutPill(
+                            label = "Next week",
+                            selected = selectedKey == nextWeekKey,
+                            onClick = {
+                                selectedKey = nextWeekKey
+                                displayedMonth = DateUtils.yearMonthFromKey(nextWeekKey)
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("date_picker_next_week")
+                        )
+                    }
                 }
 
                 // Embedded calendar card matching CalendarScreen
@@ -261,6 +269,7 @@ fun SixtyDatePickerDialog(
                             ) {
                                 week.forEach { cell ->
                                     val isSelected = cell.dateKey == selectedKey
+                                    val isBeforeMin = !minDateKey.isNullOrBlank() && cell.dateKey < minDateKey
                                     val circleColor by animateColorAsState(
                                         targetValue = if (isSelected) colors.cobalt else Color.Transparent,
                                         animationSpec = tween(150),
@@ -273,6 +282,7 @@ fun SixtyDatePickerDialog(
                                             .height(40.dp)
                                             .clip(RoundedCornerShape(10.dp))
                                             .clickable(
+                                                enabled = !isBeforeMin,
                                                 interactionSource = remember { MutableInteractionSource() },
                                                 indication = ripple(bounded = true, color = colors.cobalt),
                                                 role = Role.Button,
@@ -308,6 +318,7 @@ fun SixtyDatePickerDialog(
                                                 style = MaterialTheme.typography.bodySmall.copy(
                                                     color = when {
                                                         isSelected -> Color.White
+                                                        isBeforeMin -> colors.subtleInk.copy(alpha = 0.45f)
                                                         !cell.isCurrentMonth -> colors.subtleInk
                                                         cell.isToday -> colors.cobalt
                                                         else -> colors.ink
@@ -336,7 +347,7 @@ fun SixtyDatePickerDialog(
                             onClick = onClear,
                             modifier = Modifier.testTag("date_picker_clear")
                         ) {
-                            Text("Clear", color = colors.ragRedDot, fontWeight = FontWeight.SemiBold)
+                            Text(clearLabel, color = colors.ragRedDot, fontWeight = FontWeight.SemiBold)
                         }
                     } else {
                         Spacer(modifier = Modifier.width(8.dp))

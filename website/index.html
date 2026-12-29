@@ -92,6 +92,7 @@
                 <span class="chip active">All</span>
                 <span class="chip">Today</span>
                 <span class="chip">High</span>
+                <span class="chip display-chip">Display ▾</span>
               </div>
               <div class="phone-journal-card">
                 <div class="journal-dot">✦</div>
@@ -125,8 +126,8 @@
       <div class="container pillars-grid">
         <article class="pillar-card">
           <div class="pillar-icon rose">✓</div>
-          <h2>60-Second Daily Planning</h2>
-          <p>Neutral-by-default tasks, optional pastel Red/Amber/Green flags, drag-and-drop sorting, and quick swipe actions.</p>
+          <h2>List &amp; Board Planning</h2>
+          <p>Switch effortlessly between List and Kanban Board views, drag tasks across columns, flag priorities softly, and press-and-hold headers to reorder or rename categories.</p>
         </article>
         <article class="pillar-card">
           <div class="pillar-icon teal">✦</div>
@@ -156,18 +157,18 @@
             <div class="story-copy">
               <span class="story-num">01</span>
               <h3>Plan calmly, organize fast</h3>
-              <p>Keep today uncluttered with clean neutral rows by default, or highlight what matters most with soft pastel Red, Amber, and Green flags. Reorder tasks and categories with drag-and-drop drop lines, safely reassign removed categories to <em>Unassigned</em>, and add subtasks, notes, or recurring rules in seconds.</p>
+              <p>Keep today uncluttered with clean neutral rows by default, or highlight what matters most with soft pastel Red, Amber, and Green flags. Add subtasks, notes, and repeating rules with an optional <strong>Repeat ends</strong> date picker—monthly tasks set for the 31st always snap back cleanly after shorter months.</p>
               <div class="feature-chips">
                 <span>Drag &amp; Drop</span>
-                <span>Subtasks &amp; Recurrence</span>
+                <span>Repeat End Dates</span>
                 <span>Custom Swipes</span>
               </div>
             </div>
-            <button class="story-visual" type="button" data-lightbox-src="story-tasks" data-lightbox-caption="Task Detail & Categories — subtasks, neutral default priority, pastel RAG flags, and recurring schedules.">
+            <button class="story-visual" type="button" data-lightbox-src="story-tasks" data-lightbox-caption="Task Detail & Categories — subtasks, neutral default priority, pastel RAG flags, and recurring schedules with optional end dates.">
               <div class="mock-card">
                 <div class="mock-bar">
-                  <strong>Prepare weekend trip</strong>
-                  <span class="pill-soft">Unassigned</span>
+                  <strong>Pay rent</strong>
+                  <span class="pill-soft">Bills</span>
                 </div>
                 <div class="mock-rag-row">
                   <span class="rag-pill selected">None</span>
@@ -175,18 +176,54 @@
                   <span class="rag-pill amber">Med</span>
                   <span class="rag-pill green">Low</span>
                 </div>
-                <div class="mock-subtask done">✓ Check train times</div>
-                <div class="mock-subtask">○ Pack camera charger</div>
-                <div class="mock-subtask">○ Download offline map</div>
-                <div class="mock-meta">Repeats: Never · Reminder: Off</div>
+                <div class="mock-subtask done">✓ Confirm bank transfer</div>
+                <div class="mock-subtask">○ Save monthly receipt</div>
+                <div class="mock-meta">Repeats: Monthly · Ends Dec 31, 2027</div>
               </div>
             </button>
           </article>
 
-          <!-- Story 2 -->
+          <!-- Story 2: Board View & Display Sheet -->
           <article class="story-row reverse">
             <div class="story-copy">
               <span class="story-num">02</span>
+              <h3>Switch seamlessly to Board view</h3>
+              <p>Tap <strong>Display</strong> to toggle between List and Kanban Board layouts, group columns by Category, Priority, or Due Date, sort tasks, and filter deadlines. Drag task cards between columns, create new categories right from the board's trailing column, or press and hold any category header to drag-reorder and rename inline—no three-dot clutter.</p>
+              <div class="feature-chips">
+                <span>List &amp; Board Toggle</span>
+                <span>Grouping &amp; Sorting</span>
+                <span>Press &amp; Hold Reorder</span>
+              </div>
+            </div>
+            <button class="story-visual" type="button" data-lightbox-src="story-board" data-lightbox-caption="Kanban Board View & Display Sheet — drag task cards across columns, add categories inline, and press and hold headers to reorder or rename.">
+              <div class="mock-card">
+                <div class="mock-bar">
+                  <strong>Board · By Category</strong>
+                  <span class="pill-soft">Display</span>
+                </div>
+                <div class="mini-board">
+                  <div class="mini-col">
+                    <div class="mini-col-head"><span>Work</span><small>2</small></div>
+                    <div class="mini-col-card red">Send Q4 recap</div>
+                    <div class="mini-col-card">Prep sync notes</div>
+                  </div>
+                  <div class="mini-col">
+                    <div class="mini-col-head"><span>Home</span><small>1</small></div>
+                    <div class="mini-col-card green">Water plants</div>
+                  </div>
+                  <div class="mini-col add-col">
+                    <span>+ New category</span>
+                  </div>
+                </div>
+                <div class="mock-meta">Hold header to reorder &amp; rename · Drag cards to move</div>
+              </div>
+            </button>
+          </article>
+
+          <!-- Story 3 -->
+          <article class="story-row">
+            <div class="story-copy">
+              <span class="story-num">03</span>
               <h3>Two warm thankful notes a day</h3>
               <p>The Gratitude Journal stays off until you choose to enable it. When you open it, two warm <strong>01</strong> and <strong>02</strong> keepsake stationery cards invite you to capture small moments, tinted softly by your chosen mood with gentle one-tap starter prompts and a daily streak badge.</p>
               <div class="mood-dots" aria-label="Six mood accents">
@@ -227,10 +264,10 @@
             </button>
           </article>
 
-          <!-- Story 3 -->
-          <article class="story-row">
+          <!-- Story 4 -->
+          <article class="story-row reverse">
             <div class="story-copy">
-              <span class="story-num">03</span>
+              <span class="story-num">04</span>
               <h3>Watch your month unfold—no spoilers</h3>
               <p>Every month begins as a quiet blank parchment canvas. Each saved entry sends your words settling into the artwork, revealing layers gradually from sky to foreground. Once today is saved, the note cards tuck away behind a compact banner so your painting takes center stage—tap any history item to edit inline or pinch to zoom full-screen.</p>
               <div class="feature-chips">
@@ -269,23 +306,31 @@
             </button>
           </article>
 
-          <!-- Story 4 -->
-          <article class="story-row reverse">
+          <!-- Story 5 -->
+          <article class="story-row">
             <div class="story-copy">
-              <span class="story-num">04</span>
-              <h3>Calendar, streaks &amp; glanceable progress</h3>
-              <p>Plan ahead with a clean Monday-start monthly calendar. Check your gentle momentum inside Weekly Activity with XP levels, completion bars, priority and category breakdowns, streak badges, and a live mini preview of this month's painting right under your Streak card—plus a home screen widget for quick check-offs.</p>
+              <span class="story-num">05</span>
+              <h3>Calendar previews, streaks &amp; progress</h3>
+              <p>Every recurring task automatically shows future read-only previews on its exact calendar dates—complete one occurrence (like Dec 31) and the next (Jan 31) takes over in your list. Select any day to see Upcoming tasks from that date forward, and track gentle momentum inside Weekly Activity and the home screen widget.</p>
               <div class="feature-chips">
-                <span>Monday-Start Calendar</span>
+                <span>Recurring Previews</span>
+                <span>Selected-Date Upcoming</span>
                 <span>Weekly Activity</span>
-                <span>Android Widget</span>
               </div>
             </div>
-            <button class="story-visual" type="button" data-lightbox-src="story-activity" data-lightbox-caption="Weekly Activity — Streak hero, live mini Gratitude Journal painting preview, and weekly completion chart.">
+            <button class="story-visual" type="button" data-lightbox-src="story-activity" data-lightbox-caption="Calendar & Weekly Activity — future recurring previews with soft dashed borders, selected-date-forward Upcoming list, and painting preview.">
               <div class="mock-card">
                 <div class="mock-bar">
-                  <strong>Weekly Activity</strong>
-                  <span class="pill-soft">Lv 4</span>
+                  <strong>Upcoming · Jan 31</strong>
+                  <span class="pill-soft">Monthly</span>
+                </div>
+                <div class="mock-preview-row">
+                  <span class="repeat-badge">↻</span>
+                  <div>
+                    <strong>Pay rent</strong>
+                    <small>Monthly · Preview</small>
+                  </div>
+                  <span class="pill-soft">Mo</span>
                 </div>
                 <div class="activity-journal-preview">
                   <div>
@@ -300,23 +345,14 @@
                     <span class="band hill-a"></span>
                   </div>
                 </div>
-                <div class="bar-chart" aria-hidden="true">
-                  <span style="height:42%"></span>
-                  <span style="height:75%"></span>
-                  <span style="height:58%"></span>
-                  <span style="height:90%"></span>
-                  <span style="height:64%"></span>
-                  <span style="height:36%"></span>
-                  <span style="height:82%" class="today"></span>
-                </div>
               </div>
             </button>
           </article>
 
-          <!-- Story 5 -->
-          <article class="story-row">
+          <!-- Story 6 -->
+          <article class="story-row reverse">
             <div class="story-copy">
-              <span class="story-num">05</span>
+              <span class="story-num">06</span>
               <h3>Your reminders, your rules, your data</h3>
               <p>Both local push reminders and the Gratitude Journal stay off until you opt in. When enabled, your daily journal reminder and time picker sit neatly under Local Push Reminders in Hub. Switch Light, Dark, or System themes anytime, customize swipe gestures, and export or restore your entire database—including journal moods—as JSON.</p>
               <div class="feature-chips">
@@ -421,8 +457,16 @@
             <p>Yes. Once today's entry is saved, the editor tucks away so your painting takes center stage—your saved history stays right underneath. Tap any day to slide the editor back open inline.</p>
           </details>
           <details class="faq-item">
+            <summary>How do I switch between List and Board views or reorder categories?</summary>
+            <p>Tap the Display pill on Home to switch between List and Board views, change grouping (Category, Priority, or Due date), sorting, and deadline filters. In Board view, press and hold any category header to open the Reorder categories sheet where you can drag to reorder, edit category names inline, or jump straight to a column.</p>
+          </details>
+          <details class="faq-item">
+            <summary>How do repeating tasks appear on Calendar?</summary>
+            <p>Recurring tasks stay tidy as a single active item in your list while future occurrences appear as subtle read-only previews on Calendar and in Upcoming from your selected date forward. Completing the current occurrence automatically promotes the next one, preserves month-end dates (like Dec 31 → Jan 31 → Feb 28 → Mar 31), and stops cleanly after any optional Repeat ends date.</p>
+          </details>
+          <details class="faq-item">
             <summary>Is my data backed up or shared?</summary>
-            <p>All data lives locally on your phone with no required account or ads. You can manually export and import a full JSON backup whenever you want—including tasks, categories, preferences, and journal moods.</p>
+            <p>All data lives locally on your phone with no required account or ads. You can manually export and import a full JSON backup whenever you want—including tasks, repeat end dates, categories, display preferences, and journal moods.</p>
           </details>
         </div>
       </div>
