@@ -212,8 +212,10 @@ class GoogleCalendarSyncTest {
                 )
             }
         }
-        composeTestRule.onNodeWithTag("hub_screen_root")
-            .performScrollToNode(hasTestTag("hub_gcal_connect_button"))
+        composeTestRule.onNodeWithTag("hub_row_gcal")
+            .assertIsDisplayed()
+            .performClick()
+        composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("hub_gcal_connect_button")
             .assertIsDisplayed()
             .performClick()
@@ -247,10 +249,13 @@ class GoogleCalendarSyncTest {
                 )
             }
         }
-        composeTestRule.onNodeWithTag("hub_screen_root")
-            .performScrollToNode(hasTestTag("hub_gcal_card"))
+        composeTestRule.onNodeWithTag("hub_row_gcal")
+            .assertIsDisplayed()
+            .performClick()
+        composeTestRule.waitForIdle()
         composeTestRule.onNodeWithText("sydue.user@example.com").assertIsDisplayed()
-        composeTestRule.onNodeWithText("2 pending").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("hub_gcal_status_pill").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("hub_gcal_card").assertIsDisplayed()
         composeTestRule.onNodeWithTag("hub_gcal_sync_now_button").performClick()
         assertEquals(1, syncClicks)
 

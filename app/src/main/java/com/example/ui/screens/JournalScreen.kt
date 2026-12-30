@@ -6,27 +6,25 @@ import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -34,21 +32,18 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.rounded.FormatListBulleted
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -59,6 +54,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -66,7 +62,6 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -76,34 +71,34 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.example.data.DateUtils
-import com.example.data.JournalMood
+import com.example.data.JournalEntryEntity
 import com.example.ui.HomeUiState
+import com.example.ui.components.GratitudeConstellationEngine
+import com.example.ui.components.GratitudeSkyCanvas
+import com.example.ui.components.GratitudeSkyMode
+import com.example.ui.components.JournalEntriesSheet
 import com.example.ui.components.JournalMoodRow
 import com.example.ui.components.KeepsakeEntryCard
-import com.example.ui.components.LayerMilestoneStrip
-import com.example.ui.components.MonthlyLandscape
-import com.example.ui.components.MonthlyLandscapeCanvas
+import com.example.ui.components.StarMemoryDetailCard
 import com.example.ui.components.StarterPromptChipsRow
 import com.example.ui.components.WordSettlingOverlay
-import com.example.ui.components.computeLayerRevealPlan
 import com.example.ui.components.extractHighlightWords
 import com.example.ui.components.isReduceMotionEnabled
-import com.example.ui.components.journalMoodIcon
-import com.example.ui.components.landscapeBlueprintFor
 import com.example.ui.theme.SixtyTheme
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import androidx.compose.ui.res.stringResource
-import com.example.R
-import java.util.Locale
+
+private val SkyDeepBackdrop = Color(0xFF080C1C)
+private val SkyGlassFill = Color(0xFF0C1229).copy(alpha = 0.62f)
+private val SkyGlassBorder = Color.White.copy(alpha = 0.18f)
+private val SkyTextPrimary = Color(0xFFF6F8FE)
+private val SkyTextSecondary = Color(0xFFBDC7E3)
 
 @Composable
 fun JournalScreen(
@@ -112,30 +107,46 @@ fun JournalScreen(
     onSaveEntry: (dateKey: String, itemOne: String, itemTwo: String) -> Unit,
     onDeleteEntry: (dateKey: String) -> Unit,
     modifier: Modifier = Modifier,
+    showBackButton: Boolean = false,
     onSaveEntryWithMood: ((dateKey: String, itemOne: String, itemTwo: String, mood: String?) -> Unit)? = null
 ) {
-    BackHandler(onBack = onBack)
     val colors = SixtyTheme.colors
     val context = LocalContext.current
+    val density = LocalDensity.current
     val reduceMotion = remember { isReduceMotionEnabled(context) }
-    val listState = rememberLazyListState()
-    val coroutineScope = rememberCoroutineScope()
     val todayKey = remember { DateUtils.todayKey() }
     val currentMonth = remember(todayKey) { DateUtils.yearMonthFromKey(todayKey) }
+    val isImeVisible = WindowInsets.ime.getBottom(density) > 0
 
     var editingDateKey by remember { mutableStateOf(todayKey) }
     var isEditingEntry by remember { mutableStateOf(false) }
-    var visibleMonth by remember { mutableStateOf(currentMonth) }
-    var showFullScreenArt by remember { mutableStateOf(false) }
+    var composerDismissedForSession by remember { mutableStateOf(false) }
+    var selectedStarDateKey by remember { mutableStateOf<String?>(null) }
+    var showEntriesSheet by remember { mutableStateOf(false) }
+    var pendingDeleteEntry by remember { mutableStateOf<JournalEntryEntity?>(null) }
     var activeCardIndex by remember { mutableIntStateOf(0) }
     var settlingWords by remember { mutableStateOf<List<String>>(emptyList()) }
     var savedBannerText by remember { mutableStateOf<String?>(null) }
 
+    // Interactive pinch-to-zoom & pan transform for the full-screen galaxy
+    var skyScale by remember { mutableFloatStateOf(1f) }
+    var skyOffset by remember { mutableStateOf(Offset.Zero) }
+
     val todayEntry = state.journalEntryFor(todayKey)
     val hasTodayEntry = todayEntry != null && (todayEntry.itemOne.isNotBlank() || todayEntry.itemTwo.isNotBlank())
-    val isCurrentMonth = visibleMonth == currentMonth
-    val showComposer = isEditingEntry || (isCurrentMonth && !hasTodayEntry)
-    val showCompactSavedBanner = !showComposer && ((isCurrentMonth && hasTodayEntry) || savedBannerText != null)
+
+    // Transparent composer opens on entry when today has no gratitude note yet (unless dismissed) or when editing
+    val showComposer = isEditingEntry || (!hasTodayEntry && !composerDismissedForSession)
+
+    BackHandler {
+        when {
+            isEditingEntry -> {
+                isEditingEntry = false
+                editingDateKey = todayKey
+            }
+            else -> onBack()
+        }
+    }
 
     val existingEntry = state.journalEntryFor(editingDateKey)
     var itemOne by remember(editingDateKey) { mutableStateOf(existingEntry?.itemOne ?: "") }
@@ -150,16 +161,15 @@ fun JournalScreen(
 
     LaunchedEffect(savedBannerText) {
         if (savedBannerText != null) {
-            delay(2800L)
+            delay(3200L)
             savedBannerText = null
         }
     }
 
-    val bannerMood = if (isCurrentMonth) todayEntry?.moodEnum else existingEntry?.moodEnum
     val accentTargetColor = if (showComposer) {
         selectedMood?.let { Color(it.accentHex) } ?: colors.cobalt
     } else {
-        bannerMood?.let { Color(it.accentHex) } ?: colors.cobalt
+        todayEntry?.moodEnum?.let { Color(it.accentHex) } ?: colors.cobalt
     }
     val accentColor by animateColorAsState(
         targetValue = accentTargetColor,
@@ -167,33 +177,34 @@ fun JournalScreen(
         label = "journalAccent"
     )
 
-    val panelEnter: EnterTransition = if (reduceMotion) {
+    val overlayEnter: EnterTransition = if (reduceMotion) {
         EnterTransition.None
     } else {
-        expandVertically(animationSpec = tween(280), expandFrom = Alignment.Top) + fadeIn(tween(220))
+        fadeIn(tween(260)) + scaleIn(tween(260), initialScale = 0.96f)
     }
-    val panelExit: ExitTransition = if (reduceMotion) {
+    val overlayExit: ExitTransition = if (reduceMotion) {
         ExitTransition.None
     } else {
-        shrinkVertically(animationSpec = tween(260), shrinkTowards = Alignment.Top) + fadeOut(tween(180))
+        fadeOut(tween(340)) + scaleOut(tween(340), targetScale = 0.95f)
     }
 
-    val monthPrefix = remember(visibleMonth) {
-        "%04d-%02d".format(Locale.US, visibleMonth.year, visibleMonth.monthValue)
+    val allEntriesSorted = remember(state.journalEntries) {
+        state.journalEntries
+            .filter { it.itemOne.isNotBlank() || it.itemTwo.isNotBlank() }
+            .sortedByDescending { it.dateKey }
     }
-    val monthEntries = remember(state.journalEntries, monthPrefix) {
-        state.journalEntriesForMonth(monthPrefix).sortedByDescending { it.dateKey }
+    val allTimeFilledCount = allEntriesSorted.size
+
+    val skyLayout = remember(state.journalEntries, currentMonth) {
+        GratitudeConstellationEngine.buildLayout(
+            entries = state.journalEntries,
+            mode = GratitudeSkyMode.ALL_TIME,
+            monthValue = currentMonth.monthValue,
+            daysInMonth = currentMonth.lengthOfMonth()
+        )
     }
-    val monthlyLandscape = remember(visibleMonth) {
-        MonthlyLandscape.forMonth(visibleMonth.monthValue)
-    }
-    val blueprint = remember(visibleMonth) {
-        landscapeBlueprintFor(visibleMonth.monthValue)
-    }
-    val daysInMonth = visibleMonth.lengthOfMonth()
-    val filledDaysCount = monthEntries.count { it.itemOne.isNotBlank() || it.itemTwo.isNotBlank() }
-    val revealPlan = remember(blueprint, filledDaysCount, daysInMonth) {
-        computeLayerRevealPlan(blueprint, filledDaysCount, daysInMonth)
+    val selectedStar = remember(skyLayout, selectedStarDateKey) {
+        selectedStarDateKey?.let { key -> skyLayout.stars.firstOrNull { it.entry.dateKey == key } }
     }
 
     val editingDateLabel = remember(editingDateKey, todayKey) {
@@ -223,685 +234,547 @@ fun JournalScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(colors.canvas)
-            .windowInsetsPadding(WindowInsets.statusBars)
-            .windowInsetsPadding(WindowInsets.navigationBars)
-            .testTag("journal_screen_root"),
-        contentAlignment = Alignment.TopCenter
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .widthIn(max = 680.dp)
-        ) {
-            // Top bar
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Surface(
-                    shape = CircleShape,
-                    color = colors.card,
-                    border = BorderStroke(1.dp, colors.pillBorder)
-                ) {
-                    IconButton(
-                        onClick = onBack,
-                        modifier = Modifier.testTag("journal_back_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "Back",
-                            tint = colors.ink
+            .background(SkyDeepBackdrop)
+            .pointerInput(Unit) {
+                detectTransformGestures { _, pan, zoom, _ ->
+                    val newScale = (skyScale * zoom).coerceIn(1f, 4f)
+                    val maxOffsetX = (newScale - 1f) * size.width * 0.45f
+                    val maxOffsetY = (newScale - 1f) * size.height * 0.45f
+                    skyScale = newScale
+                    skyOffset = if (newScale <= 1.02f) {
+                        Offset.Zero
+                    } else {
+                        Offset(
+                            x = (skyOffset.x + pan.x).coerceIn(-maxOffsetX, maxOffsetX),
+                            y = (skyOffset.y + pan.y).coerceIn(-maxOffsetY, maxOffsetY)
                         )
                     }
                 }
-                Text(
-                    text = stringResource(R.string.journal_title),
-                    style = MaterialTheme.typography.titleLarge.copy(
-                        fontWeight = FontWeight.Bold,
-                        color = colors.ink
-                    )
-                )
-                if (!isCurrentMonth || (isEditingEntry && editingDateKey != todayKey)) {
-                    TextButton(
-                        onClick = {
-                            editingDateKey = todayKey
-                            isEditingEntry = false
-                            visibleMonth = currentMonth
-                        },
-                        modifier = Modifier.testTag("journal_today_button")
-                    ) {
-                        Text("Today", color = accentColor, fontWeight = FontWeight.SemiBold)
+            }
+            .testTag("journal_screen_root")
+    ) {
+        // Layer 0: Full-bleed interactive Constellation / Spiral Galaxy canvas
+        GratitudeSkyCanvas(
+            layout = skyLayout,
+            selectedDateKey = selectedStarDateKey,
+            reduceMotion = reduceMotion,
+            onStarTapped = { tapped ->
+                if (!showComposer) {
+                    selectedStarDateKey = if (selectedStarDateKey == tapped.entry.dateKey) {
+                        null
+                    } else {
+                        tapped.entry.dateKey
                     }
-                } else {
-                    Spacer(modifier = Modifier.width(48.dp))
+                }
+            },
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag("journal_word_art_canvas")
+                .graphicsLayer {
+                    scaleX = skyScale
+                    scaleY = skyScale
+                    translationX = skyOffset.x
+                    translationY = skyOffset.y
+                }
+        )
+
+        // Layer 1: Top Floating HUD (compact translucent pills)
+        Column(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .widthIn(max = 680.dp)
+                .windowInsetsPadding(WindowInsets.statusBars)
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                if (showBackButton) {
+                    Surface(
+                        shape = CircleShape,
+                        color = SkyGlassFill,
+                        border = BorderStroke(1.dp, SkyGlassBorder)
+                    ) {
+                        IconButton(
+                            onClick = onBack,
+                            modifier = Modifier.testTag("journal_back_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = "Back",
+                                tint = SkyTextPrimary
+                            )
+                        }
+                    }
+                }
+
+                // Compact all-time galaxy title, tier, star count, and streak pill
+                Surface(
+                    shape = RoundedCornerShape(22.dp),
+                    color = SkyGlassFill,
+                    border = BorderStroke(1.dp, SkyGlassBorder),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 9.dp),
+                        horizontalAlignment = Alignment.Start,
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.AutoAwesome,
+                                contentDescription = null,
+                                tint = Color(0xFFFFE5A6),
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Text(
+                                text = "Gratitude Galaxy",
+                                style = MaterialTheme.typography.titleSmall.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    color = SkyTextPrimary
+                                ),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.testTag("journal_month_title")
+                            )
+                            if (state.journalStreakDays > 0) {
+                                JournalStreakPill(
+                                    streakDays = state.journalStreakDays,
+                                    accentColor = accentColor,
+                                    darkSurface = true
+                                )
+                            }
+                        }
+                        Text(
+                            text = "${skyLayout.galaxyTierLabel} • ${skyLayout.stars.size} ${if (skyLayout.stars.size == 1) "star" else "stars"} • ${skyLayout.totalWordsCount} words",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                color = SkyTextSecondary,
+                                fontFeatureSettings = "tnum"
+                            ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.testTag("journal_layer_stage_label")
+                        )
+                    }
+                }
+
+                Surface(
+                    shape = CircleShape,
+                    color = SkyGlassFill,
+                    border = BorderStroke(1.dp, SkyGlassBorder),
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .clip(CircleShape)
+                        .clickable { showEntriesSheet = true }
+                        .testTag("journal_entries_button")
+                ) {
+                    Box(
+                        modifier = Modifier.size(48.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.FormatListBulleted,
+                            contentDescription = "Entries drawer",
+                            tint = SkyTextPrimary,
+                            modifier = Modifier.size(21.dp)
+                        )
+                    }
                 }
             }
 
-            LazyColumn(
-                state = listState,
+            if (skyScale > 1.05f && !showComposer) {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = SkyGlassFill,
+                    border = BorderStroke(1.dp, SkyGlassBorder),
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .clip(RoundedCornerShape(16.dp))
+                        .clickable {
+                            skyScale = 1f
+                            skyOffset = Offset.Zero
+                        }
+                        .testTag("journal_fullscreen_reset_zoom")
+                ) {
+                    Text(
+                        text = "Reset zoom",
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            color = Color(0xFFFFF3D6),
+                            fontWeight = FontWeight.SemiBold
+                        ),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                    )
+                }
+            }
+
+            // Transient confirmation pill shown right after saving as the overlay fades away
+            AnimatedVisibility(
+                visible = !showComposer && savedBannerText != null,
+                enter = overlayEnter,
+                exit = overlayExit
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = Color(0xCC111834),
+                    border = BorderStroke(1.dp, accentColor.copy(alpha = 0.55f)),
+                    modifier = Modifier.testTag("journal_compact_saved_banner")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Check,
+                            contentDescription = null,
+                            tint = Color(0xFFFFF3D6),
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = savedBannerText ?: "Star lit",
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                color = SkyTextPrimary,
+                                fontWeight = FontWeight.SemiBold
+                            ),
+                            modifier = Modifier.testTag("journal_saved_banner_title")
+                        )
+                    }
+                }
+            }
+        }
+
+        // Layer 2: Transparent readable gratitude composer overlay (fades away on save)
+        AnimatedVisibility(
+            visible = showComposer,
+            enter = overlayEnter,
+            exit = overlayExit,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .widthIn(max = 640.dp)
+                .windowInsetsPadding(WindowInsets.navigationBars)
+                .imePadding()
+                .padding(
+                    start = 16.dp,
+                    end = 16.dp,
+                    bottom = if (isImeVisible) 12.dp else 94.dp,
+                    top = 92.dp
+                )
+        ) {
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f),
-                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 36.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                    .verticalScroll(rememberScrollState())
+                    .testTag("journal_entry_editor"),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                // Progressive painting hero + collapsible inline keepsake composer / compact saved banner
-                item(key = "journal_hero_stack") {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        AnimatedVisibility(
-                            visible = showComposer,
-                            enter = panelEnter,
-                            exit = panelExit
-                        ) {
-                            Surface(
-                                shape = RoundedCornerShape(24.dp),
-                                color = colors.card,
-                                border = BorderStroke(1.dp, accentColor.copy(alpha = 0.22f)),
-                                shadowElevation = 2.dp,
-                                modifier = Modifier
-                                    .padding(bottom = 14.dp)
-                                    .testTag("journal_entry_editor")
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(16.dp),
-                                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                                ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween
-                                    ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            modifier = Modifier.weight(1f)
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.AutoAwesome,
-                                                contentDescription = null,
-                                                tint = accentColor,
-                                                modifier = Modifier.size(19.dp)
-                                            )
-                                            Spacer(modifier = Modifier.width(8.dp))
-                                            Column {
-                                                Text(
-                                                    text = if (editingDateKey == todayKey) {
-                                                        "Today's two thankful notes"
-                                                    } else {
-                                                        "Notes for $editingDateLabel"
-                                                    },
-                                                    style = MaterialTheme.typography.titleMedium.copy(
-                                                        fontWeight = FontWeight.Bold,
-                                                        color = colors.ink
-                                                    )
-                                                )
-                                                Text(
-                                                    text = if (existingEntry != null) {
-                                                        "Saved for $editingDateLabel • Update below"
-                                                    } else {
-                                                        "Adds a touch of colour to ${monthlyLandscape.displayName}"
-                                                    },
-                                                    style = MaterialTheme.typography.bodySmall.copy(color = colors.mutedInk)
-                                                )
-                                            }
-                                        }
-
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            if (state.journalStreakDays > 0) {
-                                                JournalStreakPill(
-                                                    streakDays = state.journalStreakDays,
-                                                    accentColor = accentColor
-                                                )
-                                            }
-                                            if (existingEntry != null) {
-                                                IconButton(
-                                                    onClick = {
-                                                        val deletedDate = editingDateKey
-                                                        onDeleteEntry(deletedDate)
-                                                        isEditingEntry = false
-                                                        editingDateKey = todayKey
-                                                        savedBannerText = null
-                                                    },
-                                                    modifier = Modifier.testTag("journal_delete_entry_button")
-                                                ) {
-                                                    Icon(
-                                                        imageVector = Icons.Rounded.DeleteOutline,
-                                                        contentDescription = "Delete entry",
-                                                        tint = colors.mutedInk,
-                                                        modifier = Modifier.size(20.dp)
-                                                    )
-                                                }
-                                            }
-                                            if (isEditingEntry) {
-                                                IconButton(
-                                                    onClick = {
-                                                        isEditingEntry = false
-                                                        editingDateKey = todayKey
-                                                    },
-                                                    modifier = Modifier.testTag("journal_cancel_edit_button")
-                                                ) {
-                                                    Icon(
-                                                        imageVector = Icons.Rounded.Close,
-                                                        contentDescription = "Cancel editing",
-                                                        tint = colors.mutedInk,
-                                                        modifier = Modifier.size(20.dp)
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-
-                                    // Mood tint selector
-                                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        Text(
-                                            text = "How did today feel?",
-                                            style = MaterialTheme.typography.labelSmall.copy(color = colors.mutedInk)
-                                        )
-                                        JournalMoodRow(
-                                            selectedMood = selectedMood,
-                                            onSelectMood = { selectedMood = it }
-                                        )
-                                    }
-
-                                    // Two warm keepsake stationery cards
-                                    KeepsakeEntryCard(
-                                        indexLabel = "01",
-                                        promptLabel = "A small moment of warmth",
-                                        placeholder = "Morning sunlight through the window…",
-                                        value = itemOne,
-                                        onValueChange = { itemOne = it },
-                                        accentColor = accentColor,
-                                        inputTestTag = "journal_item_one_input",
-                                        onFocused = { activeCardIndex = 0 }
-                                    )
-
-                                    KeepsakeEntryCard(
-                                        indexLabel = "02",
-                                        promptLabel = "Someone or something I appreciate",
-                                        placeholder = "A kind message from a friend…",
-                                        value = itemTwo,
-                                        onValueChange = { itemTwo = it },
-                                        accentColor = accentColor,
-                                        inputTestTag = "journal_item_two_input",
-                                        onFocused = { activeCardIndex = 1 }
-                                    )
-
-                                    // One-tap starter prompt sparks
-                                    StarterPromptChipsRow(
-                                        onPickPrompt = ::applyStarterPrompt,
-                                        accentColor = accentColor
-                                    )
-
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.End
-                                    ) {
-                                        if (isEditingEntry) {
-                                            TextButton(
-                                                onClick = {
-                                                    isEditingEntry = false
-                                                    editingDateKey = todayKey
-                                                },
-                                                modifier = Modifier
-                                                    .padding(end = 6.dp)
-                                                    .testTag("journal_cancel_edit_text_button")
-                                            ) {
-                                                Text(
-                                                    text = "Cancel",
-                                                    color = colors.mutedInk,
-                                                    fontWeight = FontWeight.Medium
-                                                )
-                                            }
-                                        }
-
-                                        Button(
-                                            onClick = {
-                                                val highlight = extractHighlightWords(itemOne, itemTwo, maxWords = 6)
-                                                if (onSaveEntryWithMood != null) {
-                                                    onSaveEntryWithMood(editingDateKey, itemOne, itemTwo, selectedMood?.dbValue)
-                                                } else {
-                                                    onSaveEntry(editingDateKey, itemOne, itemTwo)
-                                                }
-                                                val targetFilled = if (existingEntry == null && editingDateKey.startsWith(monthPrefix)) {
-                                                    filledDaysCount + 1
-                                                } else {
-                                                    filledDaysCount.coerceAtLeast(1)
-                                                }
-                                                val nextPlan = computeLayerRevealPlan(blueprint, targetFilled, daysInMonth)
-                                                savedBannerText = if (nextPlan.isComplete) {
-                                                    "Added • Painting complete!"
-                                                } else {
-                                                    "Added to ${nextPlan.activeStageLabel} layer"
-                                                }
-                                                isEditingEntry = false
-                                                editingDateKey = todayKey
-                                                settlingWords = highlight
-                                                coroutineScope.launch {
-                                                    listState.animateScrollToItem(0)
-                                                }
-                                            },
-                                            enabled = canSave,
-                                            shape = RoundedCornerShape(20.dp),
-                                            colors = ButtonDefaults.buttonColors(
-                                                containerColor = accentColor,
-                                                contentColor = Color.White
-                                            ),
-                                            modifier = Modifier.testTag("journal_save_button")
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.Check,
-                                                contentDescription = null,
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                            Spacer(modifier = Modifier.width(6.dp))
-                                            Text(if (existingEntry != null) "Update Painting" else "Add to Painting")
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        AnimatedVisibility(
-                            visible = showCompactSavedBanner,
-                            enter = panelEnter,
-                            exit = panelExit
-                        ) {
-                            Surface(
-                                shape = RoundedCornerShape(20.dp),
-                                color = colors.card,
-                                border = BorderStroke(1.dp, accentColor.copy(alpha = 0.24f)),
-                                shadowElevation = 1.dp,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(bottom = 14.dp)
-                                    .testTag("journal_compact_saved_banner")
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .padding(end = 8.dp)
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(30.dp)
-                                                .clip(CircleShape)
-                                                .background(accentColor.copy(alpha = 0.14f)),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.Check,
-                                                contentDescription = null,
-                                                tint = accentColor,
-                                                modifier = Modifier.size(17.dp)
-                                            )
-                                        }
-                                        Spacer(modifier = Modifier.width(10.dp))
-                                        Column {
-                                            Text(
-                                                text = savedBannerText ?: "Saved for Today",
-                                                style = MaterialTheme.typography.titleSmall.copy(
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = colors.ink
-                                                ),
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier.testTag("journal_saved_banner_title")
-                                            )
-                                            Text(
-                                                text = if (isCurrentMonth && hasTodayEntry) {
-                                                    "Tap any entry below to edit"
-                                                } else {
-                                                    "Your painting has been updated"
-                                                },
-                                                style = MaterialTheme.typography.bodySmall.copy(color = colors.mutedInk),
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
-                                    }
-
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        val savedMoodEnum = if (isCurrentMonth) todayEntry?.moodEnum else null
-                                        if (savedMoodEnum != null) {
-                                            Surface(
-                                                shape = RoundedCornerShape(12.dp),
-                                                color = accentColor.copy(alpha = 0.12f)
-                                            ) {
-                                                Row(
-                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
-                                                ) {
-                                                    Icon(
-                                                        imageVector = journalMoodIcon(savedMoodEnum),
-                                                        contentDescription = null,
-                                                        tint = accentColor,
-                                                        modifier = Modifier.size(13.dp)
-                                                    )
-                                                    Text(
-                                                        text = savedMoodEnum.label,
-                                                        style = MaterialTheme.typography.labelSmall.copy(
-                                                            color = accentColor,
-                                                            fontWeight = FontWeight.Medium
-                                                        )
-                                                    )
-                                                }
-                                            }
-                                        }
-                                        if (state.journalStreakDays > 0) {
-                                            JournalStreakPill(
-                                                streakDays = state.journalStreakDays,
-                                                accentColor = accentColor
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        // Progressive monthly landscape canvas card
-                        Surface(
-                            shape = RoundedCornerShape(24.dp),
-                            color = colors.card,
-                            border = BorderStroke(1.dp, colors.pillBorder),
-                            shadowElevation = 2.dp
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    IconButton(
-                                        onClick = {
-                                            visibleMonth = visibleMonth.plusMonths(-1)
-                                            isEditingEntry = false
-                                            editingDateKey = todayKey
-                                            savedBannerText = null
-                                        },
-                                        modifier = Modifier.testTag("journal_prev_month")
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
-                                            contentDescription = "Previous month",
-                                            tint = colors.ink
-                                        )
-                                    }
-
-                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                        Text(
-                                            text = visibleMonth.formatFullLabel(),
-                                            style = MaterialTheme.typography.titleMedium.copy(
-                                                fontWeight = FontWeight.Bold,
-                                                color = colors.ink
-                                            ),
-                                            modifier = Modifier.testTag("journal_month_title")
-                                        )
-                                        Text(
-                                            text = if (filledDaysCount <= 0) {
-                                                "Mystery landscape • Unfolds layer by layer"
-                                            } else {
-                                                monthlyLandscape.displayName
-                                            },
-                                            style = MaterialTheme.typography.labelMedium.copy(
-                                                color = accentColor,
-                                                fontWeight = FontWeight.SemiBold
-                                            ),
-                                            modifier = Modifier.testTag("journal_landscape_title")
-                                        )
-                                    }
-
-                                    IconButton(
-                                        onClick = {
-                                            visibleMonth = visibleMonth.plusMonths(1)
-                                            isEditingEntry = false
-                                            editingDateKey = todayKey
-                                            savedBannerText = null
-                                        },
-                                        modifier = Modifier.testTag("journal_next_month")
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                                            contentDescription = "Next month",
-                                            tint = colors.ink
-                                        )
-                                    }
-                                }
-
-                            LayerMilestoneStrip(
-                                revealPlan = revealPlan,
-                                filledDays = filledDaysCount,
-                                daysInMonth = daysInMonth,
-                                accentColor = accentColor
-                            )
-
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .aspectRatio(16f / 10f)
-                                    .clip(RoundedCornerShape(18.dp))
-                                    .border(1.dp, colors.pillBorder, RoundedCornerShape(18.dp))
-                                    .clickable { showFullScreenArt = true }
-                                    .testTag("journal_word_art_canvas")
-                            ) {
-                                MonthlyLandscapeCanvas(
-                                    entries = monthEntries,
-                                    year = visibleMonth.year,
-                                    monthValue = visibleMonth.monthValue,
-                                    daysInMonth = daysInMonth,
-                                    targetWidthPx = 1040,
-                                    targetHeightPx = 650,
-                                    modifier = Modifier.fillMaxSize()
-                                )
-                                Surface(
-                                    shape = CircleShape,
-                                    color = colors.card.copy(alpha = 0.9f),
-                                    border = BorderStroke(1.dp, colors.pillBorder),
-                                    modifier = Modifier
-                                        .align(Alignment.BottomEnd)
-                                        .padding(10.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Fullscreen,
-                                        contentDescription = "Expand and zoom landscape",
-                                        tint = colors.ink,
-                                        modifier = Modifier
-                                            .padding(6.dp)
-                                            .size(18.dp)
-                                    )
-                                }
-                            }
-
-                                if (filledDaysCount > 0) {
-                                    Text(
-                                        text = if (revealPlan.isComplete) {
-                                            "Tap to zoom & explore every layer of your finished painting."
-                                        } else {
-                                            "Keep logging daily to unlock the next layer • Tap to zoom in."
-                                        },
-                                        style = MaterialTheme.typography.labelSmall.copy(color = colors.mutedInk),
-                                        textAlign = TextAlign.Center,
-                                        modifier = Modifier.fillMaxWidth()
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // Entries history header
-                item(key = "journal_history_header") {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                // Header caption strip directly over the stars
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = SkyGlassFill,
+                        border = BorderStroke(1.dp, SkyGlassBorder)
                     ) {
-                        Text(
-                            text = "Entries in ${visibleMonth.formatFullLabel()}",
-                            style = MaterialTheme.typography.titleSmall.copy(
-                                fontWeight = FontWeight.Bold,
-                                color = colors.ink
-                            )
-                        )
-                        Text(
-                            text = "${monthEntries.size}",
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                color = colors.mutedInk,
-                                fontFeatureSettings = "tnum"
-                            )
-                        )
-                    }
-                }
-
-                if (monthEntries.isEmpty()) {
-                    item(key = "journal_history_empty") {
-                        Surface(
-                            shape = RoundedCornerShape(18.dp),
-                            color = colors.card,
-                            border = BorderStroke(1.dp, colors.pillBorder)
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
+                            Icon(
+                                imageVector = Icons.Rounded.AutoAwesome,
+                                contentDescription = null,
+                                tint = Color(0xFFFFE5A6),
+                                modifier = Modifier.size(14.dp)
+                            )
                             Text(
-                                text = "No entries saved for this month yet.",
-                                style = MaterialTheme.typography.bodySmall.copy(color = colors.mutedInk),
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 20.dp, horizontal = 16.dp)
+                                text = if (isEditingEntry) {
+                                    "Editing $editingDateLabel"
+                                } else {
+                                    "Light today's star"
+                                },
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    color = SkyTextPrimary,
+                                    fontWeight = FontWeight.SemiBold
+                                )
                             )
                         }
                     }
-                } else {
-                    items(items = monthEntries, key = { "jentry_${it.dateKey}" }) { entry ->
-                        val dateLabel = remember(entry.dateKey, todayKey) {
-                            if (entry.dateKey == todayKey) {
-                                "Today"
-                            } else {
-                                DateUtils.formatFriendlyDate(entry.dateKey).ifBlank { entry.dateKey }
-                            }
-                        }
-                        val entryMood = entry.moodEnum
-                        val entryTint = entryMood?.let { Color(it.accentHex) } ?: accentColor
+
+                    if (!isEditingEntry && !hasTodayEntry) {
                         Surface(
-                            shape = RoundedCornerShape(18.dp),
-                            color = colors.card,
-                            border = BorderStroke(
-                                width = 1.dp,
-                                color = if (isEditingEntry && entry.dateKey == editingDateKey) entryTint else colors.pillBorder
-                            ),
+                            shape = CircleShape,
+                            color = SkyGlassFill,
+                            border = BorderStroke(1.dp, SkyGlassBorder),
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    editingDateKey = entry.dateKey
-                                    isEditingEntry = true
-                                    savedBannerText = null
-                                    coroutineScope.launch {
-                                        listState.animateScrollToItem(0)
-                                    }
-                                }
-                                .testTag("journal_history_item_${entry.dateKey}")
+                                .minimumInteractiveComponentSize()
+                                .clip(CircleShape)
+                                .clickable { composerDismissedForSession = true }
+                                .testTag("journal_hide_composer_button")
                         ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(14.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
+                            Box(
+                                modifier = Modifier.size(48.dp),
+                                contentAlignment = Alignment.Center
                             ) {
-                                Column(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .padding(end = 10.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        Text(
-                                            text = dateLabel,
-                                            style = MaterialTheme.typography.labelMedium.copy(
-                                                color = entryTint,
-                                                fontWeight = FontWeight.SemiBold
-                                            )
-                                        )
-                                        if (entryMood != null) {
-                                            Surface(
-                                                shape = RoundedCornerShape(10.dp),
-                                                color = entryTint.copy(alpha = 0.14f)
-                                            ) {
-                                                Row(
-                                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
-                                                ) {
-                                                    Icon(
-                                                        imageVector = journalMoodIcon(entryMood),
-                                                        contentDescription = null,
-                                                        tint = entryTint,
-                                                        modifier = Modifier.size(12.dp)
-                                                    )
-                                                    Text(
-                                                        text = entryMood.label,
-                                                        style = MaterialTheme.typography.labelSmall.copy(
-                                                            color = entryTint,
-                                                            fontWeight = FontWeight.Medium
-                                                        )
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-                                    if (entry.itemOne.isNotBlank()) {
-                                        Text(
-                                            text = "01 · ${entry.itemOne}",
-                                            style = MaterialTheme.typography.bodyMedium.copy(color = colors.ink),
-                                            maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                    if (entry.itemTwo.isNotBlank()) {
-                                        Text(
-                                            text = "02 · ${entry.itemTwo}",
-                                            style = MaterialTheme.typography.bodyMedium.copy(color = colors.ink),
-                                            maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                }
                                 Icon(
-                                    imageVector = Icons.Rounded.Edit,
-                                    contentDescription = "Edit $dateLabel entry",
-                                    tint = colors.mutedInk,
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = "View sky",
+                                    tint = SkyTextSecondary,
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
                         }
                     }
                 }
+
+                KeepsakeEntryCard(
+                    indexLabel = "01",
+                    promptLabel = "Something bright",
+                    placeholder = "A moment, person, or tiny win...",
+                    value = itemOne,
+                    onValueChange = { itemOne = it },
+                    accentColor = accentColor,
+                    inputTestTag = "journal_item_one_input",
+                    onFocused = { activeCardIndex = 0 },
+                    darkTranslucent = true
+                )
+
+                KeepsakeEntryCard(
+                    indexLabel = "02",
+                    promptLabel = "One more good thing",
+                    placeholder = "A quiet comfort or surprise...",
+                    value = itemTwo,
+                    onValueChange = { itemTwo = it },
+                    accentColor = accentColor,
+                    inputTestTag = "journal_item_two_input",
+                    onFocused = { activeCardIndex = 1 },
+                    darkTranslucent = true
+                )
+
+                JournalMoodRow(
+                    selectedMood = selectedMood,
+                    onSelectMood = { selectedMood = it },
+                    darkTranslucent = true
+                )
+
+                StarterPromptChipsRow(
+                    onPickPrompt = ::applyStarterPrompt,
+                    accentColor = accentColor,
+                    darkTranslucent = true
+                )
+
+                // Translucent action footer
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    if (existingEntry != null) {
+                        Surface(
+                            shape = CircleShape,
+                            color = SkyGlassFill,
+                            border = BorderStroke(1.dp, SkyGlassBorder)
+                        ) {
+                            IconButton(
+                                onClick = { pendingDeleteEntry = existingEntry },
+                                modifier = Modifier.testTag("journal_delete_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.DeleteOutline,
+                                    contentDescription = "Delete entry",
+                                    tint = Color(0xFFFFB2C2)
+                                )
+                            }
+                        }
+                    } else {
+                        Spacer(modifier = Modifier.width(8.dp))
+                    }
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (isEditingEntry) {
+                            Surface(
+                                shape = RoundedCornerShape(20.dp),
+                                color = SkyGlassFill,
+                                border = BorderStroke(1.dp, SkyGlassBorder)
+                            ) {
+                                TextButton(
+                                    onClick = {
+                                        isEditingEntry = false
+                                        editingDateKey = todayKey
+                                    },
+                                    modifier = Modifier.testTag("journal_cancel_edit_button")
+                                ) {
+                                    Text(
+                                        text = "Cancel",
+                                        color = SkyTextSecondary,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                }
+                            }
+                        }
+
+                        Button(
+                            onClick = {
+                                val highlight = extractHighlightWords(itemOne, itemTwo, maxWords = 6)
+                                if (onSaveEntryWithMood != null) {
+                                    onSaveEntryWithMood(editingDateKey, itemOne, itemTwo, selectedMood?.dbValue)
+                                } else {
+                                    onSaveEntry(editingDateKey, itemOne, itemTwo)
+                                }
+                                val savedDate = editingDateKey
+                                val totalAfterSave = if (existingEntry == null) {
+                                    allTimeFilledCount + 1
+                                } else {
+                                    allTimeFilledCount.coerceAtLeast(1)
+                                }
+                                val tier = GratitudeConstellationEngine.galaxyTierForCount(totalAfterSave)
+                                savedBannerText = if (existingEntry != null) {
+                                    "Updated star in your sky"
+                                } else {
+                                    "New star lit • $tier"
+                                }
+                                isEditingEntry = false
+                                composerDismissedForSession = true
+                                editingDateKey = todayKey
+                                selectedStarDateKey = savedDate
+                                settlingWords = highlight
+                            },
+                            enabled = canSave,
+                            shape = RoundedCornerShape(22.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = accentColor,
+                                contentColor = Color.White,
+                                disabledContainerColor = Color(0xFF283052).copy(alpha = 0.72f),
+                                disabledContentColor = Color(0xFF8C96B8)
+                            ),
+                            modifier = Modifier.testTag("journal_save_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Check,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(if (existingEntry != null) "Update Star" else "Add to Sky")
+                        }
+                    }
+                }
             }
         }
 
-        // Celebratory floating word-settling overlay triggered on save
+        // Layer 3: Selected star detail card + minimal bottom floating controls when composer is hidden
+        AnimatedVisibility(
+            visible = !showComposer,
+            enter = overlayEnter,
+            exit = overlayExit,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .widthIn(max = 680.dp)
+                .windowInsetsPadding(WindowInsets.navigationBars)
+                .padding(start = 16.dp, end = 16.dp, bottom = 94.dp)
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                val activeStar = selectedStar
+                if (activeStar != null) {
+                    val starDateLabel = remember(activeStar.entry.dateKey, todayKey) {
+                        if (activeStar.entry.dateKey == todayKey) {
+                            "Today"
+                        } else {
+                            DateUtils.formatLongDate(activeStar.entry.dateKey)
+                                .ifBlank { activeStar.entry.dateKey }
+                        }
+                    }
+                    StarMemoryDetailCard(
+                        star = activeStar,
+                        dateLabel = starDateLabel,
+                        darkSurface = true,
+                        onEdit = {
+                            editingDateKey = activeStar.entry.dateKey
+                            isEditingEntry = true
+                            composerDismissedForSession = false
+                            savedBannerText = null
+                        },
+                        onDismiss = { selectedStarDateKey = null }
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = SkyGlassFill,
+                        border = BorderStroke(1.dp, SkyGlassBorder),
+                        modifier = Modifier.weight(1f, fill = false)
+                    ) {
+                        Text(
+                            text = if (skyLayout.stars.isEmpty()) {
+                                "No stars lit yet"
+                            } else {
+                                "Tap a star • Pinch to zoom"
+                            },
+                            style = MaterialTheme.typography.labelSmall.copy(color = SkyTextSecondary),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.width(10.dp))
+
+                    Button(
+                        onClick = {
+                            editingDateKey = todayKey
+                            isEditingEntry = true
+                            composerDismissedForSession = false
+                            savedBannerText = null
+                        },
+                        shape = RoundedCornerShape(22.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = accentColor,
+                            contentColor = Color.White
+                        ),
+                        modifier = Modifier.testTag("journal_write_edit_button")
+                    ) {
+                        Icon(
+                            imageVector = if (hasTodayEntry) Icons.Rounded.Edit else Icons.Rounded.AutoAwesome,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(if (hasTodayEntry) "Edit Today" else "Write")
+                    }
+                }
+            }
+        }
+
+        // Layer 4: Celebratory stardust word-settling overlay triggered on save
         if (settlingWords.isNotEmpty()) {
             WordSettlingOverlay(
                 words = settlingWords,
@@ -913,172 +786,103 @@ fun JournalScreen(
         }
     }
 
-    if (showFullScreenArt) {
-        Dialog(
-            onDismissRequest = { showFullScreenArt = false },
-            properties = DialogProperties(usePlatformDefaultWidth = false)
-        ) {
-            var scale by remember { mutableFloatStateOf(1f) }
-            var offset by remember { mutableStateOf(Offset.Zero) }
+    if (showEntriesSheet) {
+        JournalEntriesSheet(
+            entries = allEntriesSorted,
+            todayKey = todayKey,
+            editingDateKey = if (showComposer) editingDateKey else null,
+            accentColor = accentColor,
+            onSelectEntry = { entry ->
+                showEntriesSheet = false
+                editingDateKey = entry.dateKey
+                isEditingEntry = true
+                composerDismissedForSession = false
+                selectedStarDateKey = entry.dateKey
+                savedBannerText = null
+            },
+            onDeleteRequest = { entry ->
+                pendingDeleteEntry = entry
+            },
+            onDismiss = { showEntriesSheet = false }
+        )
+    }
 
-            Surface(
-                color = colors.canvas,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .testTag("journal_fullscreen_art_dialog")
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .windowInsetsPadding(WindowInsets.statusBars)
-                        .windowInsetsPadding(WindowInsets.navigationBars)
-                        .padding(20.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
+    pendingDeleteEntry?.let { entry ->
+        AlertDialog(
+            onDismissRequest = { pendingDeleteEntry = null },
+            containerColor = Color(0xFF141A33),
+            titleContentColor = SkyTextPrimary,
+            shape = RoundedCornerShape(24.dp),
+            title = {
+                Text(
+                    text = "Remove this star?",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                )
+            },
+            text = {
+                Text(
+                    text = "This removes the gratitude entry from ${if (entry.dateKey == todayKey) "today" else DateUtils.formatLongDate(entry.dateKey)}.",
+                    style = MaterialTheme.typography.bodyMedium.copy(color = SkyTextSecondary)
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onDeleteEntry(entry.dateKey)
+                        if (selectedStarDateKey == entry.dateKey) {
+                            selectedStarDateKey = null
+                        }
+                        if (editingDateKey == entry.dateKey) {
+                            isEditingEntry = false
+                            editingDateKey = todayKey
+                        }
+                        pendingDeleteEntry = null
+                    },
+                    shape = RoundedCornerShape(18.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFFD14A82),
+                        contentColor = Color.White
+                    ),
+                    modifier = Modifier.testTag("journal_confirm_delete_button")
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = visibleMonth.formatFullLabel(),
-                                style = MaterialTheme.typography.titleLarge.copy(
-                                    fontWeight = FontWeight.Bold,
-                                    color = colors.ink
-                                )
-                            )
-                            Text(
-                                text = if (filledDaysCount <= 0) {
-                                    "Blank canvas • $filledDaysCount / $daysInMonth days"
-                                } else {
-                                    "${monthlyLandscape.displayName} • Layer ${revealPlan.unlockedStages}/${revealPlan.totalStages}"
-                                },
-                                style = MaterialTheme.typography.bodySmall.copy(color = colors.mutedInk)
-                            )
-                        }
-                        if (scale > 1.05f) {
-                            TextButton(
-                                onClick = {
-                                    scale = 1f
-                                    offset = Offset.Zero
-                                },
-                                modifier = Modifier.testTag("journal_fullscreen_reset_zoom")
-                            ) {
-                                Text("Reset", color = accentColor, fontWeight = FontWeight.SemiBold)
-                            }
-                        }
-                        Surface(
-                            shape = CircleShape,
-                            color = colors.card,
-                            border = BorderStroke(1.dp, colors.pillBorder)
-                        ) {
-                            IconButton(
-                                onClick = { showFullScreenArt = false },
-                                modifier = Modifier.testTag("journal_fullscreen_close")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Close,
-                                    contentDescription = "Close full screen landscape",
-                                    tint = colors.ink
-                                )
-                            }
-                        }
-                    }
-
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f)
-                            .clip(RoundedCornerShape(20.dp))
-                            .pointerInput(Unit) {
-                                detectTapGestures(
-                                    onDoubleTap = {
-                                        if (scale > 1.2f) {
-                                            scale = 1f
-                                            offset = Offset.Zero
-                                        } else {
-                                            scale = 2.4f
-                                        }
-                                    }
-                                )
-                            }
-                            .pointerInput(Unit) {
-                                detectTransformGestures { _, pan, zoom, _ ->
-                                    val newScale = (scale * zoom).coerceIn(1f, 4f)
-                                    val maxOffsetX = (newScale - 1f) * size.width * 0.45f
-                                    val maxOffsetY = (newScale - 1f) * size.height * 0.35f
-                                    scale = newScale
-                                    offset = if (newScale <= 1.02f) {
-                                        Offset.Zero
-                                    } else {
-                                        Offset(
-                                            x = (offset.x + pan.x).coerceIn(-maxOffsetX, maxOffsetX),
-                                            y = (offset.y + pan.y).coerceIn(-maxOffsetY, maxOffsetY)
-                                        )
-                                    }
-                                }
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        MonthlyLandscapeCanvas(
-                            entries = monthEntries,
-                            year = visibleMonth.year,
-                            monthValue = visibleMonth.monthValue,
-                            daysInMonth = daysInMonth,
-                            targetWidthPx = 1600,
-                            targetHeightPx = 1000,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .aspectRatio(16f / 10f)
-                                .clip(RoundedCornerShape(18.dp))
-                                .border(1.dp, colors.pillBorder, RoundedCornerShape(18.dp))
-                                .graphicsLayer {
-                                    scaleX = scale
-                                    scaleY = scale
-                                    translationX = offset.x
-                                    translationY = offset.y
-                                }
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Text(
-                        text = "Pinch to zoom into unlocked layers • Double-tap to reset",
-                        style = MaterialTheme.typography.bodySmall.copy(color = colors.mutedInk),
-                        textAlign = TextAlign.Center
-                    )
+                    Text("Delete")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeleteEntry = null }) {
+                    Text("Keep", color = SkyTextSecondary)
                 }
             }
-        }
+        )
     }
 }
 
 @Composable
 private fun JournalStreakPill(
     streakDays: Int,
-    accentColor: Color
+    accentColor: Color,
+    darkSurface: Boolean = false
 ) {
     Surface(
         shape = RoundedCornerShape(14.dp),
-        color = accentColor.copy(alpha = 0.14f),
+        color = if (darkSurface) accentColor.copy(alpha = 0.28f) else accentColor.copy(alpha = 0.14f),
         modifier = Modifier.testTag("journal_streak_badge")
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(3.dp)
         ) {
             Icon(
                 imageVector = Icons.Rounded.LocalFireDepartment,
                 contentDescription = null,
-                tint = accentColor,
-                modifier = Modifier.size(14.dp)
+                tint = if (darkSurface) Color(0xFFFFE5A6) else accentColor,
+                modifier = Modifier.size(13.dp)
             )
             Text(
                 text = "${streakDays}d",
                 style = MaterialTheme.typography.labelSmall.copy(
-                    color = accentColor,
+                    color = if (darkSurface) Color(0xFFFFF3D6) else accentColor,
                     fontWeight = FontWeight.Bold,
                     fontFeatureSettings = "tnum"
                 )
@@ -1116,7 +920,7 @@ fun JournalOptInDialog(
         },
         text = {
             Text(
-                text = "Note two things you're thankful for each day and watch a seasonal landscape slowly build layer by layer every month. It stays off unless you turn it on.",
+                text = "Note two things you're thankful for each day to light up a star in your monthly constellation—and watch them grow into a glowing galaxy over time. It stays off unless you turn it on.",
                 style = MaterialTheme.typography.bodyMedium.copy(color = colors.mutedInk),
                 textAlign = TextAlign.Center
             )

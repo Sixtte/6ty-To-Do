@@ -64,7 +64,6 @@ import com.example.ui.screens.CalendarScreen
 import com.example.ui.screens.CompletedTasksScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.HubScreen
-import com.example.ui.screens.JournalOptInDialog
 import com.example.ui.screens.JournalScreen
 import com.example.ui.screens.QuickAddSheet
 import com.example.ui.screens.TaskDetailScreen
@@ -102,11 +101,13 @@ class MainActivity : ComponentActivity() {
             }
 
             val view = LocalView.current
+            var activeTabIsJournal by remember { mutableStateOf(false) }
             if (!view.isInEditMode) {
+                val lightSystemIcons = !useDarkTheme && !activeTabIsJournal
                 SideEffect {
                     WindowCompat.getInsetsController(window, view).apply {
-                        isAppearanceLightStatusBars = !useDarkTheme
-                        isAppearanceLightNavigationBars = !useDarkTheme
+                        isAppearanceLightStatusBars = lightSystemIcons
+                        isAppearanceLightNavigationBars = lightSystemIcons
                     }
                 }
             }
@@ -120,7 +121,8 @@ class MainActivity : ComponentActivity() {
                     pendingOpenJournal = deepLinkOpenJournal,
                     onConsumeDeepLink = { deepLinkTaskId = null },
                     onConsumeQuickAdd = { deepLinkQuickAdd = false },
-                    onConsumeOpenJournal = { deepLinkOpenJournal = false }
+                    onConsumeOpenJournal = { deepLinkOpenJournal = false },
+                    onJournalVisibleChange = { activeTabIsJournal = it }
                 )
             }
         }
@@ -148,7 +150,8 @@ private fun SixtyRootApp(
     pendingOpenJournal: Boolean,
     onConsumeDeepLink: () -> Unit,
     onConsumeQuickAdd: () -> Unit,
-    onConsumeOpenJournal: () -> Unit
+    onConsumeOpenJournal: () -> Unit,
+    onJournalVisibleChange: (Boolean) -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -158,8 +161,7 @@ private fun SixtyRootApp(
 
     var showSplash by remember { mutableStateOf(true) }
     var activeTab by remember { mutableStateOf(DockDestination.HOME) }
-    var showCompletedFromActivity by remember { mutableStateOf(false) }
-    var showJournal by remember { mutableStateOf(false) }
+    var hubSubPage by remember { mutableStateOf<String>("NONE") }
     var selectedCalendarDate by remember { mutableStateOf(DateUtils.todayKey()) }
     var activeDetailTaskId by remember { mutableStateOf<String?>(null) }
 
@@ -169,7 +171,6 @@ private fun SixtyRootApp(
     var quickAddPriority by remember { mutableStateOf<com.example.data.Priority?>(null) }
     var showRemindersSheet by remember { mutableStateOf(false) }
     var waitingForNotifResult by remember { mutableStateOf(false) }
-    var showJournalOptInDialog by remember { mutableStateOf(false) }
 
     var notificationsGranted by remember {
         mutableStateOf(
@@ -314,9 +315,14 @@ private fun SixtyRootApp(
         }
     }
 
+    LaunchedEffect(activeTab, activeDetailTaskId) {
+        onJournalVisibleChange(activeTab == DockDestination.JOURNAL && activeDetailTaskId == null)
+    }
+
     LaunchedEffect(pendingOpenJournal) {
         if (pendingOpenJournal) {
-            showJournal = true
+            activeTab = DockDestination.JOURNAL
+            hubSubPage = "NONE"
             showSplash = false
             onConsumeOpenJournal()
         }
@@ -332,26 +338,9 @@ private fun SixtyRootApp(
         }
     }
 
-    LaunchedEffect(
-        showSplash,
-        state.isLoaded,
-        state.preferences.notificationPromptShown,
-        state.preferences.journalPromptShown,
-        waitingForNotifResult
-    ) {
-        if (!showSplash &&
-            state.isLoaded &&
-            state.preferences.notificationPromptShown &&
-            !waitingForNotifResult &&
-            !state.preferences.journalPromptShown
-        ) {
-            showJournalOptInDialog = true
-        }
-    }
-
-    BackHandler(enabled = activeDetailTaskId == null && !showJournal && activeTab != DockDestination.HOME) {
-        if (activeTab == DockDestination.ACTIVITY && showCompletedFromActivity) {
-            showCompletedFromActivity = false
+    BackHandler(enabled = activeDetailTaskId == null && activeTab != DockDestination.HOME) {
+        if (activeTab == DockDestination.HUB && hubSubPage != "NONE") {
+            hubSubPage = if (hubSubPage == "COMPLETED_FROM_ACTIVITY") "ACTIVITY" else "NONE"
         } else {
             activeTab = DockDestination.HOME
         }
@@ -429,7 +418,7 @@ private fun SixtyRootApp(
                     onSetTaskSortOrder = viewModel::setTaskSortOrder,
                     onSetTaskDueFilter = viewModel::setTaskDueFilter,
                     onResetDisplaySettings = viewModel::resetDisplaySettings,
-                    onOpenJournal = { showJournal = true }
+                    onOpenJournal = { activeTab = DockDestination.JOURNAL }
                 )
 
                 DockDestination.CALENDAR -> CalendarScreen(
@@ -452,49 +441,72 @@ private fun SixtyRootApp(
                     onMoveAllOverdueToToday = viewModel::rescheduleAllOverdueToToday
                 )
 
-                DockDestination.ACTIVITY -> if (showCompletedFromActivity) {
-                    CompletedTasksScreen(
+                DockDestination.JOURNAL -> JournalScreen(
+                    state = state,
+                    showBackButton = false,
+                    onBack = { activeTab = DockDestination.HOME },
+                    onSaveEntry = { d, o, t -> viewModel.saveJournalEntry(d, o, t, null) },
+                    onSaveEntryWithMood = { d, o, t, m -> viewModel.saveJournalEntry(d, o, t, m) },
+                    onDeleteEntry = viewModel::deleteJournalEntry
+                )
+
+                DockDestination.HUB -> when (hubSubPage) {
+                    "ACTIVITY" -> WeeklyActivityScreen(
                         state = state,
-                        onBack = { showCompletedFromActivity = false },
+                        onBack = { hubSubPage = "NONE" },
+                        onOpenCompleted = { hubSubPage = "COMPLETED_FROM_ACTIVITY" },
+                        onOpenJournal = {
+                            hubSubPage = "NONE"
+                            activeTab = DockDestination.JOURNAL
+                        }
+                    )
+
+                    "COMPLETED_FROM_ACTIVITY" -> CompletedTasksScreen(
+                        state = state,
+                        onBack = { hubSubPage = "ACTIVITY" },
                         onRestoreTask = viewModel::restoreCompletedTask,
                         onDeleteTask = viewModel::deleteCompletedTaskPermanently,
                         onClearAll = viewModel::clearAllCompleted,
                         onClearOlder = viewModel::clearOlderCompleted,
                         showBackButton = true
                     )
-                } else {
-                    WeeklyActivityScreen(
+
+                    "COMPLETED" -> CompletedTasksScreen(
                         state = state,
-                        onOpenCompleted = { showCompletedFromActivity = true },
-                        onOpenJournal = { showJournal = true }
+                        onBack = { hubSubPage = "NONE" },
+                        onRestoreTask = viewModel::restoreCompletedTask,
+                        onDeleteTask = viewModel::deleteCompletedTaskPermanently,
+                        onClearAll = viewModel::clearAllCompleted,
+                        onClearOlder = viewModel::clearOlderCompleted,
+                        showBackButton = true
+                    )
+
+                    else -> HubScreen(
+                        state = state,
+                        onSetDefaultPriority = viewModel::setDefaultPriority,
+                        onSetDefaultReminderOffset = viewModel::setDefaultReminderOffset,
+                        onSetThemeMode = viewModel::setThemeMode,
+                        onOpenActivity = { hubSubPage = "ACTIVITY" },
+                        onOpenCompleted = { hubSubPage = "COMPLETED" },
+                        onSetSwipeLeftAction = viewModel::setSwipeLeftAction,
+                        onSetSwipeRightAction = viewModel::setSwipeRightAction,
+                        onSetPushRemindersEnabled = viewModel::setPushRemindersEnabled,
+                        onSetJournalReminderEnabled = viewModel::setJournalReminderEnabled,
+                        onSetJournalReminderTime = viewModel::setJournalReminderTime,
+                        onExportJson = {
+                            exportJsonLauncher.launch("6ty-backup-${DateUtils.todayKey()}.json")
+                        },
+                        onImportJson = {
+                            importJsonLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                        },
+                        onRequestNotificationPermission = requestNotificationsIfNeeded,
+                        notificationsGranted = notificationsGranted,
+                        onConnectGoogleCalendar = { launchGCalAuth("connect") },
+                        onSyncGoogleCalendarNow = { launchGCalAuth("sync") },
+                        onSetGoogleCalendarAutoSync = viewModel::setGCalSyncEnabled,
+                        onDisconnectGoogleCalendar = viewModel::disconnectGoogleCalendar
                     )
                 }
-
-                DockDestination.HUB -> HubScreen(
-                    state = state,
-                    onSetDefaultPriority = viewModel::setDefaultPriority,
-                    onSetDefaultReminderOffset = viewModel::setDefaultReminderOffset,
-                    onSetThemeMode = viewModel::setThemeMode,
-                    onSetSwipeLeftAction = viewModel::setSwipeLeftAction,
-                    onSetSwipeRightAction = viewModel::setSwipeRightAction,
-                    onSetPushRemindersEnabled = viewModel::setPushRemindersEnabled,
-                    onSetJournalEnabled = viewModel::setJournalEnabled,
-                    onSetJournalReminderEnabled = viewModel::setJournalReminderEnabled,
-                    onSetJournalReminderTime = viewModel::setJournalReminderTime,
-                    onOpenJournal = { showJournal = true },
-                    onExportJson = {
-                        exportJsonLauncher.launch("6ty-backup-${DateUtils.todayKey()}.json")
-                    },
-                    onImportJson = {
-                        importJsonLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
-                    },
-                    onRequestNotificationPermission = requestNotificationsIfNeeded,
-                    notificationsGranted = notificationsGranted,
-                    onConnectGoogleCalendar = { launchGCalAuth("connect") },
-                    onSyncGoogleCalendarNow = { launchGCalAuth("sync") },
-                    onSetGoogleCalendarAutoSync = viewModel::setGCalSyncEnabled,
-                    onDisconnectGoogleCalendar = viewModel::disconnectGoogleCalendar
-                )
             }
         }
 
@@ -507,13 +519,13 @@ private fun SixtyRootApp(
                 .padding(bottom = 98.dp)
         )
 
-        if (activeDetailTaskId == null && !showJournal) {
+        if (activeDetailTaskId == null) {
             FrostedDock(
                 activeTab = activeTab,
                 onSelectTab = { nextTab ->
                     activeTab = nextTab
-                    if (nextTab != DockDestination.ACTIVITY) {
-                        showCompletedFromActivity = false
+                    if (nextTab != DockDestination.HUB) {
+                        hubSubPage = "NONE"
                     }
                 },
                 onQuickAdd = {
@@ -586,34 +598,6 @@ private fun SixtyRootApp(
                 reminders = state.upcomingReminders,
                 onDismiss = { showRemindersSheet = false },
                 onOpenTask = { taskId -> activeDetailTaskId = taskId }
-            )
-        }
-
-        AnimatedVisibility(
-            visible = showJournal,
-            enter = if (reduceMotion) fadeIn(tween(1)) else slideInVertically(tween(280, easing = FastOutSlowInEasing)) { it / 6 } + fadeIn(tween(200)),
-            exit = if (reduceMotion) fadeOut(tween(1)) else slideOutVertically(tween(240, easing = FastOutSlowInEasing)) { it / 6 } + fadeOut(tween(180))
-        ) {
-            JournalScreen(
-                state = state,
-                onBack = { showJournal = false },
-                onSaveEntry = { d, o, t -> viewModel.saveJournalEntry(d, o, t, null) },
-                onSaveEntryWithMood = { d, o, t, m -> viewModel.saveJournalEntry(d, o, t, m) },
-                onDeleteEntry = viewModel::deleteJournalEntry
-            )
-        }
-
-        if (showJournalOptInDialog) {
-            JournalOptInDialog(
-                onEnable = {
-                    showJournalOptInDialog = false
-                    viewModel.setJournalPromptShown(true)
-                    viewModel.setJournalEnabled(true)
-                },
-                onNotNow = {
-                    showJournalOptInDialog = false
-                    viewModel.setJournalPromptShown(true)
-                }
             )
         }
 

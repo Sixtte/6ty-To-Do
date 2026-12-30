@@ -3,7 +3,7 @@ package com.example.ui.screens
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,40 +22,32 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircleOutline
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.EventAvailable
-import androidx.compose.material.icons.rounded.LinkOff
+import androidx.compose.material.icons.rounded.Insights
 import androidx.compose.material.icons.rounded.NotificationsActive
-import androidx.compose.material.icons.rounded.NotificationsOff
 import androidx.compose.material.icons.rounded.Restore
-import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Swipe
-import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -65,20 +57,28 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.CompletedBucket
 import com.example.data.DateUtils
 import com.example.data.Priority
-import com.example.data.ReminderOffset
 import com.example.data.SwipeAction
 import com.example.data.TaskEntity
 import com.example.data.ThemeMode
 import com.example.ui.HomeUiState
+import com.example.ui.components.HubAppearanceSheet
+import com.example.ui.components.HubBackupSheet
+import com.example.ui.components.HubDefaultsAndSwipeSheet
+import com.example.ui.components.HubGoogleCalendarSheet
+import com.example.ui.components.HubRemindersSheet
+import com.example.ui.components.HubSettingsSheet
 import com.example.ui.components.PastelTaskRow
 import com.example.ui.components.SixtyTimePickerDialog
 import com.example.ui.theme.SixtyTheme
@@ -94,815 +94,229 @@ fun HubScreen(
     onRequestNotificationPermission: () -> Unit,
     notificationsGranted: Boolean,
     modifier: Modifier = Modifier,
+    onOpenActivity: () -> Unit = {},
+    onOpenCompleted: () -> Unit = {},
     onSetSwipeLeftAction: (SwipeAction) -> Unit = {},
     onSetSwipeRightAction: (SwipeAction) -> Unit = {},
     onSetPushRemindersEnabled: (Boolean) -> Unit = {},
-    onSetJournalEnabled: (Boolean) -> Unit = {},
     onSetJournalReminderEnabled: (Boolean) -> Unit = {},
     onSetJournalReminderTime: (String) -> Unit = {},
-    onOpenJournal: () -> Unit = {},
     onConnectGoogleCalendar: () -> Unit = {},
     onSyncGoogleCalendarNow: () -> Unit = {},
     onSetGoogleCalendarAutoSync: (Boolean) -> Unit = {},
     onDisconnectGoogleCalendar: () -> Unit = {}
 ) {
-    HubMenuContent(
-        state = state,
-        notificationsGranted = notificationsGranted,
-        onSetDefaultPriority = onSetDefaultPriority,
-        onSetDefaultReminderOffset = onSetDefaultReminderOffset,
-        onSetThemeMode = onSetThemeMode,
-        onSetSwipeLeftAction = onSetSwipeLeftAction,
-        onSetSwipeRightAction = onSetSwipeRightAction,
-        onSetPushRemindersEnabled = onSetPushRemindersEnabled,
-        onSetJournalEnabled = onSetJournalEnabled,
-        onSetJournalReminderEnabled = onSetJournalReminderEnabled,
-        onSetJournalReminderTime = onSetJournalReminderTime,
-        onOpenJournal = onOpenJournal,
-        onExportJson = onExportJson,
-        onImportJson = onImportJson,
-        onRequestNotificationPermission = onRequestNotificationPermission,
-        onConnectGoogleCalendar = onConnectGoogleCalendar,
-        onSyncGoogleCalendarNow = onSyncGoogleCalendarNow,
-        onSetGoogleCalendarAutoSync = onSetGoogleCalendarAutoSync,
-        onDisconnectGoogleCalendar = onDisconnectGoogleCalendar,
-        modifier = modifier
-    )
-}
-
-@Composable
-private fun HubMenuContent(
-    state: HomeUiState,
-    notificationsGranted: Boolean,
-    onSetDefaultPriority: (Priority) -> Unit,
-    onSetDefaultReminderOffset: (Int?) -> Unit,
-    onSetThemeMode: (ThemeMode) -> Unit,
-    onSetSwipeLeftAction: (SwipeAction) -> Unit,
-    onSetSwipeRightAction: (SwipeAction) -> Unit,
-    onSetPushRemindersEnabled: (Boolean) -> Unit,
-    onSetJournalEnabled: (Boolean) -> Unit,
-    onSetJournalReminderEnabled: (Boolean) -> Unit,
-    onSetJournalReminderTime: (String) -> Unit,
-    onOpenJournal: () -> Unit,
-    onExportJson: () -> Unit,
-    onImportJson: () -> Unit,
-    onRequestNotificationPermission: () -> Unit,
-    onConnectGoogleCalendar: () -> Unit,
-    onSyncGoogleCalendarNow: () -> Unit,
-    onSetGoogleCalendarAutoSync: (Boolean) -> Unit,
-    onDisconnectGoogleCalendar: () -> Unit,
-    modifier: Modifier = Modifier
-) {
     val colors = SixtyTheme.colors
-    val swipeOptions = remember { SwipeAction.entries.filter { it != SwipeAction.NONE } }
+    var activeSheet by remember { mutableStateOf<HubSettingsSheet?>(null) }
     var showJournalTimePicker by remember { mutableStateOf(false) }
     var showDisconnectGCalDialog by remember { mutableStateOf(false) }
-    LazyColumn(
+
+    val reminderTimeLabel = remember(state.preferences.journalReminderTime) {
+        DateUtils.formatFriendlyTime(state.preferences.journalReminderTime)
+            .ifBlank { state.preferences.journalReminderTime }
+    }
+    val remindersSubtitle = when {
+        state.preferences.pushRemindersEnabled && state.preferences.journalReminderEnabled ->
+            "On · $reminderTimeLabel journal"
+        state.preferences.pushRemindersEnabled -> "Task alerts on"
+        state.preferences.journalReminderEnabled -> "Daily journal at $reminderTimeLabel"
+        else -> "Off"
+    }
+    val calendarSubtitle = when {
+        !state.preferences.isGCalConnected -> "Not connected"
+        state.gcalIsSyncing -> "Syncing…"
+        state.gcalNeedsReauth -> "Reconnect needed"
+        state.gcalPendingCount > 0 -> "${state.gcalPendingCount} pending"
+        else -> state.preferences.gcalAccountEmail ?: "Connected"
+    }
+    val calendarAccent = when {
+        state.gcalNeedsReauth -> colors.ragRedDot
+        state.preferences.isGCalConnected -> colors.ragGreenDot
+        else -> colors.mutedInk
+    }
+
+    val completedCount = state.completedTasks.size
+    val completedSubtitle = when (completedCount) {
+        0 -> "None finished yet"
+        1 -> "1 finished task"
+        else -> "$completedCount finished tasks"
+    }
+    val activitySubtitle = if (state.currentStreakDays > 0) {
+        "${state.currentStreakDays}d streak · Lv ${state.streakLevel}"
+    } else {
+        "Weekly pace & momentum"
+    }
+
+    Box(
         modifier = modifier
             .fillMaxSize()
             .background(colors.canvas)
-            .windowInsetsPadding(WindowInsets.statusBars)
-            .widthIn(max = 680.dp)
-            .testTag("hub_screen_root"),
-        contentPadding = PaddingValues(
-            start = 20.dp,
-            end = 20.dp,
-            top = 18.dp,
-            bottom = 148.dp
-        ),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+            .testTag("hub_screen_root")
     ) {
-        item {
-            Column {
-                Text(
-                    text = "Hub",
-                    style = MaterialTheme.typography.headlineMedium.copy(
-                        fontWeight = FontWeight.Bold,
-                        color = colors.ink
-                    )
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = "Offline-first • Stored locally on this device",
-                    style = MaterialTheme.typography.bodySmall.copy(color = colors.mutedInk)
-                )
-            }
-        }
-
-        // Appearance (Light / Dark / System) card
-        item {
-            Surface(
-                shape = RoundedCornerShape(22.dp),
-                color = colors.card,
-                border = BorderStroke(1.dp, colors.pillBorder),
-                shadowElevation = 2.dp
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Rounded.DarkMode,
-                            contentDescription = null,
-                            tint = colors.cobalt,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "Appearance",
-                            style = MaterialTheme.typography.titleMedium.copy(
-                                fontWeight = FontWeight.Bold,
-                                color = colors.ink
-                            )
-                        )
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        ThemeMode.entries.forEach { mode ->
-                            SelectablePill(
-                                label = mode.label,
-                                selected = state.preferences.themeMode == mode,
-                                onClick = { onSetThemeMode(mode) },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("theme_mode_${mode.dbValue}")
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        // Swipe Actions configuration card
-        item {
-            Surface(
-                shape = RoundedCornerShape(22.dp),
-                color = colors.card,
-                border = BorderStroke(1.dp, colors.pillBorder),
-                shadowElevation = 2.dp
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Rounded.Swipe,
-                            contentDescription = null,
-                            tint = colors.cobalt,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Column {
-                            Text(
-                                text = "Swipe Actions",
-                                style = MaterialTheme.typography.titleMedium.copy(
-                                    fontWeight = FontWeight.Bold,
-                                    color = colors.ink
-                                )
-                            )
-                            Text(
-                                text = "Applies to both categories and tasks. Drag left or right to trigger an action.",
-                                style = MaterialTheme.typography.bodySmall.copy(color = colors.mutedInk)
-                            )
-                        }
-                    }
-
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(
-                            text = "Swipe left",
-                            style = MaterialTheme.typography.labelMedium.copy(color = colors.mutedInk)
-                        )
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            swipeOptions.forEach { action ->
-                                SelectablePill(
-                                    label = action.label,
-                                    selected = state.preferences.swipeLeftAction == action,
-                                    onClick = { onSetSwipeLeftAction(action) },
-                                    modifier = Modifier.testTag("swipe_left_${action.dbValue}")
-                                )
-                            }
-                        }
-                    }
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(
-                            text = "Swipe right",
-                            style = MaterialTheme.typography.labelMedium.copy(color = colors.mutedInk)
-                        )
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            swipeOptions.forEach { action ->
-                                SelectablePill(
-                                    label = action.label,
-                                    selected = state.preferences.swipeRightAction == action,
-                                    onClick = { onSetSwipeRightAction(action) },
-                                    modifier = Modifier.testTag("swipe_right_${action.dbValue}")
-                                )
-                            }
-                        }
-                    }
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .widthIn(max = 680.dp)
+                .align(Alignment.TopCenter)
+                .windowInsetsPadding(WindowInsets.statusBars),
+            contentPadding = PaddingValues(
+                start = 20.dp,
+                end = 20.dp,
+                top = 18.dp,
+                bottom = 148.dp
+            ),
+            verticalArrangement = Arrangement.spacedBy(18.dp)
+        ) {
+            item {
+                Column {
                     Text(
-                        text = "Complete applies to tasks. Manage opens quick options for renaming, moving, priority, or deleting.",
-                        style = MaterialTheme.typography.bodySmall.copy(color = colors.subtleInk)
-                    )
-                }
-            }
-        }
-
-        // Quick-Add Defaults card
-        item {
-            Surface(
-                shape = RoundedCornerShape(22.dp),
-                color = colors.card,
-                border = BorderStroke(1.dp, colors.pillBorder),
-                shadowElevation = 2.dp
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Text(
-                        text = "Quick-Add Defaults",
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold, color = colors.ink)
-                    )
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("Default priority", style = MaterialTheme.typography.labelMedium.copy(color = colors.mutedInk))
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Priority.entries.forEach { p ->
-                                SelectablePill(
-                                    label = p.label,
-                                    selected = state.preferences.defaultPriority == p,
-                                    onClick = { onSetDefaultPriority(p) },
-                                    modifier = Modifier.testTag("hub_default_priority_${p.dbValue}")
-                                )
-                            }
-                        }
-                    }
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("Default reminder", style = MaterialTheme.typography.labelMedium.copy(color = colors.mutedInk))
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            ReminderOffset.entries.forEach { preset ->
-                                SelectablePill(
-                                    label = preset.label,
-                                    selected = state.preferences.defaultReminderOffsetMins == preset.minutes,
-                                    onClick = { onSetDefaultReminderOffset(preset.minutes) }
-                                )
-                            }
-                        }
-                    }
-
-                    HorizontalDivider(color = colors.divider)
-
-                    val remindersEnabled = state.preferences.pushRemindersEnabled
-                    val journalEnabledForReminders = state.preferences.journalEnabled
-                    val journalReminderEnabled = state.preferences.journalReminderEnabled
-                    val reminderTimeLabel = remember(state.preferences.journalReminderTime) {
-                        DateUtils.formatFriendlyTime(state.preferences.journalReminderTime)
-                            .ifBlank { state.preferences.journalReminderTime }
-                    }
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .padding(end = 12.dp)
-                            ) {
-                                Icon(
-                                    imageVector = if (remindersEnabled && notificationsGranted) {
-                                        Icons.Rounded.NotificationsActive
-                                    } else {
-                                        Icons.Rounded.NotificationsOff
-                                    },
-                                    contentDescription = null,
-                                    tint = if (remindersEnabled && notificationsGranted) colors.cobalt else colors.mutedInk,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                                Spacer(modifier = Modifier.width(10.dp))
-                                Column {
-                                    Text(
-                                        "Local Push Reminders",
-                                        style = MaterialTheme.typography.bodyLarge.copy(color = colors.ink)
-                                    )
-                                    Text(
-                                        text = when {
-                                            !remindersEnabled -> "Off • Reminder alerts muted"
-                                            notificationsGranted -> "On • Reminder alerts enabled"
-                                            else -> "Permission needed for alerts"
-                                        },
-                                        style = MaterialTheme.typography.bodySmall.copy(color = colors.mutedInk)
-                                    )
-                                }
-                            }
-                            Switch(
-                                checked = remindersEnabled,
-                                onCheckedChange = { enabled ->
-                                    if (!enabled) {
-                                        onSetPushRemindersEnabled(false)
-                                    } else if (notificationsGranted) {
-                                        onSetPushRemindersEnabled(true)
-                                    } else {
-                                        onRequestNotificationPermission()
-                                    }
-                                },
-                                colors = SwitchDefaults.colors(
-                                    checkedThumbColor = Color.White,
-                                    checkedTrackColor = colors.cobalt,
-                                    checkedBorderColor = colors.cobalt,
-                                    uncheckedThumbColor = colors.mutedInk,
-                                    uncheckedTrackColor = colors.canvas,
-                                    uncheckedBorderColor = colors.pillBorder
-                                ),
-                                modifier = Modifier.testTag("hub_push_reminders_switch")
-                            )
-                        }
-                        if (remindersEnabled && !notificationsGranted) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.End
-                            ) {
-                                TextButton(onClick = onRequestNotificationPermission) {
-                                    Text("Allow notifications", color = colors.cobalt, fontWeight = FontWeight.SemiBold)
-                                }
-                            }
-                        }
-
-                        if (journalEnabledForReminders) {
-                            HorizontalDivider(
-                                color = colors.divider,
-                                modifier = Modifier.padding(start = 30.dp)
-                            )
-
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(start = 30.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Column(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .padding(end = 12.dp)
-                                ) {
-                                    Text(
-                                        text = "Daily journal reminder",
-                                        style = MaterialTheme.typography.bodyMedium.copy(
-                                            color = colors.ink,
-                                            fontWeight = FontWeight.Medium
-                                        )
-                                    )
-                                    Text(
-                                        text = when {
-                                            !journalReminderEnabled -> "Off • In-app prompt only"
-                                            notificationsGranted -> "Reminding daily at $reminderTimeLabel"
-                                            else -> "Permission needed for daily alert"
-                                        },
-                                        style = MaterialTheme.typography.bodySmall.copy(color = colors.mutedInk)
-                                    )
-                                }
-                                Switch(
-                                    checked = journalReminderEnabled,
-                                    onCheckedChange = { enabled ->
-                                        onSetJournalReminderEnabled(enabled)
-                                        if (enabled && !notificationsGranted) {
-                                            onRequestNotificationPermission()
-                                        }
-                                    },
-                                    colors = SwitchDefaults.colors(
-                                        checkedThumbColor = Color.White,
-                                        checkedTrackColor = colors.cobalt,
-                                        checkedBorderColor = colors.cobalt,
-                                        uncheckedThumbColor = colors.mutedInk,
-                                        uncheckedTrackColor = colors.canvas,
-                                        uncheckedBorderColor = colors.pillBorder
-                                    ),
-                                    modifier = Modifier.testTag("hub_journal_reminder_switch")
-                                )
-                            }
-
-                            if (journalReminderEnabled) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(start = 30.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Text(
-                                        text = "Reminder time",
-                                        style = MaterialTheme.typography.labelMedium.copy(color = colors.mutedInk)
-                                    )
-                                    OutlinedButton(
-                                        onClick = { showJournalTimePicker = true },
-                                        shape = RoundedCornerShape(18.dp),
-                                        border = BorderStroke(1.dp, colors.pillBorder),
-                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                        modifier = Modifier.testTag("hub_journal_reminder_time")
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Schedule,
-                                            contentDescription = null,
-                                            tint = colors.cobalt,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text(
-                                            text = reminderTimeLabel,
-                                            color = colors.ink,
-                                            style = MaterialTheme.typography.labelLarge
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // Google Calendar Integration card
-        item {
-            val isConnected = state.preferences.isGCalConnected
-            val autoSyncEnabled = state.preferences.gcalSyncEnabled
-            val statusLabel = when {
-                state.gcalIsSyncing -> "Syncing…"
-                state.gcalNeedsReauth -> "Reconnect"
-                state.gcalPendingCount > 0 -> "${state.gcalPendingCount} pending"
-                else -> "Synced"
-            }
-            val statusBg = when {
-                state.gcalNeedsReauth -> colors.ragRedMuted
-                state.gcalPendingCount > 0 || state.gcalIsSyncing -> colors.cobalt.copy(alpha = 0.12f)
-                else -> colors.ragGreenMuted
-            }
-            val statusInk = when {
-                state.gcalNeedsReauth -> colors.ragRedDot
-                state.gcalPendingCount > 0 || state.gcalIsSyncing -> colors.cobalt
-                else -> colors.ragGreenDot
-            }
-            Surface(
-                shape = RoundedCornerShape(22.dp),
-                color = colors.card,
-                border = BorderStroke(1.dp, colors.pillBorder),
-                shadowElevation = 2.dp,
-                modifier = Modifier.testTag("hub_gcal_card")
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(end = 10.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.EventAvailable,
-                                contentDescription = null,
-                                tint = if (isConnected) colors.cobalt else colors.mutedInk,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Column {
-                                Text(
-                                    text = "Google Calendar",
-                                    style = MaterialTheme.typography.titleMedium.copy(
-                                        fontWeight = FontWeight.Bold,
-                                        color = colors.ink
-                                    )
-                                )
-                                Text(
-                                    text = if (isConnected) {
-                                        state.preferences.gcalAccountEmail.orEmpty()
-                                    } else {
-                                        "One-way sync to your primary calendar"
-                                    },
-                                    style = MaterialTheme.typography.bodySmall.copy(color = colors.mutedInk)
-                                )
-                            }
-                        }
-                        if (isConnected) {
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = statusBg,
-                                modifier = Modifier.testTag("hub_gcal_status_pill")
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                                ) {
-                                    if (state.gcalIsSyncing) {
-                                        CircularProgressIndicator(
-                                            modifier = Modifier.size(12.dp),
-                                            strokeWidth = 2.dp,
-                                            color = statusInk
-                                        )
-                                    }
-                                    Text(
-                                        text = statusLabel,
-                                        style = MaterialTheme.typography.labelSmall.copy(
-                                            color = statusInk,
-                                            fontWeight = FontWeight.SemiBold
-                                        )
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    if (!isConnected) {
-                        Text(
-                            text = "Link your Google account to automatically populate tasks with due dates into your primary calendar. Completed tasks stay with a \"Done:\" prefix.",
-                            style = MaterialTheme.typography.bodySmall.copy(color = colors.mutedInk)
+                        text = "Hub",
+                        style = MaterialTheme.typography.headlineMedium.copy(
+                            fontWeight = FontWeight.Bold,
+                            color = colors.ink
                         )
-                        Button(
-                            onClick = onConnectGoogleCalendar,
-                            shape = RoundedCornerShape(18.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = colors.cobalt,
-                                contentColor = Color.White
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("hub_gcal_connect_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.EventAvailable,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "Connect Google Calendar",
-                                style = MaterialTheme.typography.labelLarge
-                            )
-                        }
-                    } else {
-                        val lastSyncedLabel = state.preferences.gcalLastSyncedAt?.let {
-                            "Last synced: ${DateUtils.formatCompletedGroupDate(it)}"
-                        }
-                        if (lastSyncedLabel != null) {
-                            Text(
-                                text = lastSyncedLabel,
-                                style = MaterialTheme.typography.labelSmall.copy(color = colors.mutedInk)
-                            )
-                        }
-                        state.gcalSyncError?.let { errorMsg ->
-                            Text(
-                                text = errorMsg,
-                                style = MaterialTheme.typography.bodySmall.copy(color = colors.ragRedDot)
-                            )
-                        }
-
-                        HorizontalDivider(color = colors.divider)
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Column(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .padding(end = 12.dp)
-                            ) {
-                                Text(
-                                    text = "Auto-sync dated tasks",
-                                    style = MaterialTheme.typography.titleSmall.copy(
-                                        color = colors.ink,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                )
-                                Text(
-                                    text = "Keep tasks with due dates updated automatically",
-                                    style = MaterialTheme.typography.bodySmall.copy(color = colors.mutedInk)
-                                )
-                            }
-                            Switch(
-                                checked = autoSyncEnabled,
-                                onCheckedChange = onSetGoogleCalendarAutoSync,
-                                colors = SwitchDefaults.colors(
-                                    checkedThumbColor = Color.White,
-                                    checkedTrackColor = colors.cobalt,
-                                    checkedBorderColor = colors.cobalt,
-                                    uncheckedThumbColor = colors.mutedInk,
-                                    uncheckedTrackColor = colors.canvas,
-                                    uncheckedBorderColor = colors.pillBorder
-                                ),
-                                modifier = Modifier.testTag("hub_gcal_autosync_switch")
-                            )
-                        }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Button(
-                                onClick = {
-                                    if (state.gcalNeedsReauth) onConnectGoogleCalendar()
-                                    else onSyncGoogleCalendarNow()
-                                },
-                                enabled = !state.gcalIsSyncing,
-                                shape = RoundedCornerShape(18.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = colors.cobalt,
-                                    contentColor = Color.White
-                                ),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("hub_gcal_sync_now_button")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Sync,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = if (state.gcalNeedsReauth) "Reconnect" else "Sync now",
-                                    style = MaterialTheme.typography.labelLarge
-                                )
-                            }
-                            OutlinedButton(
-                                onClick = { showDisconnectGCalDialog = true },
-                                shape = RoundedCornerShape(18.dp),
-                                border = BorderStroke(1.dp, colors.pillBorder),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("hub_gcal_disconnect_button")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.LinkOff,
-                                    contentDescription = null,
-                                    tint = colors.mutedInk,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = "Disconnect",
-                                    color = colors.ink,
-                                    style = MaterialTheme.typography.labelLarge
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // Gratitude Journal card
-        item {
-            val journalEnabled = state.preferences.journalEnabled
-            Surface(
-                shape = RoundedCornerShape(22.dp),
-                color = colors.card,
-                border = BorderStroke(1.dp, colors.pillBorder),
-                shadowElevation = 2.dp
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(end = 12.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.AutoAwesome,
-                            contentDescription = null,
-                            tint = if (journalEnabled) colors.cobalt else colors.mutedInk,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Column {
-                            Text(
-                                text = "Gratitude Journal",
-                                style = MaterialTheme.typography.titleMedium.copy(
-                                    fontWeight = FontWeight.Bold,
-                                    color = colors.ink
-                                )
-                            )
-                            Text(
-                                text = if (journalEnabled) {
-                                    "2 thankful things daily • Open from Home or Activity"
-                                } else {
-                                    "Off • Enable to start your daily journal"
-                                },
-                                style = MaterialTheme.typography.bodySmall.copy(color = colors.mutedInk)
-                            )
-                        }
-                    }
-                    Switch(
-                        checked = journalEnabled,
-                        onCheckedChange = onSetJournalEnabled,
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = Color.White,
-                            checkedTrackColor = colors.cobalt,
-                            checkedBorderColor = colors.cobalt,
-                            uncheckedThumbColor = colors.mutedInk,
-                            uncheckedTrackColor = colors.canvas,
-                            uncheckedBorderColor = colors.pillBorder
-                        ),
-                        modifier = Modifier.testTag("hub_journal_switch")
                     )
-                }
-            }
-        }
-
-        // Manual JSON Backup / Restore
-        item {
-            Surface(
-                shape = RoundedCornerShape(22.dp),
-                color = colors.card,
-                border = BorderStroke(1.dp, colors.pillBorder),
-                shadowElevation = 2.dp
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
+                    Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = "Backup & Restore",
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold, color = colors.ink)
-                    )
-                    Text(
-                        text = "Export or import all categories, tasks, sub-tasks, and journal entries as a portable JSON file.",
+                        text = "Insights, preferences & connected apps",
                         style = MaterialTheme.typography.bodySmall.copy(color = colors.mutedInk)
                     )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Button(
-                            onClick = onExportJson,
-                            shape = RoundedCornerShape(20.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = colors.cobalt, contentColor = Color.White),
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("hub_export_json_button")
-                        ) {
-                            Icon(Icons.Rounded.CloudUpload, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Export")
-                        }
-                        OutlinedButton(
-                            onClick = onImportJson,
-                            shape = RoundedCornerShape(20.dp),
-                            border = BorderStroke(1.dp, colors.pillBorder),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.ink),
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("hub_import_json_button")
-                        ) {
-                            Icon(Icons.Rounded.CloudDownload, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Import")
-                        }
-                    }
                 }
             }
+
+            // Insights group
+            item {
+                HubMenuGroup(title = "Insights") {
+                    HubMenuRow(
+                        icon = Icons.Rounded.Insights,
+                        iconTint = colors.cobalt,
+                        title = "Activity",
+                        subtitle = activitySubtitle,
+                        testTag = "hub_row_activity",
+                        onClick = onOpenActivity
+                    )
+                    HubRowDivider()
+                    HubMenuRow(
+                        icon = Icons.Rounded.CheckCircleOutline,
+                        iconTint = colors.teal,
+                        title = "Completed Tasks",
+                        subtitle = completedSubtitle,
+                        testTag = "hub_row_completed",
+                        onClick = onOpenCompleted
+                    )
+                }
+            }
+
+            // Preferences group
+            item {
+                HubMenuGroup(title = "Preferences") {
+                    HubMenuRow(
+                        icon = Icons.Rounded.DarkMode,
+                        iconTint = colors.cobalt,
+                        title = "Appearance",
+                        subtitle = state.preferences.themeMode.label,
+                        testTag = "hub_row_appearance",
+                        onClick = { activeSheet = HubSettingsSheet.APPEARANCE }
+                    )
+                    HubRowDivider()
+                    HubMenuRow(
+                        icon = Icons.Rounded.NotificationsActive,
+                        iconTint = colors.cobalt,
+                        title = "Reminders",
+                        subtitle = remindersSubtitle,
+                        testTag = "hub_row_reminders",
+                        onClick = { activeSheet = HubSettingsSheet.REMINDERS }
+                    )
+                    HubRowDivider()
+                    HubMenuRow(
+                        icon = Icons.Rounded.Tune,
+                        iconTint = colors.mutedInk,
+                        title = "Defaults & Swipe",
+                        subtitle = "${state.preferences.defaultPriority.label} · ${state.preferences.swipeLeftAction.label} / ${state.preferences.swipeRightAction.label}",
+                        testTag = "hub_row_defaults_swipe",
+                        onClick = { activeSheet = HubSettingsSheet.DEFAULTS_SWIPE }
+                    )
+                }
+            }
+
+            // Connected & Data group
+            item {
+                HubMenuGroup(title = "Connected & Data") {
+                    HubMenuRow(
+                        icon = Icons.Rounded.EventAvailable,
+                        iconTint = calendarAccent,
+                        title = "Google Calendar",
+                        subtitle = calendarSubtitle,
+                        testTag = "hub_row_gcal",
+                        onClick = { activeSheet = HubSettingsSheet.GOOGLE_CALENDAR }
+                    )
+                    HubRowDivider()
+                    HubMenuRow(
+                        icon = Icons.Rounded.CloudUpload,
+                        iconTint = colors.mutedInk,
+                        title = "Backup & Restore",
+                        subtitle = "Export or import JSON",
+                        testTag = "hub_row_backup",
+                        onClick = { activeSheet = HubSettingsSheet.BACKUP }
+                    )
+                }
+            }
+
+            item {
+                Text(
+                    text = "Offline-first • Stored locally on this device",
+                    style = MaterialTheme.typography.labelSmall.copy(color = colors.subtleInk),
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp)
+                )
+            }
         }
+    }
+
+    when (activeSheet) {
+        HubSettingsSheet.APPEARANCE -> HubAppearanceSheet(
+            currentMode = state.preferences.themeMode,
+            onSelectMode = onSetThemeMode,
+            onDismiss = { activeSheet = null }
+        )
+
+        HubSettingsSheet.REMINDERS -> HubRemindersSheet(
+            state = state,
+            notificationsGranted = notificationsGranted,
+            onSetDefaultReminderOffset = onSetDefaultReminderOffset,
+            onSetPushRemindersEnabled = onSetPushRemindersEnabled,
+            onSetJournalReminderEnabled = onSetJournalReminderEnabled,
+            onOpenJournalTimePicker = { showJournalTimePicker = true },
+            onRequestNotificationPermission = onRequestNotificationPermission,
+            onDismiss = { activeSheet = null }
+        )
+
+        HubSettingsSheet.DEFAULTS_SWIPE -> HubDefaultsAndSwipeSheet(
+            state = state,
+            onSetDefaultPriority = onSetDefaultPriority,
+            onSetSwipeLeftAction = onSetSwipeLeftAction,
+            onSetSwipeRightAction = onSetSwipeRightAction,
+            onDismiss = { activeSheet = null }
+        )
+
+        HubSettingsSheet.GOOGLE_CALENDAR -> HubGoogleCalendarSheet(
+            state = state,
+            onConnectGoogleCalendar = onConnectGoogleCalendar,
+            onSyncGoogleCalendarNow = onSyncGoogleCalendarNow,
+            onSetGoogleCalendarAutoSync = onSetGoogleCalendarAutoSync,
+            onRequestDisconnect = { showDisconnectGCalDialog = true },
+            onDismiss = { activeSheet = null }
+        )
+
+        HubSettingsSheet.BACKUP -> HubBackupSheet(
+            onExportJson = onExportJson,
+            onImportJson = onImportJson,
+            onDismiss = { activeSheet = null }
+        )
+
+        null -> Unit
     }
 
     if (showJournalTimePicker) {
@@ -938,6 +352,7 @@ private fun HubMenuContent(
                 TextButton(
                     onClick = {
                         showDisconnectGCalDialog = false
+                        activeSheet = null
                         onDisconnectGoogleCalendar()
                     },
                     modifier = Modifier.testTag("hub_gcal_disconnect_confirm_button")
@@ -952,6 +367,101 @@ private fun HubMenuContent(
             }
         )
     }
+}
+
+@Composable
+private fun HubMenuGroup(
+    title: String,
+    content: @Composable () -> Unit
+) {
+    val colors = SixtyTheme.colors
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.labelLarge.copy(
+                color = colors.mutedInk,
+                fontWeight = FontWeight.SemiBold
+            ),
+            modifier = Modifier.padding(horizontal = 4.dp)
+        )
+        Surface(
+            shape = RoundedCornerShape(22.dp),
+            color = colors.card,
+            border = BorderStroke(1.dp, colors.pillBorder),
+            shadowElevation = 1.dp
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                content()
+            }
+        }
+    }
+}
+
+@Composable
+private fun HubMenuRow(
+    icon: ImageVector,
+    iconTint: Color,
+    title: String,
+    subtitle: String,
+    testTag: String,
+    onClick: () -> Unit
+) {
+    val colors = SixtyTheme.colors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 14.dp)
+            .testTag(testTag),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(38.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(iconTint.copy(alpha = 0.13f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = iconTint,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyLarge.copy(
+                    color = colors.ink,
+                    fontWeight = FontWeight.SemiBold
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall.copy(color = colors.mutedInk),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Icon(
+            imageVector = Icons.Rounded.ChevronRight,
+            contentDescription = null,
+            tint = colors.subtleInk,
+            modifier = Modifier.size(20.dp)
+        )
+    }
+}
+
+@Composable
+private fun HubRowDivider() {
+    HorizontalDivider(
+        color = SixtyTheme.colors.divider,
+        modifier = Modifier.padding(start = 68.dp, end = 16.dp)
+    )
 }
 
 @Composable

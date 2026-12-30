@@ -545,7 +545,7 @@ class SixtyRepository(
     suspend fun setJournalReminderEnabled(enabled: Boolean) {
         prefsStore.setJournalReminderEnabled(enabled)
         val prefs = prefsStore.getOnce()
-        if (enabled && prefs.journalEnabled) {
+        if (enabled) {
             reminderScheduler.scheduleDailyJournalReminder(prefs.journalReminderTime)
         } else {
             reminderScheduler.cancelDailyJournalReminder()
@@ -555,7 +555,7 @@ class SixtyRepository(
     suspend fun setJournalReminderTime(timeKey: String) {
         prefsStore.setJournalReminderTime(timeKey)
         val prefs = prefsStore.getOnce()
-        if (prefs.journalEnabled && prefs.journalReminderEnabled) {
+        if (prefs.journalReminderEnabled) {
             reminderScheduler.scheduleDailyJournalReminder(timeKey)
         }
     }
@@ -618,7 +618,7 @@ class SixtyRepository(
 
     private suspend fun rescheduleJournalReminderIfEnabled() {
         val prefs = prefsStore.getOnce()
-        if (prefs.journalEnabled && prefs.journalReminderEnabled) {
+        if (prefs.journalReminderEnabled) {
             reminderScheduler.scheduleDailyJournalReminder(prefs.journalReminderTime)
         } else {
             reminderScheduler.cancelDailyJournalReminder()

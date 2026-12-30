@@ -370,10 +370,10 @@ class SixtyDatabaseAndRepoTest {
     }
 
     @Test
-    fun journal_defaultsOff_crudAndBackupRoundTrip() = runTest {
+    fun journal_defaultsOn_crudAndBackupRoundTrip() = runTest {
         val defaults = AppPreferences()
-        assertEquals(false, defaults.journalEnabled)
-        assertEquals(false, defaults.journalPromptShown)
+        assertEquals(true, defaults.journalEnabled)
+        assertEquals(true, defaults.journalPromptShown)
         assertEquals(false, defaults.journalReminderEnabled)
         assertEquals("20:00", defaults.journalReminderTime)
 
@@ -421,11 +421,11 @@ class SixtyDatabaseAndRepoTest {
         assertEquals("Warm coffee", decoded.journalEntries.first().itemOne)
         assertEquals(JournalMood.CALM, decoded.journalEntries.first().moodEnum)
 
-        // Legacy backup without journal_entries decodes cleanly with defaults off
+        // Legacy backup without journal_entries decodes cleanly with journal still enabled
         val legacyJson = """{"version":2,"exported_at":"$now","categories":[],"tasks":[],"subtasks":[],"preferences":{}}"""
         val legacyDecoded = BackupManager.decode(legacyJson)
         assertTrue(legacyDecoded.journalEntries.isEmpty())
-        assertEquals(false, legacyDecoded.preferences.journalEnabled)
+        assertEquals(true, legacyDecoded.preferences.journalEnabled)
         assertEquals(false, legacyDecoded.preferences.journalReminderEnabled)
         assertEquals("20:00", legacyDecoded.preferences.journalReminderTime)
 

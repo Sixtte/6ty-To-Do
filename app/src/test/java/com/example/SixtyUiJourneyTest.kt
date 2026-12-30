@@ -9,9 +9,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -268,28 +270,34 @@ class SixtyUiJourneyTest {
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("floating_nav_bar").assertIsDisplayed()
 
-        // New task (+) button is centered inside the dock
+        // Detached New Task (+) circle sits cleanly on the right-hand side of the bar
         val barBounds = composeTestRule.onNodeWithTag("floating_nav_bar").getUnclippedBoundsInRoot()
         val addBounds = composeTestRule.onNodeWithTag("dock_quick_add").getUnclippedBoundsInRoot()
-        val barCenterX = (barBounds.left.value + barBounds.right.value) / 2f
-        val addCenterX = (addBounds.left.value + addBounds.right.value) / 2f
-        assertTrue("Expected + button centered: bar=$barCenterX add=$addCenterX", kotlin.math.abs(barCenterX - addCenterX) <= 2f)
+        val hubBounds = composeTestRule.onNodeWithTag("dock_hub").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected + button on the right of nav tabs: hubRight=${hubBounds.right} addLeft=${addBounds.left}",
+            addBounds.left >= hubBounds.right
+        )
+        assertTrue(
+            "Expected + button aligned with right edge of nav bar: barRight=${barBounds.right} addRight=${addBounds.right}",
+            kotlin.math.abs(barBounds.right.value - addBounds.right.value) <= 2f
+        )
 
         composeTestRule.onNodeWithTag("dock_calendar").performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithText("Calendar").assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription("Calendar").assertIsSelected()
 
         composeTestRule.onNodeWithTag("dock_quick_add").performClick()
         composeTestRule.waitForIdle()
         assertEquals(1, quickAddCount)
 
-        composeTestRule.onNodeWithTag("dock_activity").performClick()
+        composeTestRule.onNodeWithTag("dock_journal").performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithText("Activity").assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription("Journal").assertIsSelected()
 
         composeTestRule.onNodeWithTag("dock_hub").performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithText("Hub").assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription("Hub").assertIsSelected()
     }
 
     @Test
@@ -442,7 +450,8 @@ class SixtyUiJourneyTest {
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("hub_completed_row").assertDoesNotExist()
         composeTestRule.onNodeWithTag("hub_categories_row").assertDoesNotExist()
-        composeTestRule.onNodeWithTag("hub_priority_badges_switch").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("hub_row_appearance").assertIsDisplayed().performClick()
+        composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("theme_mode_dark").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("theme_mode_system").performClick()
@@ -694,6 +703,10 @@ class SixtyUiJourneyTest {
             }
         }
         composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("hub_row_defaults_swipe").assertIsDisplayed().performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("swipe_left_none").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("swipe_right_none").assertDoesNotExist()
         composeTestRule.onNodeWithTag("swipe_left_move").performScrollTo().performClick()
         composeTestRule.onNodeWithTag("swipe_right_complete").performScrollTo().performClick()
         composeTestRule.waitForIdle()
@@ -853,7 +866,9 @@ class SixtyUiJourneyTest {
 
         composeTestRule.onNodeWithTag("swipe_left_none").assertDoesNotExist()
         composeTestRule.onNodeWithTag("swipe_right_none").assertDoesNotExist()
-        composeTestRule.onNodeWithTag("hub_push_reminders_switch").performScrollTo().assertIsDisplayed().performClick()
+        composeTestRule.onNodeWithTag("hub_row_reminders").assertIsDisplayed().performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("hub_push_reminders_switch").assertIsDisplayed().performClick()
         composeTestRule.waitForIdle()
 
         assertEquals(false, pushRemindersValue)
@@ -1096,8 +1111,9 @@ class SixtyUiJourneyTest {
         }
         composeTestRule.waitForIdle()
 
+        composeTestRule.onNodeWithTag("hub_row_reminders").assertIsDisplayed().performClick()
+        composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("hub_push_reminders_switch")
-            .performScrollTo()
             .assertIsDisplayed()
             .performClick()
         composeTestRule.waitForIdle()
@@ -1303,8 +1319,10 @@ class SixtyUiJourneyTest {
         }
         composeTestRule.waitForIdle()
 
-        composeTestRule.onNodeWithTag("hub_default_priority_none").performScrollTo().assertIsDisplayed()
-        composeTestRule.onNodeWithTag("hub_default_priority_red").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("hub_row_defaults_swipe").assertIsDisplayed().performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("hub_default_priority_none").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("hub_default_priority_red").performClick()
         composeTestRule.waitForIdle()
         assertEquals(Priority.RED, picked)
     }
@@ -1332,9 +1350,8 @@ class SixtyUiJourneyTest {
     }
 
     @Test
-    fun homeScreen_journalCardHiddenWhenDisabledAndVisibleWhenEnabled() {
+    fun homeScreen_journalCardRemovedBecauseJournalLivesInNavBar() {
         var prefs by mutableStateOf(AppPreferences(journalEnabled = false))
-        var openJournalCalls = 0
 
         composeTestRule.setContent {
             SixtyTheme(darkTheme = false) {
@@ -1357,8 +1374,7 @@ class SixtyUiJourneyTest {
                     onMoveTaskToCategory = { _, _, _ -> },
                     onMoveTaskUpDown = { _, _, _, _ -> },
                     onReorderCategories = {},
-                    onMoveCategoryUpDown = { _, _, _ -> },
-                    onOpenJournal = { openJournalCalls++ }
+                    onMoveCategoryUpDown = { _, _, _ -> }
                 )
             }
         }
@@ -1369,19 +1385,15 @@ class SixtyUiJourneyTest {
         val titleBounds = composeTestRule.onNodeWithTag("home_brand_title").assertIsDisplayed().getUnclippedBoundsInRoot()
         assertTrue("Expected Sydue title to sit right of arch logo", titleBounds.left >= logoBounds.right)
 
-        // Hidden by default when journalEnabled == false
+        // Home no longer shows the Gratitude Journal card regardless of preference
         composeTestRule.onNodeWithTag("home_journal_card").assertDoesNotExist()
-
-        // Visible immediately at the top once enabled and opens Journal on tap
         prefs = prefs.copy(journalEnabled = true)
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("home_journal_card").assertIsDisplayed().performClick()
-        assertEquals(1, openJournalCalls)
+        composeTestRule.onNodeWithTag("home_journal_card").assertDoesNotExist()
     }
 
     @Test
-    fun hubScreen_journalSwitchAndReminderUnderPushReminders() {
-        var journalToggleValue: Boolean? = null
+    fun hubScreen_remindersSheetHasJournalReminderWithoutDisableToggle() {
         var reminderToggleValue: Boolean? = null
 
         composeTestRule.setContent {
@@ -1398,25 +1410,25 @@ class SixtyUiJourneyTest {
                     onImportJson = {},
                     onRequestNotificationPermission = {},
                     notificationsGranted = true,
-                    onSetJournalEnabled = { journalToggleValue = it },
                     onSetJournalReminderEnabled = { reminderToggleValue = it }
                 )
             }
         }
         composeTestRule.waitForIdle()
 
-        composeTestRule.onNodeWithTag("hub_screen_root").performScrollToNode(hasTestTag("hub_journal_reminder_switch"))
-        composeTestRule.onNodeWithTag("hub_journal_reminder_switch").assertIsDisplayed().performClick()
-        composeTestRule.onNodeWithTag("hub_screen_root").performScrollToNode(hasTestTag("hub_journal_switch"))
-        composeTestRule.onNodeWithTag("hub_journal_switch").assertIsDisplayed().performClick()
+        composeTestRule.onNodeWithTag("hub_journal_switch").assertDoesNotExist()
         composeTestRule.onNodeWithTag("hub_open_journal_button").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("hub_row_reminders").assertIsDisplayed().performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("hub_journal_switch").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("hub_journal_reminder_switch").assertIsDisplayed().performClick()
+        composeTestRule.waitForIdle()
 
-        assertEquals(false, journalToggleValue)
         assertEquals(true, reminderToggleValue)
     }
 
     @Test
-    fun activityScreen_journalCardHiddenWhenDisabled() {
+    fun activityScreen_journalCardAlwaysVisibleEvenWhenLegacyPrefFalse() {
         composeTestRule.setContent {
             SixtyTheme(darkTheme = false) {
                 WeeklyActivityScreen(
@@ -1430,7 +1442,9 @@ class SixtyUiJourneyTest {
         }
         composeTestRule.waitForIdle()
 
-        composeTestRule.onNodeWithTag("activity_journal_card").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("activity_list")
+            .performScrollToNode(hasTestTag("activity_journal_card"))
+        composeTestRule.onNodeWithTag("activity_journal_card").assertIsDisplayed()
     }
 
     @Test
@@ -1466,7 +1480,7 @@ class SixtyUiJourneyTest {
     }
 
     @Test
-    fun journalScreen_savesTwoItemsAndSwitchesMonths() {
+    fun journalScreen_allTimeGalaxyOnlyAndClearsFloatingNavBar() {
         var savedTriple: Triple<String, String, String>? = null
         var savedMood: String? = null
         val today = DateUtils.todayKey()
@@ -1474,31 +1488,53 @@ class SixtyUiJourneyTest {
 
         composeTestRule.setContent {
             SixtyTheme(darkTheme = false) {
-                JournalScreen(
-                    state = HomeUiState(journalEntries = entriesState.value, isLoaded = true),
-                    onBack = {},
-                    onSaveEntry = { d, o, t ->
-                        savedTriple = Triple(d, o, t)
-                        entriesState.value = listOf(
-                            JournalEntryEntity(d, o, t, "2026-12-28T10:00:00.000Z")
-                        )
-                    },
-                    onSaveEntryWithMood = { d, o, t, m ->
-                        savedTriple = Triple(d, o, t)
-                        savedMood = m
-                        entriesState.value = listOf(
-                            JournalEntryEntity(d, o, t, "2026-12-28T10:00:00.000Z", mood = m)
-                        )
-                    },
-                    onDeleteEntry = { d ->
-                        entriesState.value = entriesState.value.filterNot { it.dateKey == d }
-                    }
-                )
+                Box(modifier = Modifier.fillMaxSize()) {
+                    JournalScreen(
+                        state = HomeUiState(
+                            journalEntries = entriesState.value,
+                            isLoaded = true
+                        ),
+                        showBackButton = false,
+                        onBack = {},
+                        onSaveEntry = { d, o, t ->
+                            savedTriple = Triple(d, o, t)
+                            entriesState.value = listOf(
+                                JournalEntryEntity(d, o, t, "2026-12-28T10:00:00.000Z")
+                            )
+                        },
+                        onSaveEntryWithMood = { d, o, t, m ->
+                            savedTriple = Triple(d, o, t)
+                            savedMood = m
+                            entriesState.value = listOf(
+                                JournalEntryEntity(d, o, t, "2026-12-28T10:00:00.000Z", mood = m)
+                            )
+                        },
+                        onDeleteEntry = { d ->
+                            entriesState.value = entriesState.value.filterNot { it.dateKey == d }
+                        }
+                    )
+                    FrostedDock(
+                        activeTab = DockDestination.JOURNAL,
+                        onSelectTab = {},
+                        onQuickAdd = {},
+                        modifier = Modifier.align(Alignment.BottomCenter)
+                    )
+                }
             }
         }
         composeTestRule.waitForIdle()
 
-        // First visit with no entry today opens in Writing Mode
+        // Only the all-time galaxy is shown; no monthly toggle, month arrows, or redundant back arrow
+        composeTestRule.onNodeWithTag("journal_word_art_canvas").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("journal_month_title").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("journal_sky_mode_toggle").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("journal_sky_mode_month").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("journal_prev_month").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("journal_next_month").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("journal_back_button").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("floating_nav_bar").assertIsDisplayed()
+
+        // Translucent composer overlay sits over the galaxy and clears the nav bar
         composeTestRule.onNodeWithTag("journal_entry_editor").assertIsDisplayed()
         composeTestRule.onNodeWithTag("journal_mood_cozy").performScrollTo().performClick()
         composeTestRule.onNodeWithTag("journal_item_one_input").performTextReplacement("Fresh snow")
@@ -1509,44 +1545,37 @@ class SixtyUiJourneyTest {
         assertEquals(Triple(today, "Fresh snow", "Family dinner"), savedTriple)
         assertEquals("cozy", savedMood)
 
-        // Saving hides the thankful notes composer and shows the compact saved banner + painting
+        // Saving fades the translucent composer away so the full-screen galaxy shines clearly
         composeTestRule.onNodeWithTag("journal_entry_editor").assertDoesNotExist()
         composeTestRule.onNodeWithTag("journal_compact_saved_banner").assertIsDisplayed()
         composeTestRule.onNodeWithTag("journal_streak_badge").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("journal_layer_stage_label").performScrollTo().assertIsDisplayed()
-        composeTestRule.onNodeWithTag("journal_landscape_title").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("journal_layer_stage_label").assertIsDisplayed()
 
-        // Tapping history entry slides the composer open inline; Cancel closes it again
-        composeTestRule.onNodeWithTag("journal_history_item_$today").performScrollTo().performClick()
+        // Bottom floating Edit/Write button sits cleanly above the floating nav bar
+        val writeButtonBounds = composeTestRule.onNodeWithTag("journal_write_edit_button")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val dockBounds = composeTestRule.onNodeWithTag("floating_nav_bar")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected Journal Edit button bottom (${writeButtonBounds.bottom}) to sit above nav bar top (${dockBounds.top})",
+            writeButtonBounds.bottom <= dockBounds.top
+        )
+
+        // Entries drawer opens all memories without month arrows; tapping an entry fades the composer back in
+        composeTestRule.onNodeWithTag("journal_entries_button").performClick()
         composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("journal_entries_sheet").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("journal_sheet_prev_month").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("journal_sheet_next_month").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("journal_history_item_$today").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("journal_entries_sheet").assertDoesNotExist()
         composeTestRule.onNodeWithTag("journal_entry_editor").assertIsDisplayed()
         composeTestRule.onNodeWithTag("journal_cancel_edit_button").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("journal_entry_editor").assertDoesNotExist()
-        composeTestRule.onNodeWithTag("journal_compact_saved_banner").assertIsDisplayed()
-
-        // Switching to previous month keeps the composer hidden and shows that month's painting
-        val beforeMonthText = composeTestRule.onNodeWithTag("journal_month_title")
-            .performScrollTo()
-            .fetchSemanticsNode()
-            .config[androidx.compose.ui.semantics.SemanticsProperties.Text]
-            .joinToString("")
-        composeTestRule.onNodeWithTag("journal_prev_month").performScrollTo().performClick()
-        composeTestRule.waitForIdle()
-        val afterMonthText = composeTestRule.onNodeWithTag("journal_month_title")
-            .fetchSemanticsNode()
-            .config[androidx.compose.ui.semantics.SemanticsProperties.Text]
-            .joinToString("")
-        assertTrue("Expected month title to change from $beforeMonthText", beforeMonthText != afterMonthText)
-        composeTestRule.onNodeWithTag("journal_entry_editor").assertDoesNotExist()
-        composeTestRule.onNodeWithTag("journal_compact_saved_banner").assertDoesNotExist()
-
-        composeTestRule.onNodeWithTag("journal_word_art_canvas").performScrollTo().performClick()
-        composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("journal_fullscreen_art_dialog").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("journal_fullscreen_close").performClick()
-        composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("journal_fullscreen_art_dialog").assertDoesNotExist()
     }
 
     @Test
@@ -1675,8 +1704,8 @@ class SixtyUiJourneyTest {
         }
         composeTestRule.waitForIdle()
 
-        // Journal prompt stays visible above Board columns
-        composeTestRule.onNodeWithTag("home_journal_card").assertIsDisplayed()
+        // Journal lives in the nav bar now, not above Board columns
+        composeTestRule.onNodeWithTag("home_journal_card").assertDoesNotExist()
         composeTestRule.onNodeWithTag("board_view_root").assertIsDisplayed()
         composeTestRule.onNodeWithTag("board_column_cat_c1").assertIsDisplayed()
 

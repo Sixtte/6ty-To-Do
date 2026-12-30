@@ -27,7 +27,7 @@ class BootRescheduleReceiver : BroadcastReceiver() {
                     val db = SixtyDatabase.getInstance(context)
                     scheduler.rescheduleSoonest(db.sixtyDao())
                 }
-                if (prefs.journalEnabled && prefs.journalReminderEnabled) {
+                if (prefs.journalReminderEnabled) {
                     scheduler.scheduleDailyJournalReminder(prefs.journalReminderTime)
                 }
             } finally {

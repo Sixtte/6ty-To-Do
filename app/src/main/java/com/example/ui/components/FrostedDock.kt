@@ -6,18 +6,15 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
@@ -28,18 +25,17 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.Insights
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.Insights
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
@@ -58,40 +54,32 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.example.R
 import com.example.ui.theme.SixtyTheme
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 enum class DockDestination {
     HOME,
     CALENDAR,
-    ACTIVITY,
+    JOURNAL,
     HUB
 }
 
 /**
- * Floating 5-Slot Frosted-Glass Navigation Bar hovering cleanly 18dp above the safe bottom area,
- * with the primary New Task (+) button anchored dead-center and a tap-pull-glide active indicator
- * whose leading edge moves out first while the trailing edge catches up elastically.
+ * Clean, glow-free two-piece floating bottom navigation bar hovering above the system bar:
+ * a capsule pill on the left with 4 icon-only tabs and a soft neutral sliding active highlight,
+ * paired with a matching detached circular New Task (+) button on the right.
  */
 @Composable
 fun FrostedDock(
@@ -103,7 +91,17 @@ fun FrostedDock(
     val colors = SixtyTheme.colors
     val context = LocalContext.current
     val reduceMotion = remember { isReduceMotionEnabled(context) }
-    val dockShape = RoundedCornerShape(36.dp)
+
+    val barShape = RoundedCornerShape(30.dp)
+    val barSurfaceColor = if (colors.isDark) colors.card else Color(0xFFEFEDF0)
+    val barBorderColor = if (colors.isDark) Color(0xFF33262E) else Color(0xFFC8C2CA)
+    val activePillColor = if (colors.isDark) Color(0xFF2D2228) else Color.White
+    val activePillBorderColor = if (colors.isDark) Color.Transparent else Color(0xFFD6D0D8)
+    val activeIconColor = if (colors.isDark) Color.White else Color(0xFF141519)
+    val inactiveIconColor = if (colors.isDark) Color(0xFFB5A6AE) else Color(0xFF454852)
+    val barElevation = if (colors.isDark) 3.dp else 10.dp
+    val shadowAmbient = if (colors.isDark) Color(0x38000000) else Color(0x301B141A)
+    val shadowSpot = if (colors.isDark) Color(0x48000000) else Color(0x471B141A)
 
     var rowLeftInRoot by remember { mutableFloatStateOf(0f) }
     val tabBounds = remember { mutableStateMapOf<DockDestination, Pair<Float, Float>>() }
@@ -126,133 +124,89 @@ fun FrostedDock(
             return@LaunchedEffect
         }
 
-        val currentLeft = pillLeft.value
-        val currentRight = pillRight.value
-        if (kotlin.math.abs(targetLeft - currentLeft) < 0.5f &&
-            kotlin.math.abs(targetRight - currentRight) < 0.5f
-        ) {
-            return@LaunchedEffect
-        }
-
-        val movingRight = targetLeft >= currentLeft
-        val leadingSpring = spring<Float>(
-            dampingRatio = 0.78f,
-            stiffness = 700f
+        val slideSpring = spring<Float>(
+            dampingRatio = 0.85f,
+            stiffness = 460f
         )
-        val trailingSpring = spring<Float>(
-            dampingRatio = 0.72f,
-            stiffness = 240f
-        )
-
         coroutineScope {
-            if (movingRight) {
-                // Front (right) edge shoots ahead immediately; back (left) edge trails and catches up
-                launch {
-                    pillRight.animateTo(targetRight, animationSpec = leadingSpring)
-                }
-                launch {
-                    delay(65L)
-                    pillLeft.animateTo(targetLeft, animationSpec = trailingSpring)
-                }
-            } else {
-                // Front (left) edge shoots ahead immediately; back (right) edge trails and catches up
-                launch {
-                    pillLeft.animateTo(targetLeft, animationSpec = leadingSpring)
-                }
-                launch {
-                    delay(65L)
-                    pillRight.animateTo(targetRight, animationSpec = trailingSpring)
-                }
-            }
+            launch { pillLeft.animateTo(targetLeft, animationSpec = slideSpring) }
+            launch { pillRight.animateTo(targetRight, animationSpec = slideSpring) }
         }
     }
-
-    val pillFill = colors.cobalt.copy(alpha = if (colors.isDark) 0.24f else 0.13f)
-    val pillStroke = colors.cobalt.copy(alpha = if (colors.isDark) 0.45f else 0.26f)
 
     Box(
         modifier = modifier
             .fillMaxWidth()
             .windowInsetsPadding(WindowInsets.navigationBars)
-            .padding(start = 18.dp, end = 18.dp, bottom = 18.dp, top = 6.dp),
+            .padding(start = 18.dp, end = 18.dp, bottom = 16.dp, top = 6.dp),
         contentAlignment = Alignment.Center
     ) {
-        Surface(
+        Row(
             modifier = Modifier
                 .widthIn(max = 420.dp)
                 .fillMaxWidth()
-                .shadow(
-                    elevation = if (colors.isDark) 24.dp else 26.dp,
-                    shape = dockShape,
-                    ambientColor = colors.dockShadowAmbient,
-                    spotColor = colors.dockShadowSpot
-                )
-                .clip(dockShape)
-                .border(if (colors.isDark) 1.2.dp else 1.5.dp, colors.dockBorder, dockShape)
                 .testTag("floating_nav_bar"),
-            shape = dockShape,
-            color = Color.Transparent
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Box(
+            // Left floating capsule pill (icon-only tabs)
+            Surface(
                 modifier = Modifier
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(colors.dockFillTop, colors.dockFillBottom)
-                        )
+                    .weight(1f)
+                    .height(60.dp)
+                    .shadow(
+                        elevation = barElevation,
+                        shape = barShape,
+                        ambientColor = shadowAmbient,
+                        spotColor = shadowSpot
                     )
-                    .padding(horizontal = 6.dp, vertical = 6.dp)
-                    .onGloballyPositioned { coords ->
-                        rowLeftInRoot = coords.positionInRoot().x
-                    }
-                    .drawBehind {
-                        if (hasInitializedPill > 0f && pillRight.value > pillLeft.value) {
-                            val left = pillLeft.value.coerceIn(0f, size.width)
-                            val right = pillRight.value.coerceIn(left + 1f, size.width)
-                            val width = right - left
-
-                            // Subtle volume-preserving vertical squash while stretched mid-glide
-                            val restWidth = activeBounds?.let { (it.second - it.first).coerceAtLeast(1f) } ?: width
-                            val extraRatio = ((width - restWidth) / restWidth).coerceIn(0f, 1.4f)
-                            val verticalScale = 1f - 0.14f * extraRatio.coerceAtMost(1f)
-
-                            val padH = 2.dp.toPx()
-                            val baseHeight = size.height - 2.dp.toPx()
-                            val drawHeight = baseHeight * verticalScale
-                            val drawTop = (size.height - drawHeight) / 2f
-                            val drawLeft = left + padH
-                            val drawWidth = (width - padH * 2f).coerceAtLeast(drawHeight * 0.65f)
-                            val radius = (drawHeight / 2f).coerceAtLeast(12.dp.toPx())
-
-                            drawRoundRect(
-                                color = pillFill,
-                                topLeft = Offset(drawLeft, drawTop),
-                                size = Size(drawWidth, drawHeight),
-                                cornerRadius = CornerRadius(radius, radius)
-                            )
-                            drawRoundRect(
-                                color = pillStroke,
-                                topLeft = Offset(drawLeft + 0.5f, drawTop + 0.5f),
-                                size = Size((drawWidth - 1f).coerceAtLeast(0f), (drawHeight - 1f).coerceAtLeast(0f)),
-                                cornerRadius = CornerRadius(radius, radius),
-                                style = Stroke(width = 1.dp.toPx())
-                            )
-                        }
-                    }
+                    .clip(barShape)
+                    .border(1.dp, barBorderColor, barShape),
+                shape = barShape,
+                color = barSurfaceColor
             ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .fillMaxHeight()
+                        .padding(horizontal = 5.dp, vertical = 5.dp)
+                        .onGloballyPositioned { coords ->
+                            rowLeftInRoot = coords.positionInRoot().x
+                        }
+                        .drawBehind {
+                            if (hasInitializedPill > 0f && pillRight.value > pillLeft.value) {
+                                val left = pillLeft.value.coerceIn(0f, size.width)
+                                val right = pillRight.value.coerceIn(left + 1f, size.width)
+                                val width = (right - left).coerceAtLeast(1f)
+                                val radius = size.height / 2f
+                                drawRoundRect(
+                                    color = activePillColor,
+                                    topLeft = Offset(left, 0f),
+                                    size = Size(width, size.height),
+                                    cornerRadius = CornerRadius(radius, radius)
+                                )
+                                if (activePillBorderColor != Color.Transparent) {
+                                    drawRoundRect(
+                                        color = activePillBorderColor,
+                                        topLeft = Offset(left, 0f),
+                                        size = Size(width, size.height),
+                                        cornerRadius = CornerRadius(radius, radius),
+                                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx())
+                                    )
+                                }
+                            }
+                        },
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceEvenly
                 ) {
-                    Row(
-                        modifier = Modifier.weight(1f),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
                     DockTabItem(
                         label = "Home",
                         active = activeTab == DockDestination.HOME,
                         activeIcon = Icons.Rounded.Home,
                         inactiveIcon = Icons.Outlined.Home,
+                        activeColor = activeIconColor,
+                        inactiveColor = inactiveIconColor,
+                        rippleColor = activeIconColor,
                         testTag = "dock_home",
                         onClick = { onSelectTab(DockDestination.HOME) },
                         onPositioned = { left, right ->
@@ -266,6 +220,9 @@ fun FrostedDock(
                         active = activeTab == DockDestination.CALENDAR,
                         activeIcon = Icons.Rounded.CalendarMonth,
                         inactiveIcon = Icons.Outlined.CalendarMonth,
+                        activeColor = activeIconColor,
+                        inactiveColor = inactiveIconColor,
+                        rippleColor = activeIconColor,
                         testTag = "dock_calendar",
                         onClick = { onSelectTab(DockDestination.CALENDAR) },
                         onPositioned = { left, right ->
@@ -273,60 +230,19 @@ fun FrostedDock(
                         },
                         modifier = Modifier.weight(1f)
                     )
-                }
 
-                // Centered New Task custom (+) action button
-                Box(
-                    modifier = Modifier
-                        .padding(horizontal = 2.dp)
-                        .minimumInteractiveComponentSize()
-                        .size(54.dp)
-                        .clip(CircleShape)
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = ripple(bounded = true, color = colors.cobalt),
-                            role = Role.Button,
-                            onClick = onQuickAdd
-                        )
-                        .testTag("dock_quick_add")
-                        .semantics { contentDescription = "Quick add task" },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Canvas(modifier = Modifier.matchParentSize()) {
-                        drawCircle(
-                            brush = Brush.radialGradient(
-                                colors = listOf(
-                                    Color(0xFF8959F1).copy(alpha = if (colors.isDark) 0.28f else 0.16f),
-                                    colors.cobalt.copy(alpha = if (colors.isDark) 0.14f else 0.08f),
-                                    Color.Transparent
-                                )
-                            )
-                        )
-                    }
-                    Image(
-                        painter = painterResource(id = R.drawable.ic_octopus_add),
-                        contentDescription = null,
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier
-                            .size(52.dp)
-                            .padding(1.dp)
-                    )
-                }
-
-                Row(
-                    modifier = Modifier.weight(1f),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
                     DockTabItem(
-                        label = "Activity",
-                        active = activeTab == DockDestination.ACTIVITY,
-                        activeIcon = Icons.Rounded.Insights,
-                        inactiveIcon = Icons.Outlined.Insights,
-                        testTag = "dock_activity",
-                        onClick = { onSelectTab(DockDestination.ACTIVITY) },
+                        label = "Journal",
+                        active = activeTab == DockDestination.JOURNAL,
+                        activeIcon = Icons.Rounded.AutoAwesome,
+                        inactiveIcon = Icons.Outlined.AutoAwesome,
+                        activeColor = activeIconColor,
+                        inactiveColor = inactiveIconColor,
+                        rippleColor = activeIconColor,
+                        testTag = "dock_journal",
+                        onClick = { onSelectTab(DockDestination.JOURNAL) },
                         onPositioned = { left, right ->
-                            tabBounds[DockDestination.ACTIVITY] = left to right
+                            tabBounds[DockDestination.JOURNAL] = left to right
                         },
                         modifier = Modifier.weight(1f)
                     )
@@ -336,6 +252,9 @@ fun FrostedDock(
                         active = activeTab == DockDestination.HUB,
                         activeIcon = Icons.Rounded.GridView,
                         inactiveIcon = Icons.Outlined.GridView,
+                        activeColor = activeIconColor,
+                        inactiveColor = inactiveIconColor,
+                        rippleColor = activeIconColor,
                         testTag = "dock_hub",
                         onClick = { onSelectTab(DockDestination.HUB) },
                         onPositioned = { left, right ->
@@ -343,7 +262,41 @@ fun FrostedDock(
                         },
                         modifier = Modifier.weight(1f)
                     )
-                    }
+                }
+            }
+
+            // Detached right-hand solid rose-pink circular (+) Quick Add button
+            Surface(
+                modifier = Modifier
+                    .size(60.dp)
+                    .shadow(
+                        elevation = barElevation,
+                        shape = CircleShape,
+                        ambientColor = shadowAmbient,
+                        spotColor = shadowSpot
+                    )
+                    .clip(CircleShape)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = ripple(bounded = true, color = Color.White),
+                        role = Role.Button,
+                        onClick = onQuickAdd
+                    )
+                    .testTag("dock_quick_add")
+                    .semantics { contentDescription = "Quick add task" },
+                shape = CircleShape,
+                color = colors.cobalt
+            ) {
+                Box(
+                    modifier = Modifier.background(colors.cobalt),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Add,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(26.dp)
+                    )
                 }
             }
         }
@@ -356,63 +309,54 @@ private fun DockTabItem(
     active: Boolean,
     activeIcon: ImageVector,
     inactiveIcon: ImageVector,
+    activeColor: Color,
+    inactiveColor: Color,
+    rippleColor: Color,
     testTag: String,
     onClick: () -> Unit,
     onPositioned: (left: Float, right: Float) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val colors = SixtyTheme.colors
     val contentColor by animateColorAsState(
-        targetValue = if (active) colors.cobalt else colors.dockInactiveIcon,
-        animationSpec = tween(190),
-        label = "dockFg"
+        targetValue = if (active) activeColor else inactiveColor,
+        animationSpec = tween(180),
+        label = "dockIconTint"
     )
     val iconScale by animateFloatAsState(
-        targetValue = if (active) 1.12f else 1f,
-        animationSpec = spring(dampingRatio = 0.56f, stiffness = Spring.StiffnessMedium),
+        targetValue = if (active) 1.06f else 1f,
+        animationSpec = spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMedium),
         label = "dockIconScale"
     )
 
-    Column(
+    Box(
         modifier = modifier
             .onGloballyPositioned { coords ->
                 val left = coords.positionInRoot().x
                 onPositioned(left, left + coords.size.width)
             }
             .minimumInteractiveComponentSize()
-            .height(50.dp)
-            .clip(RoundedCornerShape(24.dp))
+            .fillMaxHeight()
+            .clip(CircleShape)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
-                indication = ripple(bounded = true, color = colors.cobalt),
+                indication = ripple(bounded = true, color = rippleColor),
                 role = Role.Tab,
                 onClick = onClick
             )
             .testTag(testTag)
-            .semantics { contentDescription = label },
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
+            .semantics {
+                contentDescription = label
+                selected = active
+            },
+        contentAlignment = Alignment.Center
     ) {
         Icon(
             imageVector = if (active) activeIcon else inactiveIcon,
             contentDescription = null,
             tint = contentColor,
             modifier = Modifier
-                .size(21.dp)
+                .size(24.dp)
                 .scale(iconScale)
-        )
-        Spacer(modifier = Modifier.height(2.dp))
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall.copy(
-                color = contentColor,
-                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                fontSize = 10.5.sp,
-                lineHeight = 12.sp
-            ),
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Ellipsis
         )
     }
 }

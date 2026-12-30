@@ -802,13 +802,6 @@ fun HomeScreen(
                         .fillMaxWidth()
                         .weight(1f)
                 ) {
-                    if (state.preferences.journalEnabled) {
-                        HomeJournalPromptCard(
-                            hasEntryToday = state.journalEntryFor(DateUtils.todayKey()) != null,
-                            onClick = onOpenJournal,
-                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)
-                        )
-                    }
                     BlankFirstLaunchEmptyState(
                         onCreateCategory = { showCreateCategoryDialog = true },
                         onAddTask = { onOpenQuickAdd(null) },
@@ -880,13 +873,6 @@ fun HomeScreen(
                 ) { layout ->
                     if (layout == TaskViewLayout.BOARD) {
                         Column(modifier = Modifier.fillMaxSize()) {
-                            if (state.preferences.journalEnabled) {
-                                HomeJournalPromptCard(
-                                    hasEntryToday = state.journalEntryFor(DateUtils.todayKey()) != null,
-                                    onClick = onOpenJournal,
-                                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)
-                                )
-                            }
                             TaskBoardView(
                                 columns = boardColumns,
                                 grouping = activeGrouping,
@@ -946,8 +932,8 @@ fun HomeScreen(
                         }
                     } else {
                         var initialAnchorDone by remember { mutableStateOf(false) }
-                        LaunchedEffect(state.isLoaded, state.preferences.journalEnabled, hasAnyContent, rows.isNotEmpty()) {
-                            if (!initialAnchorDone || state.preferences.journalEnabled) {
+                        LaunchedEffect(state.isLoaded, hasAnyContent, rows.isNotEmpty()) {
+                            if (!initialAnchorDone) {
                                 listState.scrollToItem(0, 0)
                                 initialAnchorDone = true
                             }
@@ -968,14 +954,6 @@ fun HomeScreen(
                     ),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    if (state.preferences.journalEnabled) {
-                        item(key = "home_journal_prompt") {
-                            HomeJournalPromptCard(
-                                hasEntryToday = state.journalEntryFor(DateUtils.todayKey()) != null,
-                                onClick = onOpenJournal
-                            )
-                        }
-                    }
                     itemsIndexed(
                         items = rows,
                         key = { _, row -> row.key }

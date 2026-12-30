@@ -28,6 +28,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.Check
@@ -41,6 +42,7 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MilitaryTech
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
@@ -69,10 +71,10 @@ import com.example.data.Priority
 import com.example.ui.CategoryActivityStat
 import com.example.ui.HomeUiState
 import com.example.ui.StreakBadge
-import com.example.ui.components.MonthlyLandscapeCanvas
+import com.example.ui.components.GratitudeConstellationEngine
+import com.example.ui.components.GratitudeSkyCanvas
+import com.example.ui.components.GratitudeSkyMode
 import com.example.ui.components.categoryIconVector
-import com.example.ui.components.computeLayerRevealPlan
-import com.example.ui.components.landscapeBlueprintFor
 import com.example.ui.components.parseCategoryColor
 import com.example.ui.theme.SixtyTheme
 import java.util.Locale
@@ -81,6 +83,7 @@ import java.util.Locale
 fun WeeklyActivityScreen(
     state: HomeUiState,
     modifier: Modifier = Modifier,
+    onBack: (() -> Unit)? = null,
     onOpenCompleted: () -> Unit = {},
     onOpenJournal: () -> Unit = {}
 ) {
@@ -114,19 +117,43 @@ fun WeeklyActivityScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Weekly Activity",
-                            style = MaterialTheme.typography.headlineMedium.copy(
-                                fontWeight = FontWeight.Bold,
-                                color = colors.ink
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        if (onBack != null) {
+                            Surface(
+                                shape = CircleShape,
+                                color = colors.card,
+                                border = BorderStroke(1.dp, colors.pillBorder)
+                            ) {
+                                IconButton(
+                                    onClick = onBack,
+                                    modifier = Modifier.testTag("activity_back_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                        contentDescription = "Back",
+                                        tint = colors.ink
+                                    )
+                                }
+                            }
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Weekly Activity",
+                                style = MaterialTheme.typography.headlineMedium.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    color = colors.ink
+                                )
                             )
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = "Streaks, priorities & category momentum",
-                            style = MaterialTheme.typography.bodySmall.copy(color = colors.mutedInk)
-                        )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = "Streaks, priorities & category momentum",
+                                style = MaterialTheme.typography.bodySmall.copy(color = colors.mutedInk)
+                            )
+                        }
                     }
                     Surface(
                         shape = RoundedCornerShape(16.dp),
@@ -171,13 +198,11 @@ fun WeeklyActivityScreen(
                 )
             }
 
-            if (state.preferences.journalEnabled) {
-                item(key = "activity_journal_section") {
-                    ActivityJournalCard(
-                        state = state,
-                        onOpenJournal = onOpenJournal
-                    )
-                }
+            item(key = "activity_journal_section") {
+                ActivityJournalCard(
+                    state = state,
+                    onOpenJournal = onOpenJournal
+                )
             }
 
             item {
@@ -280,26 +305,27 @@ private fun ActivityJournalCard(
     val colors = SixtyTheme.colors
     val todayKey = remember { DateUtils.todayKey() }
     val currentMonth = remember(todayKey) { DateUtils.yearMonthFromKey(todayKey) }
-    val monthPrefix = remember(currentMonth) {
-        "%04d-%02d".format(Locale.US, currentMonth.year, currentMonth.monthValue)
-    }
-    val monthEntries = remember(state.journalEntries, monthPrefix) {
-        state.journalEntriesForMonth(monthPrefix).sortedByDescending { it.dateKey }
-    }
     val todayEntry = state.journalEntryFor(todayKey)
     val hasTodayEntry = todayEntry != null && (todayEntry.itemOne.isNotBlank() || todayEntry.itemTwo.isNotBlank())
     val accentColor = todayEntry?.moodEnum?.let { Color(it.accentHex) } ?: colors.cobalt
-    val blueprint = remember(currentMonth) { landscapeBlueprintFor(currentMonth.monthValue) }
     val daysInMonth = currentMonth.lengthOfMonth()
-    val filledDaysCount = monthEntries.count { it.itemOne.isNotBlank() || it.itemTwo.isNotBlank() }
-    val revealPlan = remember(blueprint, filledDaysCount, daysInMonth) {
-        computeLayerRevealPlan(blueprint, filledDaysCount, daysInMonth)
+    val allTimeEntries = remember(state.journalEntries) {
+        state.journalEntries.filter { it.itemOne.isNotBlank() || it.itemTwo.isNotBlank() }
+    }
+    val totalStarsCount = allTimeEntries.size
+    val skyLayout = remember(allTimeEntries, currentMonth, daysInMonth) {
+        GratitudeConstellationEngine.buildLayout(
+            entries = allTimeEntries,
+            mode = GratitudeSkyMode.ALL_TIME,
+            monthValue = currentMonth.monthValue,
+            daysInMonth = daysInMonth
+        )
     }
 
     val progressCaption = when {
-        filledDaysCount <= 0 -> "0 / $daysInMonth days • Blank canvas"
-        revealPlan.isComplete -> "Painting complete • $filledDaysCount days"
-        else -> "Layer ${revealPlan.unlockedStages}/${revealPlan.totalStages} • $filledDaysCount / $daysInMonth days"
+        totalStarsCount <= 0 -> "0 stars • Unlit sky"
+        totalStarsCount == 1 -> "${skyLayout.titleLabel} • 1 star"
+        else -> "${skyLayout.titleLabel} • $totalStarsCount stars"
     }
 
     Surface(
@@ -441,17 +467,13 @@ private fun ActivityJournalCard(
                     .width(116.dp)
                     .aspectRatio(16f / 10f)
                     .clip(RoundedCornerShape(14.dp))
-                    .border(1.dp, colors.pillBorder, RoundedCornerShape(14.dp))
+                    .border(1.dp, Color(0xFF282E4C), RoundedCornerShape(14.dp))
                     .testTag("activity_journal_preview")
             ) {
-                MonthlyLandscapeCanvas(
-                    entries = monthEntries,
-                    year = currentMonth.year,
-                    monthValue = currentMonth.monthValue,
-                    daysInMonth = daysInMonth,
-                    targetWidthPx = 384,
-                    targetHeightPx = 240,
-                    emptyLabel = "Day 1 awaits",
+                GratitudeSkyCanvas(
+                    layout = skyLayout,
+                    selectedDateKey = null,
+                    reduceMotion = true,
                     modifier = Modifier.fillMaxSize()
                 )
             }

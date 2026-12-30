@@ -35,6 +35,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.LocalCafe
@@ -62,6 +63,8 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -101,6 +104,7 @@ fun KeepsakeEntryCard(
     accentColor: Color,
     inputTestTag: String,
     onFocused: () -> Unit,
+    darkTranslucent: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val colors = SixtyTheme.colors
@@ -109,32 +113,42 @@ fun KeepsakeEntryCard(
 
     val borderColor by animateColorAsState(
         targetValue = when {
-            isFocused -> accentColor.copy(alpha = 0.72f)
-            isFilled -> accentColor.copy(alpha = 0.34f)
+            isFocused -> accentColor.copy(alpha = if (darkTranslucent) 0.9f else 0.72f)
+            isFilled -> accentColor.copy(alpha = if (darkTranslucent) 0.56f else 0.34f)
+            darkTranslucent -> Color.White.copy(alpha = 0.22f)
             else -> colors.pillBorder
         },
         animationSpec = tween(220),
         label = "keepsakeBorder"
     )
     val cardElevation by animateDpAsState(
-        targetValue = if (isFocused) 4.dp else 1.dp,
+        targetValue = when {
+            darkTranslucent -> 0.dp
+            isFocused -> 4.dp
+            else -> 1.dp
+        },
         animationSpec = tween(220),
         label = "keepsakeElevation"
     )
     val ribbonColor by animateColorAsState(
-        targetValue = if (isFocused || isFilled) accentColor else accentColor.copy(alpha = 0.35f),
+        targetValue = if (isFocused || isFilled) accentColor else accentColor.copy(alpha = if (darkTranslucent) 0.6f else 0.35f),
         animationSpec = tween(240),
         label = "keepsakeRibbon"
     )
-    val paperTint = if (colors.isDark) {
-        accentColor.copy(alpha = if (isFocused) 0.11f else 0.05f)
+    val surfaceFill = if (darkTranslucent) {
+        Color(0xFF0C1127).copy(alpha = if (isFocused) 0.76f else 0.58f)
     } else {
-        accentColor.copy(alpha = if (isFocused) 0.06f else 0.025f)
+        colors.card
+    }
+    val paperTint = when {
+        darkTranslucent -> accentColor.copy(alpha = if (isFocused) 0.14f else 0.06f)
+        colors.isDark -> accentColor.copy(alpha = if (isFocused) 0.11f else 0.05f)
+        else -> accentColor.copy(alpha = if (isFocused) 0.06f else 0.025f)
     }
 
     Surface(
         shape = RoundedCornerShape(18.dp),
-        color = colors.card,
+        color = surfaceFill,
         border = BorderStroke(if (isFocused) 1.5.dp else 1.dp, borderColor),
         shadowElevation = cardElevation,
         modifier = modifier.fillMaxWidth()
@@ -182,7 +196,7 @@ fun KeepsakeEntryCard(
                         Text(
                             text = promptLabel,
                             style = MaterialTheme.typography.labelMedium.copy(
-                                color = colors.mutedInk,
+                                color = if (darkTranslucent) Color(0xFFD6DDF2) else colors.mutedInk,
                                 fontStyle = FontStyle.Italic
                             )
                         )
@@ -196,13 +210,13 @@ fun KeepsakeEntryCard(
                             modifier = Modifier
                                 .size(20.dp)
                                 .clip(CircleShape)
-                                .background(accentColor.copy(alpha = 0.16f)),
+                                .background(accentColor.copy(alpha = if (darkTranslucent) 0.28f else 0.16f)),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Check,
                                 contentDescription = "Note filled",
-                                tint = accentColor,
+                                tint = if (darkTranslucent) Color.White else accentColor,
                                 modifier = Modifier.size(13.dp)
                             )
                         }
@@ -219,7 +233,11 @@ fun KeepsakeEntryCard(
                         Text(
                             text = placeholder,
                             style = MaterialTheme.typography.bodyLarge.copy(
-                                color = colors.subtleInk.copy(alpha = 0.78f)
+                                color = if (darkTranslucent) {
+                                    Color(0xFFB4BFE0).copy(alpha = 0.85f)
+                                } else {
+                                    colors.subtleInk.copy(alpha = 0.78f)
+                                }
                             )
                         )
                     }
@@ -228,7 +246,7 @@ fun KeepsakeEntryCard(
                         onValueChange = onValueChange,
                         maxLines = 3,
                         textStyle = MaterialTheme.typography.bodyLarge.copy(
-                            color = colors.ink,
+                            color = if (darkTranslucent) Color(0xFFF6F8FE) else colors.ink,
                             lineHeight = 22.sp
                         ),
                         keyboardOptions = KeyboardOptions(
@@ -253,6 +271,7 @@ fun KeepsakeEntryCard(
 fun JournalMoodRow(
     selectedMood: JournalMood?,
     onSelectMood: (JournalMood?) -> Unit,
+    darkTranslucent: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val colors = SixtyTheme.colors
@@ -266,13 +285,27 @@ fun JournalMoodRow(
         JournalMood.entries.forEach { mood ->
             val isSelected = selectedMood == mood
             val moodColor = Color(mood.accentHex)
+            val chipFill = when {
+                isSelected && darkTranslucent -> moodColor.copy(alpha = 0.36f)
+                isSelected -> moodColor.copy(alpha = if (colors.isDark) 0.28f else 0.16f)
+                darkTranslucent -> Color(0xFF0D132B).copy(alpha = 0.62f)
+                else -> colors.canvas.copy(alpha = 0.6f)
+            }
+            val chipBorder = when {
+                isSelected -> moodColor
+                darkTranslucent -> Color.White.copy(alpha = 0.20f)
+                else -> colors.pillBorder
+            }
+            val chipContent = when {
+                isSelected && (darkTranslucent || colors.isDark) -> Color.White
+                isSelected -> moodColor
+                darkTranslucent -> Color(0xFFDCE2F4)
+                else -> colors.mutedInk
+            }
             Surface(
                 shape = RoundedCornerShape(20.dp),
-                color = if (isSelected) moodColor.copy(alpha = if (colors.isDark) 0.28f else 0.16f) else colors.canvas.copy(alpha = 0.6f),
-                border = BorderStroke(
-                    width = 1.dp,
-                    color = if (isSelected) moodColor else colors.pillBorder
-                ),
+                color = chipFill,
+                border = BorderStroke(width = 1.dp, color = chipBorder),
                 modifier = Modifier
                     .minimumInteractiveComponentSize()
                     .clip(RoundedCornerShape(20.dp))
@@ -287,13 +320,13 @@ fun JournalMoodRow(
                     Icon(
                         imageVector = journalMoodIcon(mood),
                         contentDescription = null,
-                        tint = if (isSelected) moodColor else colors.mutedInk,
+                        tint = if (isSelected) moodColor else chipContent,
                         modifier = Modifier.size(16.dp)
                     )
                     Text(
                         text = mood.label,
                         style = MaterialTheme.typography.labelMedium.copy(
-                            color = if (isSelected) (if (colors.isDark) Color.White else moodColor) else colors.mutedInk,
+                            color = chipContent,
                             fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
                         )
                     )
@@ -307,6 +340,7 @@ fun JournalMoodRow(
 fun StarterPromptChipsRow(
     onPickPrompt: (String) -> Unit,
     accentColor: Color,
+    darkTranslucent: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val colors = SixtyTheme.colors
@@ -320,8 +354,11 @@ fun StarterPromptChipsRow(
         JOURNAL_STARTER_PROMPTS.forEachIndexed { idx, spark ->
             Surface(
                 shape = RoundedCornerShape(16.dp),
-                color = colors.card,
-                border = BorderStroke(1.dp, accentColor.copy(alpha = 0.24f)),
+                color = if (darkTranslucent) Color(0xFF0D132B).copy(alpha = 0.56f) else colors.card,
+                border = BorderStroke(
+                    width = 1.dp,
+                    color = if (darkTranslucent) Color.White.copy(alpha = 0.18f) else accentColor.copy(alpha = 0.24f)
+                ),
                 modifier = Modifier
                     .minimumInteractiveComponentSize()
                     .clip(RoundedCornerShape(16.dp))
@@ -336,13 +373,13 @@ fun StarterPromptChipsRow(
                     Icon(
                         imageVector = Icons.Rounded.AutoAwesome,
                         contentDescription = null,
-                        tint = accentColor.copy(alpha = 0.8f),
+                        tint = if (darkTranslucent) Color(0xFFFFE5A6) else accentColor.copy(alpha = 0.8f),
                         modifier = Modifier.size(13.dp)
                     )
                     Text(
                         text = spark.trim(),
                         style = MaterialTheme.typography.labelSmall.copy(
-                            color = colors.mutedInk,
+                            color = if (darkTranslucent) Color(0xFFE0E5F5) else colors.mutedInk,
                             fontWeight = FontWeight.Medium
                         )
                     )
@@ -496,3 +533,259 @@ fun WordSettlingOverlay(
         }
     }
 }
+
+@Composable
+fun SkyModeSegmentedToggle(
+    mode: GratitudeSkyMode,
+    onSelectMode: (GratitudeSkyMode) -> Unit,
+    accentColor: Color,
+    darkSurface: Boolean = false,
+    modifier: Modifier = Modifier
+) {
+    val colors = SixtyTheme.colors
+    val containerBg = if (darkSurface) Color.White.copy(alpha = 0.12f) else colors.canvas
+    val borderCol = if (darkSurface) Color.White.copy(alpha = 0.18f) else colors.pillBorder
+    val inactiveInk = if (darkSurface) Color(0xFFD6DAE8) else colors.mutedInk
+
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = containerBg,
+        border = BorderStroke(1.dp, borderCol),
+        modifier = modifier.testTag("journal_sky_mode_toggle")
+    ) {
+        Row(
+            modifier = Modifier.padding(3.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            GratitudeSkyMode.entries.forEach { option ->
+                val selected = mode == option
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = if (selected) accentColor else Color.Transparent,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .clip(RoundedCornerShape(16.dp))
+                        .clickable { onSelectMode(option) }
+                        .testTag(
+                            if (option == GratitudeSkyMode.MONTH) "journal_sky_mode_month"
+                            else "journal_sky_mode_all_time"
+                        )
+                        .semantics { this.selected = selected }
+                ) {
+                    Text(
+                        text = option.label,
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            color = if (selected) Color.White else inactiveInk,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                        ),
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun ConstellationMilestoneStrip(
+    mode: GratitudeSkyMode,
+    starCount: Int,
+    daysInMonth: Int,
+    totalWordsCount: Int,
+    tierLabel: String,
+    accentColor: Color,
+    modifier: Modifier = Modifier
+) {
+    val colors = SixtyTheme.colors
+    val isGalaxy = mode == GratitudeSkyMode.ALL_TIME
+    val progressFraction = if (isGalaxy) {
+        when {
+            starCount <= 0 -> 0f
+            starCount < 5 -> starCount / 5f
+            starCount < 15 -> starCount / 15f
+            starCount < 30 -> starCount / 30f
+            starCount < 60 -> starCount / 60f
+            else -> 1f
+        }.coerceIn(0f, 1f)
+    } else {
+        (starCount.toFloat() / daysInMonth.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
+    }
+
+    val statusText = when {
+        starCount <= 0 -> if (isGalaxy) "Unlit Sky • 0 stars" else "Unlit Sky • 0 / $daysInMonth stars"
+        isGalaxy -> "$tierLabel • $starCount ${if (starCount == 1) "star" else "stars"} • $totalWordsCount words"
+        else -> "$starCount / $daysInMonth stars lit • $totalWordsCount words"
+    }
+
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(7.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = statusText,
+                style = MaterialTheme.typography.labelMedium.copy(
+                    color = colors.ink,
+                    fontWeight = FontWeight.SemiBold,
+                    fontFeatureSettings = "tnum"
+                ),
+                modifier = Modifier.testTag("journal_layer_stage_label")
+            )
+            if (isGalaxy && starCount > 0) {
+                Text(
+                    text = tierLabel,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        color = accentColor,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                )
+            }
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(6.dp)
+                .clip(RoundedCornerShape(3.dp))
+                .background(accentColor.copy(alpha = 0.14f))
+        ) {
+            if (progressFraction > 0f) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(progressFraction)
+                        .height(6.dp)
+                        .clip(RoundedCornerShape(3.dp))
+                        .background(accentColor)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun StarMemoryDetailCard(
+    star: ConstellationStar,
+    dateLabel: String,
+    onEdit: () -> Unit,
+    onDismiss: () -> Unit,
+    darkSurface: Boolean = false,
+    modifier: Modifier = Modifier
+) {
+    val colors = SixtyTheme.colors
+    val mood = star.entry.moodEnum
+    val glowColor = Color(star.glowColorHex)
+    val cardColor = if (darkSurface) Color(0xFF141930) else colors.card
+    val titleInk = if (darkSurface) Color(0xFFF6F7FB) else colors.ink
+    val bodyInk = if (darkSurface) Color(0xFFDDE2F0) else colors.ink
+    val mutedInk = if (darkSurface) Color(0xFFA9B2CC) else colors.mutedInk
+    val borderCol = glowColor.copy(alpha = if (darkSurface) 0.50f else 0.40f)
+
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = cardColor,
+        border = BorderStroke(1.dp, borderCol),
+        shadowElevation = 4.dp,
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("journal_star_memory_card")
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(12.dp)
+                            .clip(CircleShape)
+                            .background(glowColor)
+                    )
+                    Text(
+                        text = dateLabel,
+                        style = MaterialTheme.typography.titleSmall.copy(
+                            color = titleInk,
+                            fontWeight = FontWeight.Bold
+                        )
+                    )
+                    if (mood != null) {
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = glowColor.copy(alpha = 0.18f)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = journalMoodIcon(mood),
+                                    contentDescription = null,
+                                    tint = glowColor,
+                                    modifier = Modifier.size(12.dp)
+                                )
+                                Text(
+                                    text = mood.label,
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        color = glowColor,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                )
+                            }
+                        }
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    androidx.compose.material3.TextButton(
+                        onClick = onEdit,
+                        modifier = Modifier.testTag("journal_star_memory_edit")
+                    ) {
+                        Text(
+                            text = "Edit",
+                            color = glowColor,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    androidx.compose.material3.IconButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.testTag("journal_star_memory_close")
+                    ) {
+                        Icon(
+                            imageVector = androidx.compose.material.icons.Icons.Rounded.Close,
+                            contentDescription = "Close memory",
+                            tint = mutedInk,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
+
+            if (star.entry.itemOne.isNotBlank()) {
+                Text(
+                    text = "01 · ${star.entry.itemOne}",
+                    style = MaterialTheme.typography.bodyMedium.copy(color = bodyInk)
+                )
+            }
+            if (star.entry.itemTwo.isNotBlank()) {
+                Text(
+                    text = "02 · ${star.entry.itemTwo}",
+                    style = MaterialTheme.typography.bodyMedium.copy(color = bodyInk)
+                )
+            }
+        }
+    }
+}
+

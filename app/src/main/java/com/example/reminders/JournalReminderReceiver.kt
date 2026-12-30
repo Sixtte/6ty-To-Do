@@ -23,7 +23,7 @@ class JournalReminderReceiver : BroadcastReceiver() {
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 val prefs = PreferencesStore(context).getOnce()
-                if (!prefs.journalEnabled || !prefs.journalReminderEnabled) return@launch
+                if (!prefs.journalReminderEnabled) return@launch
 
                 // Schedule the next day's reminder first so the cadence continues reliably.
                 ReminderScheduler(context).scheduleDailyJournalReminder(
