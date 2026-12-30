@@ -35,15 +35,19 @@ import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.EventAvailable
+import androidx.compose.material.icons.rounded.LinkOff
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.NotificationsOff
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Swipe
+import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -96,7 +100,11 @@ fun HubScreen(
     onSetJournalEnabled: (Boolean) -> Unit = {},
     onSetJournalReminderEnabled: (Boolean) -> Unit = {},
     onSetJournalReminderTime: (String) -> Unit = {},
-    onOpenJournal: () -> Unit = {}
+    onOpenJournal: () -> Unit = {},
+    onConnectGoogleCalendar: () -> Unit = {},
+    onSyncGoogleCalendarNow: () -> Unit = {},
+    onSetGoogleCalendarAutoSync: (Boolean) -> Unit = {},
+    onDisconnectGoogleCalendar: () -> Unit = {}
 ) {
     HubMenuContent(
         state = state,
@@ -114,6 +122,10 @@ fun HubScreen(
         onExportJson = onExportJson,
         onImportJson = onImportJson,
         onRequestNotificationPermission = onRequestNotificationPermission,
+        onConnectGoogleCalendar = onConnectGoogleCalendar,
+        onSyncGoogleCalendarNow = onSyncGoogleCalendarNow,
+        onSetGoogleCalendarAutoSync = onSetGoogleCalendarAutoSync,
+        onDisconnectGoogleCalendar = onDisconnectGoogleCalendar,
         modifier = modifier
     )
 }
@@ -135,11 +147,16 @@ private fun HubMenuContent(
     onExportJson: () -> Unit,
     onImportJson: () -> Unit,
     onRequestNotificationPermission: () -> Unit,
+    onConnectGoogleCalendar: () -> Unit,
+    onSyncGoogleCalendarNow: () -> Unit,
+    onSetGoogleCalendarAutoSync: (Boolean) -> Unit,
+    onDisconnectGoogleCalendar: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val colors = SixtyTheme.colors
     val swipeOptions = remember { SwipeAction.entries.filter { it != SwipeAction.NONE } }
     var showJournalTimePicker by remember { mutableStateOf(false) }
+    var showDisconnectGCalDialog by remember { mutableStateOf(false) }
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
@@ -530,6 +547,245 @@ private fun HubMenuContent(
             }
         }
 
+        // Google Calendar Integration card
+        item {
+            val isConnected = state.preferences.isGCalConnected
+            val autoSyncEnabled = state.preferences.gcalSyncEnabled
+            val statusLabel = when {
+                state.gcalIsSyncing -> "Syncing…"
+                state.gcalNeedsReauth -> "Reconnect"
+                state.gcalPendingCount > 0 -> "${state.gcalPendingCount} pending"
+                else -> "Synced"
+            }
+            val statusBg = when {
+                state.gcalNeedsReauth -> colors.ragRedMuted
+                state.gcalPendingCount > 0 || state.gcalIsSyncing -> colors.cobalt.copy(alpha = 0.12f)
+                else -> colors.ragGreenMuted
+            }
+            val statusInk = when {
+                state.gcalNeedsReauth -> colors.ragRedDot
+                state.gcalPendingCount > 0 || state.gcalIsSyncing -> colors.cobalt
+                else -> colors.ragGreenDot
+            }
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = colors.card,
+                border = BorderStroke(1.dp, colors.pillBorder),
+                shadowElevation = 2.dp,
+                modifier = Modifier.testTag("hub_gcal_card")
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.EventAvailable,
+                                contentDescription = null,
+                                tint = if (isConnected) colors.cobalt else colors.mutedInk,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Column {
+                                Text(
+                                    text = "Google Calendar",
+                                    style = MaterialTheme.typography.titleMedium.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        color = colors.ink
+                                    )
+                                )
+                                Text(
+                                    text = if (isConnected) {
+                                        state.preferences.gcalAccountEmail.orEmpty()
+                                    } else {
+                                        "One-way sync to your primary calendar"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall.copy(color = colors.mutedInk)
+                                )
+                            }
+                        }
+                        if (isConnected) {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = statusBg,
+                                modifier = Modifier.testTag("hub_gcal_status_pill")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    if (state.gcalIsSyncing) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(12.dp),
+                                            strokeWidth = 2.dp,
+                                            color = statusInk
+                                        )
+                                    }
+                                    Text(
+                                        text = statusLabel,
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            color = statusInk,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    if (!isConnected) {
+                        Text(
+                            text = "Link your Google account to automatically populate tasks with due dates into your primary calendar. Completed tasks stay with a \"Done:\" prefix.",
+                            style = MaterialTheme.typography.bodySmall.copy(color = colors.mutedInk)
+                        )
+                        Button(
+                            onClick = onConnectGoogleCalendar,
+                            shape = RoundedCornerShape(18.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = colors.cobalt,
+                                contentColor = Color.White
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("hub_gcal_connect_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.EventAvailable,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Connect Google Calendar",
+                                style = MaterialTheme.typography.labelLarge
+                            )
+                        }
+                    } else {
+                        val lastSyncedLabel = state.preferences.gcalLastSyncedAt?.let {
+                            "Last synced: ${DateUtils.formatCompletedGroupDate(it)}"
+                        }
+                        if (lastSyncedLabel != null) {
+                            Text(
+                                text = lastSyncedLabel,
+                                style = MaterialTheme.typography.labelSmall.copy(color = colors.mutedInk)
+                            )
+                        }
+                        state.gcalSyncError?.let { errorMsg ->
+                            Text(
+                                text = errorMsg,
+                                style = MaterialTheme.typography.bodySmall.copy(color = colors.ragRedDot)
+                            )
+                        }
+
+                        HorizontalDivider(color = colors.divider)
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(end = 12.dp)
+                            ) {
+                                Text(
+                                    text = "Auto-sync dated tasks",
+                                    style = MaterialTheme.typography.titleSmall.copy(
+                                        color = colors.ink,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                )
+                                Text(
+                                    text = "Keep tasks with due dates updated automatically",
+                                    style = MaterialTheme.typography.bodySmall.copy(color = colors.mutedInk)
+                                )
+                            }
+                            Switch(
+                                checked = autoSyncEnabled,
+                                onCheckedChange = onSetGoogleCalendarAutoSync,
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = Color.White,
+                                    checkedTrackColor = colors.cobalt,
+                                    checkedBorderColor = colors.cobalt,
+                                    uncheckedThumbColor = colors.mutedInk,
+                                    uncheckedTrackColor = colors.canvas,
+                                    uncheckedBorderColor = colors.pillBorder
+                                ),
+                                modifier = Modifier.testTag("hub_gcal_autosync_switch")
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Button(
+                                onClick = {
+                                    if (state.gcalNeedsReauth) onConnectGoogleCalendar()
+                                    else onSyncGoogleCalendarNow()
+                                },
+                                enabled = !state.gcalIsSyncing,
+                                shape = RoundedCornerShape(18.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = colors.cobalt,
+                                    contentColor = Color.White
+                                ),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("hub_gcal_sync_now_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Sync,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = if (state.gcalNeedsReauth) "Reconnect" else "Sync now",
+                                    style = MaterialTheme.typography.labelLarge
+                                )
+                            }
+                            OutlinedButton(
+                                onClick = { showDisconnectGCalDialog = true },
+                                shape = RoundedCornerShape(18.dp),
+                                border = BorderStroke(1.dp, colors.pillBorder),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("hub_gcal_disconnect_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.LinkOff,
+                                    contentDescription = null,
+                                    tint = colors.mutedInk,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "Disconnect",
+                                    color = colors.ink,
+                                    style = MaterialTheme.typography.labelLarge
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         // Gratitude Journal card
         item {
             val journalEnabled = state.preferences.journalEnabled
@@ -656,6 +912,43 @@ private fun HubMenuContent(
             onConfirm = { newTime ->
                 onSetJournalReminderTime(newTime)
                 showJournalTimePicker = false
+            }
+        )
+    }
+
+    if (showDisconnectGCalDialog) {
+        AlertDialog(
+            onDismissRequest = { showDisconnectGCalDialog = false },
+            containerColor = colors.card,
+            title = {
+                Text(
+                    text = "Disconnect Google Calendar?",
+                    color = colors.ink,
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                )
+            },
+            text = {
+                Text(
+                    text = "Sydue will stop syncing tasks and revoke access to your Google account. Events already on your Google Calendar will stay there.",
+                    color = colors.mutedInk,
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showDisconnectGCalDialog = false
+                        onDisconnectGoogleCalendar()
+                    },
+                    modifier = Modifier.testTag("hub_gcal_disconnect_confirm_button")
+                ) {
+                    Text("Disconnect", color = colors.ragRedDot, fontWeight = FontWeight.SemiBold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDisconnectGCalDialog = false }) {
+                    Text("Cancel", color = colors.ink)
+                }
             }
         )
     }

@@ -35,6 +35,9 @@ class PreferencesStore(private val context: Context) {
         val TASK_GROUPING = stringPreferencesKey("task_grouping")
         val TASK_SORT_ORDER = stringPreferencesKey("task_sort_order")
         val TASK_DUE_FILTER = stringPreferencesKey("task_due_filter")
+        val GCAL_SYNC_ENABLED = booleanPreferencesKey("gcal_sync_enabled")
+        val GCAL_ACCOUNT_EMAIL = stringPreferencesKey("gcal_account_email")
+        val GCAL_LAST_SYNCED_AT = stringPreferencesKey("gcal_last_synced_at")
         // Legacy keys read for graceful upgrade
         val LEGACY_TASK_SWIPE_LEFT = stringPreferencesKey("task_swipe_left")
         val LEGACY_TASK_SWIPE_RIGHT = stringPreferencesKey("task_swipe_right")
@@ -76,7 +79,10 @@ class PreferencesStore(private val context: Context) {
             taskViewLayout = TaskViewLayout.fromDb(prefs[Keys.TASK_VIEW_LAYOUT]),
             taskGrouping = TaskGrouping.fromDb(prefs[Keys.TASK_GROUPING]),
             taskSortOrder = TaskSortOrder.fromDb(prefs[Keys.TASK_SORT_ORDER]),
-            taskDueFilter = TaskDueFilter.fromDb(prefs[Keys.TASK_DUE_FILTER])
+            taskDueFilter = TaskDueFilter.fromDb(prefs[Keys.TASK_DUE_FILTER]),
+            gcalSyncEnabled = prefs[Keys.GCAL_SYNC_ENABLED] ?: false,
+            gcalAccountEmail = prefs[Keys.GCAL_ACCOUNT_EMAIL],
+            gcalLastSyncedAt = prefs[Keys.GCAL_LAST_SYNCED_AT]
         )
     }
 
@@ -167,10 +173,40 @@ class PreferencesStore(private val context: Context) {
 
     suspend fun resetDisplaySettings() {
         context.sixtyDataStore.edit {
-            it[Keys.TASK_VIEW_LAYOUT] = TaskViewLayout.LIST.dbValue
+            it[Keys.TASK_VIEW_LAYOUT] = TaskViewLayout.BOARD.dbValue
             it[Keys.TASK_GROUPING] = TaskGrouping.CATEGORY.dbValue
             it[Keys.TASK_SORT_ORDER] = TaskSortOrder.MANUAL.dbValue
             it[Keys.TASK_DUE_FILTER] = TaskDueFilter.ALL.dbValue
+        }
+    }
+
+    suspend fun setGCalConnection(enabled: Boolean, email: String?) {
+        context.sixtyDataStore.edit {
+            it[Keys.GCAL_SYNC_ENABLED] = enabled
+            if (email.isNullOrBlank()) {
+                it.remove(Keys.GCAL_ACCOUNT_EMAIL)
+            } else {
+                it[Keys.GCAL_ACCOUNT_EMAIL] = email.trim()
+            }
+        }
+    }
+
+    suspend fun setGCalSyncEnabled(enabled: Boolean) {
+        context.sixtyDataStore.edit { it[Keys.GCAL_SYNC_ENABLED] = enabled }
+    }
+
+    suspend fun setGCalLastSyncedAt(isoUtc: String?) {
+        context.sixtyDataStore.edit {
+            if (isoUtc.isNullOrBlank()) it.remove(Keys.GCAL_LAST_SYNCED_AT)
+            else it[Keys.GCAL_LAST_SYNCED_AT] = isoUtc
+        }
+    }
+
+    suspend fun clearGCalConnection() {
+        context.sixtyDataStore.edit {
+            it[Keys.GCAL_SYNC_ENABLED] = false
+            it.remove(Keys.GCAL_ACCOUNT_EMAIL)
+            it.remove(Keys.GCAL_LAST_SYNCED_AT)
         }
     }
 

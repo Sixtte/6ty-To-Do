@@ -784,7 +784,6 @@ fun HomeScreen(
                     )
                 }
                 DisplayTriggerPill(
-                    hasCustomSettings = state.preferences.hasCustomDisplaySettings,
                     onClick = { showDisplaySheet = true }
                 )
             }
@@ -1616,17 +1615,9 @@ private fun QuickFilterTile(
 
 @Composable
 private fun DisplayTriggerPill(
-    hasCustomSettings: Boolean,
     onClick: () -> Unit
 ) {
     val colors = SixtyTheme.colors
-    val bg by animateColorAsState(
-        targetValue = if (hasCustomSettings) colors.cobalt.copy(alpha = 0.12f) else colors.card,
-        animationSpec = tween(180),
-        label = "displayPillBg"
-    )
-    val borderColor = if (hasCustomSettings) colors.cobalt.copy(alpha = 0.45f) else colors.pillBorder
-    val fg = if (hasCustomSettings) colors.cobalt else colors.ink
 
     Surface(
         modifier = Modifier
@@ -1640,29 +1631,20 @@ private fun DisplayTriggerPill(
             )
             .testTag("home_display_button"),
         shape = RoundedCornerShape(16.dp),
-        color = bg,
-        border = BorderStroke(1.dp, borderColor),
+        color = colors.card,
+        border = BorderStroke(1.dp, colors.pillBorder),
         shadowElevation = 1.dp
     ) {
-        Row(
+        Box(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp)
+            contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = Icons.Rounded.Tune,
                 contentDescription = "Display options",
-                tint = fg,
+                tint = colors.ink,
                 modifier = Modifier.size(16.dp)
             )
-            if (hasCustomSettings) {
-                Box(
-                    modifier = Modifier
-                        .size(6.dp)
-                        .clip(CircleShape)
-                        .background(colors.cobalt)
-                )
-            }
         }
     }
 }

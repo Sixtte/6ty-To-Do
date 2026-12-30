@@ -175,19 +175,19 @@ fun TaskDisplayBottomSheet(
                     horizontalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterHorizontally)
                 ) {
                     LayoutPreviewCard(
-                        label = "List",
-                        isBoard = false,
-                        isSelected = layout == TaskViewLayout.LIST,
-                        onClick = { onSelectLayout(TaskViewLayout.LIST) },
-                        testTag = "display_layout_list",
-                        modifier = Modifier.weight(1f)
-                    )
-                    LayoutPreviewCard(
                         label = "Board",
                         isBoard = true,
                         isSelected = layout == TaskViewLayout.BOARD,
                         onClick = { onSelectLayout(TaskViewLayout.BOARD) },
                         testTag = "display_layout_board",
+                        modifier = Modifier.weight(1f)
+                    )
+                    LayoutPreviewCard(
+                        label = "List",
+                        isBoard = false,
+                        isSelected = layout == TaskViewLayout.LIST,
+                        onClick = { onSelectLayout(TaskViewLayout.LIST) },
+                        testTag = "display_layout_list",
                         modifier = Modifier.weight(1f)
                     )
                 }

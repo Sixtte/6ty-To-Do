@@ -147,11 +147,36 @@ data class TaskEntity(
     @ColumnInfo(name = "completed_at") val completedAt: String? = null,
     @ColumnInfo(name = "recurrence") val recurrence: String = RecurrenceRule.NONE.dbValue,
     @ColumnInfo(name = "recurrence_end_date") val recurrenceEndDate: String? = null,
-    @ColumnInfo(name = "recurrence_anchor_day") val recurrenceAnchorDay: Int? = null
+    @ColumnInfo(name = "recurrence_anchor_day") val recurrenceAnchorDay: Int? = null,
+    @ColumnInfo(name = "google_calendar_event_id") val googleCalendarEventId: String? = null,
+    @ColumnInfo(name = "gcal_sync_state") val gcalSyncState: String = GCalSyncState.NONE.dbValue
 ) {
     val priorityEnum: Priority get() = Priority.fromDb(priority)
     val recurrenceEnum: RecurrenceRule get() = RecurrenceRule.fromDb(recurrence)
+    val gcalSyncStateEnum: GCalSyncState get() = GCalSyncState.fromDb(gcalSyncState)
 }
+
+enum class GCalSyncState(val dbValue: String) {
+    NONE("none"),
+    PENDING_UPSERT("pending_upsert"),
+    PENDING_DELETE("pending_delete"),
+    SYNCED("synced");
+
+    companion object {
+        fun fromDb(value: String?): GCalSyncState = when (value?.lowercase()) {
+            "pending_upsert" -> PENDING_UPSERT
+            "pending_delete" -> PENDING_DELETE
+            "synced" -> SYNCED
+            else -> NONE
+        }
+    }
+}
+
+@Entity(tableName = "gcal_pending_deletions")
+data class PendingCalendarDeletionEntity(
+    @PrimaryKey @ColumnInfo(name = "event_id") val eventId: String,
+    @ColumnInfo(name = "created_at") val createdAt: String
+)
 
 @Entity(
     tableName = "subtasks",
@@ -250,8 +275,8 @@ enum class TaskViewLayout(val dbValue: String, val label: String) {
 
     companion object {
         fun fromDb(value: String?): TaskViewLayout = when (value?.lowercase()) {
-            "board" -> BOARD
-            else -> LIST
+            "list" -> LIST
+            else -> BOARD
         }
     }
 }
@@ -319,20 +344,25 @@ data class AppPreferences(
     val journalPromptShown: Boolean = false,
     val journalReminderEnabled: Boolean = false,
     val journalReminderTime: String = "20:00",
-    val taskViewLayout: TaskViewLayout = TaskViewLayout.LIST,
+    val taskViewLayout: TaskViewLayout = TaskViewLayout.BOARD,
     val taskGrouping: TaskGrouping = TaskGrouping.CATEGORY,
     val taskSortOrder: TaskSortOrder = TaskSortOrder.MANUAL,
-    val taskDueFilter: TaskDueFilter = TaskDueFilter.ALL
+    val taskDueFilter: TaskDueFilter = TaskDueFilter.ALL,
+    val gcalSyncEnabled: Boolean = false,
+    val gcalAccountEmail: String? = null,
+    val gcalLastSyncedAt: String? = null
 ) {
+    val isGCalConnected: Boolean get() = !gcalAccountEmail.isNullOrBlank()
+
     val hasCustomDisplaySettings: Boolean
-        get() = taskViewLayout != TaskViewLayout.LIST ||
+        get() = taskViewLayout != TaskViewLayout.BOARD ||
             taskGrouping != TaskGrouping.CATEGORY ||
             taskSortOrder != TaskSortOrder.MANUAL ||
             taskDueFilter != TaskDueFilter.ALL
 }
 
 data class BackupPayload(
-    val version: Int = 4,
+    val version: Int = 6,
     val exportedAt: String,
     val categories: List<CategoryEntity>,
     val tasks: List<TaskEntity>,

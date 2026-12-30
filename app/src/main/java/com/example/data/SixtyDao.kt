@@ -198,4 +198,38 @@ interface SixtyDao {
         deleteActiveTasksByCategory(categoryId)
         deleteCategoryById(categoryId)
     }
+
+    // Google Calendar sync helpers
+    @Query("SELECT * FROM tasks WHERE gcal_sync_state IN ('pending_upsert', 'pending_delete') ORDER BY is_completed ASC, due_date ASC, sort_order ASC")
+    suspend fun getTasksPendingCalendarSyncOnce(): List<TaskEntity>
+
+    @Query("SELECT COUNT(*) FROM tasks WHERE gcal_sync_state IN ('pending_upsert', 'pending_delete')")
+    fun observePendingCalendarTaskCount(): Flow<Int>
+
+    @Query("SELECT COUNT(*) FROM gcal_pending_deletions")
+    fun observePendingCalendarDeletionCount(): Flow<Int>
+
+    @Query("UPDATE tasks SET google_calendar_event_id = :eventId, gcal_sync_state = :syncState WHERE id = :taskId")
+    suspend fun updateTaskCalendarSync(taskId: String, eventId: String?, syncState: String)
+
+    @Query("UPDATE tasks SET gcal_sync_state = 'pending_upsert' WHERE is_completed = 0 AND due_date IS NOT NULL AND gcal_sync_state != 'pending_delete'")
+    suspend fun markAllDatedActiveTasksPendingSync()
+
+    @Query("UPDATE tasks SET gcal_sync_state = 'pending_upsert' WHERE is_completed = 0 AND due_date = :todayKey AND gcal_sync_state != 'pending_delete'")
+    suspend fun markTasksDueOnDatePendingSync(todayKey: String)
+
+    @Query("UPDATE tasks SET google_calendar_event_id = NULL, gcal_sync_state = 'none'")
+    suspend fun clearAllTaskCalendarLinks()
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertPendingCalendarDeletion(entry: PendingCalendarDeletionEntity)
+
+    @Query("SELECT * FROM gcal_pending_deletions ORDER BY created_at ASC")
+    suspend fun getPendingCalendarDeletionsOnce(): List<PendingCalendarDeletionEntity>
+
+    @Query("DELETE FROM gcal_pending_deletions WHERE event_id = :eventId")
+    suspend fun deletePendingCalendarDeletion(eventId: String)
+
+    @Query("DELETE FROM gcal_pending_deletions")
+    suspend fun clearPendingCalendarDeletions()
 }

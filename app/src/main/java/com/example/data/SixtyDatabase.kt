@@ -8,8 +8,14 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
-    entities = [CategoryEntity::class, TaskEntity::class, SubTaskEntity::class, JournalEntryEntity::class],
-    version = 5,
+    entities = [
+        CategoryEntity::class,
+        TaskEntity::class,
+        SubTaskEntity::class,
+        JournalEntryEntity::class,
+        PendingCalendarDeletionEntity::class
+    ],
+    version = 6,
     exportSchema = false
 )
 abstract class SixtyDatabase : RoomDatabase() {
@@ -53,6 +59,22 @@ abstract class SixtyDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE tasks ADD COLUMN google_calendar_event_id TEXT")
+                db.execSQL("ALTER TABLE tasks ADD COLUMN gcal_sync_state TEXT NOT NULL DEFAULT 'none'")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `gcal_pending_deletions` (
+                        `event_id` TEXT NOT NULL,
+                        `created_at` TEXT NOT NULL,
+                        PRIMARY KEY(`event_id`)
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         @Volatile
         private var INSTANCE: SixtyDatabase? = null
 
@@ -63,7 +85,7 @@ abstract class SixtyDatabase : RoomDatabase() {
                     SixtyDatabase::class.java,
                     "sixty_planner.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
                     .fallbackToDestructiveMigration(false)
                     .build()
                     .also { INSTANCE = it }

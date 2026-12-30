@@ -40,10 +40,12 @@ import androidx.compose.material.icons.rounded.CalendarToday
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.EventAvailable
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -79,6 +81,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import com.example.data.CategoryEntity
 import com.example.data.DateUtils
+import com.example.data.GCalSyncState
 import com.example.data.Priority
 import com.example.data.RecurrenceRule
 import com.example.data.ReminderOffset
@@ -862,6 +865,37 @@ fun TaskDetailScreen(
                                 selected = isCustom,
                                 onClick = { showCustomReminderDialog = true }
                             )
+                        }
+                    }
+
+                    val syncState = task.gcalSyncStateEnum
+                    if (syncState == GCalSyncState.SYNCED || syncState == GCalSyncState.PENDING_UPSERT) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        val isSynced = syncState == GCalSyncState.SYNCED
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (isSynced) colors.ragGreenMuted else colors.cobalt.copy(alpha = 0.10f),
+                            modifier = Modifier.testTag("detail_gcal_status_pill")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = if (isSynced) Icons.Rounded.EventAvailable else Icons.Rounded.Sync,
+                                    contentDescription = null,
+                                    tint = if (isSynced) colors.ragGreenDot else colors.cobalt,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Text(
+                                    text = if (isSynced) "Synced to Google Calendar" else "Pending Google Calendar sync",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        color = if (isSynced) colors.ragGreenDot else colors.cobalt,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                )
+                            }
                         }
                     }
                 }

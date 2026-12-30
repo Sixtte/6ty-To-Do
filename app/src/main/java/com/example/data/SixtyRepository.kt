@@ -2,13 +2,15 @@ package com.example.data
 
 import com.example.reminders.ReminderScheduler
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import java.util.UUID
 
 class SixtyRepository(
     private val dao: SixtyDao,
     private val prefsStore: PreferencesStore,
     private val reminderScheduler: ReminderScheduler,
-    private val onTasksChanged: () -> Unit = {}
+    private val onTasksChanged: () -> Unit = {},
+    private val onCalendarDataChanged: () -> Unit = {}
 ) {
     val categories: Flow<List<CategoryEntity>> = dao.observeCategories()
     val activeTasks: Flow<List<TaskWithSubTasks>> = dao.observeActiveTasksWithSubTasks()
@@ -17,6 +19,11 @@ class SixtyRepository(
     val preferences: Flow<AppPreferences> = prefsStore.preferences
 
     fun observeTask(taskId: String): Flow<TaskWithSubTasks?> = dao.observeTaskWithSubTasks(taskId)
+
+    fun observePendingCalendarCount(): Flow<Int> = combine(
+        dao.observePendingCalendarTaskCount(),
+        dao.observePendingCalendarDeletionCount()
+    ) { taskCount, deletionCount -> taskCount + deletionCount }
 
     suspend fun createCategory(
         name: String,
@@ -74,16 +81,24 @@ class SixtyRepository(
     }
 
     suspend fun deleteCategoryWithTasks(categoryId: String) {
+        val prefs = prefsStore.getOnce()
+        val now = DateUtils.nowIsoUtc()
         val allTasks = dao.getAllTasksOnce()
+        var queuedCalendarDelete = false
         allTasks.filter { it.categoryId == categoryId && !it.isCompleted }.forEach { task ->
             reminderScheduler.cancelForTask(task.id, task.notificationId)
+            val eventId = task.googleCalendarEventId
+            if (prefs.isGCalConnected && !eventId.isNullOrBlank()) {
+                dao.insertPendingCalendarDeletion(PendingCalendarDeletionEntity(eventId, now))
+                queuedCalendarDelete = true
+            }
         }
         dao.deleteCategoryAndTasks(categoryId)
-        val prefs = prefsStore.getOnce()
         if (prefs.lastUsedCategoryId == categoryId) {
             prefsStore.setLastUsedCategoryId(null)
         }
         onTasksChanged()
+        if (queuedCalendarDelete) onCalendarDataChanged()
     }
 
     suspend fun createTask(
@@ -110,6 +125,8 @@ class SixtyRepository(
         val effectiveReminder = if (effectiveDate != null && dueTime != null) reminderOffsetMins else null
         val notifId = if (effectiveReminder != null) ReminderScheduler.notificationIdForTask(id) else null
 
+        val prefs = prefsStore.getOnce()
+        val shouldSyncGCal = effectiveDate != null && prefs.isGCalConnected && prefs.gcalSyncEnabled
         val task = TaskEntity(
             id = id,
             categoryId = categoryId,
@@ -126,7 +143,9 @@ class SixtyRepository(
             completedAt = null,
             recurrence = recurrence.dbValue,
             recurrenceEndDate = effectiveEndDate,
-            recurrenceAnchorDay = anchorDay
+            recurrenceAnchorDay = anchorDay,
+            googleCalendarEventId = null,
+            gcalSyncState = if (shouldSyncGCal) GCalSyncState.PENDING_UPSERT.dbValue else GCalSyncState.NONE.dbValue
         )
         dao.insertTask(task)
 
@@ -146,10 +165,13 @@ class SixtyRepository(
         prefsStore.setLastUsedCategoryId(categoryId)
         scheduleIfEnabled(task)
         onTasksChanged()
+        if (shouldSyncGCal) onCalendarDataChanged()
         return task
     }
 
     suspend fun updateTask(task: TaskEntity) {
+        val previous = dao.getTaskWithSubTasksOnce(task.id)?.task
+        val prefs = prefsStore.getOnce()
         val effectiveReminder = if (task.dueDate != null && task.dueTime != null) task.reminderOffsetMins else null
         val notifId = if (effectiveReminder != null) {
             task.notificationId ?: ReminderScheduler.notificationIdForTask(task.id)
@@ -163,13 +185,42 @@ class SixtyRepository(
         val cleanAnchorDay = if (rule == RecurrenceRule.MONTHLY) {
             task.recurrenceAnchorDay ?: DateUtils.dayOfMonthFromKey(task.dueDate)
         } else null
+        val cleanTitle = task.title.trim()
+        val cleanDesc = task.description?.trim()?.takeIf { it.isNotEmpty() }
+        val existingEventId = previous?.googleCalendarEventId ?: task.googleCalendarEventId
+
+        val calendarFieldChanged = previous == null ||
+            previous.title != cleanTitle ||
+            previous.description != cleanDesc ||
+            previous.dueDate != task.dueDate ||
+            previous.dueTime != task.dueTime ||
+            previous.reminderOffsetMins != effectiveReminder ||
+            previous.recurrence != task.recurrence ||
+            previous.recurrenceEndDate != cleanEndDate ||
+            previous.recurrenceAnchorDay != cleanAnchorDay ||
+            previous.isCompleted != task.isCompleted
+
+        val nextSyncState: String = when {
+            task.dueDate.isNullOrBlank() && !existingEventId.isNullOrBlank() ->
+                GCalSyncState.PENDING_DELETE.dbValue
+            task.dueDate.isNullOrBlank() ->
+                GCalSyncState.NONE.dbValue
+            prefs.isGCalConnected && prefs.gcalSyncEnabled &&
+                (calendarFieldChanged || existingEventId.isNullOrBlank() || previous?.gcalSyncStateEnum != GCalSyncState.SYNCED) ->
+                GCalSyncState.PENDING_UPSERT.dbValue
+            else ->
+                previous?.gcalSyncState ?: task.gcalSyncState
+        }
+
         val cleanTask = task.copy(
-            title = task.title.trim(),
-            description = task.description?.trim()?.takeIf { it.isNotEmpty() },
+            title = cleanTitle,
+            description = cleanDesc,
             reminderOffsetMins = effectiveReminder,
             notificationId = notifId,
             recurrenceEndDate = cleanEndDate,
-            recurrenceAnchorDay = cleanAnchorDay
+            recurrenceAnchorDay = cleanAnchorDay,
+            googleCalendarEventId = existingEventId,
+            gcalSyncState = nextSyncState
         )
         dao.updateTask(cleanTask)
         if (cleanTask.isCompleted || effectiveReminder == null) {
@@ -178,6 +229,9 @@ class SixtyRepository(
             rescheduleSoonestIfEnabled()
         }
         onTasksChanged()
+        if (nextSyncState == GCalSyncState.PENDING_UPSERT.dbValue || nextSyncState == GCalSyncState.PENDING_DELETE.dbValue) {
+            onCalendarDataChanged()
+        }
     }
 
     /**
@@ -185,32 +239,44 @@ class SixtyRepository(
      * active occurrence (copying subtasks reset to incomplete). Returns the spawned task ID if any.
      */
     suspend fun markTaskCompleted(task: TaskEntity): String? {
-        reminderScheduler.cancelForTask(task.id, task.notificationId)
+        val latest = dao.getTaskWithSubTasksOnce(task.id)?.task ?: task
+        val prefs = prefsStore.getOnce()
+        val syncActive = prefs.isGCalConnected && prefs.gcalSyncEnabled
+        reminderScheduler.cancelForTask(latest.id, latest.notificationId)
+
+        val shouldUpdateCompletedEvent = !latest.dueDate.isNullOrBlank() &&
+            (syncActive || !latest.googleCalendarEventId.isNullOrBlank())
+        val completedSyncState = if (shouldUpdateCompletedEvent) {
+            GCalSyncState.PENDING_UPSERT.dbValue
+        } else {
+            latest.gcalSyncState
+        }
         dao.updateTask(
-            task.copy(
+            latest.copy(
                 isCompleted = true,
-                completedAt = DateUtils.nowIsoUtc()
+                completedAt = DateUtils.nowIsoUtc(),
+                gcalSyncState = completedSyncState
             )
         )
 
         var spawnedTaskId: String? = null
-        val rule = task.recurrenceEnum
+        val rule = latest.recurrenceEnum
         if (rule != RecurrenceRule.NONE) {
-            val anchorDay = task.recurrenceAnchorDay ?: DateUtils.dayOfMonthFromKey(task.dueDate)
+            val anchorDay = latest.recurrenceAnchorDay ?: DateUtils.dayOfMonthFromKey(latest.dueDate)
             val nextDate = DateUtils.nextOccurrenceDateKey(
-                baseDateKey = task.dueDate,
+                baseDateKey = latest.dueDate,
                 rule = rule,
                 anchorDayOfMonth = anchorDay,
-                endDateKey = task.recurrenceEndDate
+                endDateKey = latest.recurrenceEndDate
             )
             if (nextDate != null) {
-                val existingSubs = dao.getSubTasksForTaskOnce(task.id)
+                val existingSubs = dao.getSubTasksForTaskOnce(latest.id)
                 val nextId = UUID.randomUUID().toString()
-                val effectiveReminder = if (task.dueTime != null) task.reminderOffsetMins else null
+                val effectiveReminder = if (latest.dueTime != null) latest.reminderOffsetMins else null
                 val nextNotifId = if (effectiveReminder != null) ReminderScheduler.notificationIdForTask(nextId) else null
-                val maxSort = dao.getMaxTaskSortOrder(task.categoryId) ?: -1.0
+                val maxSort = dao.getMaxTaskSortOrder(latest.categoryId) ?: -1.0
 
-                val nextTask = task.copy(
+                val nextTask = latest.copy(
                     id = nextId,
                     dueDate = nextDate,
                     reminderOffsetMins = effectiveReminder,
@@ -219,8 +285,10 @@ class SixtyRepository(
                     sortOrder = maxSort + 1.0,
                     createdAt = DateUtils.nowIsoUtc(),
                     completedAt = null,
-                    recurrenceEndDate = task.recurrenceEndDate,
-                    recurrenceAnchorDay = anchorDay
+                    recurrenceEndDate = latest.recurrenceEndDate,
+                    recurrenceAnchorDay = anchorDay,
+                    googleCalendarEventId = null,
+                    gcalSyncState = if (syncActive) GCalSyncState.PENDING_UPSERT.dbValue else GCalSyncState.NONE.dbValue
                 )
                 dao.insertTask(nextTask)
                 if (existingSubs.isNotEmpty()) {
@@ -240,55 +308,110 @@ class SixtyRepository(
         }
 
         onTasksChanged()
+        if (shouldUpdateCompletedEvent || (syncActive && spawnedTaskId != null)) {
+            onCalendarDataChanged()
+        }
         return spawnedTaskId
     }
 
     suspend fun restoreTask(task: TaskEntity) {
+        val latest = dao.getTaskWithSubTasksOnce(task.id)?.task ?: task
+        val prefs = prefsStore.getOnce()
         val categories = dao.getCategoriesOnce()
-        val validCatId = task.categoryId?.takeIf { id -> categories.any { it.id == id } }
-        val restored = task.copy(
+        val validCatId = latest.categoryId?.takeIf { id -> categories.any { it.id == id } }
+        val shouldSync = !latest.dueDate.isNullOrBlank() &&
+            ((prefs.isGCalConnected && prefs.gcalSyncEnabled) || !latest.googleCalendarEventId.isNullOrBlank())
+        val restored = latest.copy(
             categoryId = validCatId,
             isCompleted = false,
-            completedAt = null
+            completedAt = null,
+            gcalSyncState = if (shouldSync) GCalSyncState.PENDING_UPSERT.dbValue else latest.gcalSyncState
         )
         dao.updateTask(restored)
         scheduleIfEnabled(restored)
         onTasksChanged()
+        if (shouldSync) onCalendarDataChanged()
     }
 
     suspend fun restoreTaskExact(previousTask: TaskEntity, deleteSpawnedTaskId: String? = null) {
+        val prefs = prefsStore.getOnce()
+        val existingPrev = dao.getTaskWithSubTasksOnce(previousTask.id)?.task
+        var triggerSync = false
         if (deleteSpawnedTaskId != null) {
             dao.getTaskWithSubTasksOnce(deleteSpawnedTaskId)?.task?.let { spawned ->
                 reminderScheduler.cancelForTask(spawned.id, spawned.notificationId)
+                val spawnedEventId = spawned.googleCalendarEventId
+                if (prefs.isGCalConnected && !spawnedEventId.isNullOrBlank()) {
+                    dao.insertPendingCalendarDeletion(
+                        PendingCalendarDeletionEntity(spawnedEventId, DateUtils.nowIsoUtc())
+                    )
+                    triggerSync = true
+                }
             }
             dao.deleteTaskById(deleteSpawnedTaskId)
         }
-        val restored = previousTask.copy(isCompleted = false, completedAt = null)
+        val eventId = existingPrev?.googleCalendarEventId ?: previousTask.googleCalendarEventId
+        val shouldSync = !previousTask.dueDate.isNullOrBlank() &&
+            ((prefs.isGCalConnected && prefs.gcalSyncEnabled) || !eventId.isNullOrBlank())
+        val restored = previousTask.copy(
+            isCompleted = false,
+            completedAt = null,
+            googleCalendarEventId = eventId,
+            gcalSyncState = if (shouldSync) GCalSyncState.PENDING_UPSERT.dbValue else (existingPrev?.gcalSyncState ?: previousTask.gcalSyncState)
+        )
         dao.updateTask(restored)
         scheduleIfEnabled(restored)
         onTasksChanged()
+        if (shouldSync || triggerSync) onCalendarDataChanged()
     }
 
     suspend fun deleteTask(task: TaskEntity) {
-        reminderScheduler.cancelForTask(task.id, task.notificationId)
-        dao.deleteTaskById(task.id)
+        val latest = dao.getTaskWithSubTasksOnce(task.id)?.task ?: task
+        val prefs = prefsStore.getOnce()
+        val eventId = latest.googleCalendarEventId
+        var triggerSync = false
+        if (prefs.isGCalConnected && !eventId.isNullOrBlank()) {
+            dao.insertPendingCalendarDeletion(PendingCalendarDeletionEntity(eventId, DateUtils.nowIsoUtc()))
+            triggerSync = true
+        }
+        reminderScheduler.cancelForTask(latest.id, latest.notificationId)
+        dao.deleteTaskById(latest.id)
         onTasksChanged()
+        if (triggerSync) onCalendarDataChanged()
     }
 
     suspend fun restoreDeletedTask(snapshot: TaskWithSubTasks) {
-        dao.insertTask(snapshot.task)
+        val prefs = prefsStore.getOnce()
+        val eventId = snapshot.task.googleCalendarEventId
+        if (!eventId.isNullOrBlank()) {
+            dao.deletePendingCalendarDeletion(eventId)
+        }
+        val shouldSync = !snapshot.task.dueDate.isNullOrBlank() &&
+            prefs.isGCalConnected && prefs.gcalSyncEnabled
+        val taskToInsert = if (shouldSync) {
+            snapshot.task.copy(gcalSyncState = GCalSyncState.PENDING_UPSERT.dbValue)
+        } else {
+            snapshot.task
+        }
+        dao.insertTask(taskToInsert)
         if (snapshot.subTasks.isNotEmpty()) {
             dao.insertSubTasks(snapshot.subTasks)
         }
-        if (!snapshot.task.isCompleted) {
-            scheduleIfEnabled(snapshot.task)
+        if (!taskToInsert.isCompleted) {
+            scheduleIfEnabled(taskToInsert)
         }
         onTasksChanged()
+        if (shouldSync) onCalendarDataChanged()
     }
 
     suspend fun rescheduleAllOverdueToToday(todayKey: String = DateUtils.todayKey()): Int {
         val moved = dao.rescheduleOverdueTasks(todayKey)
         if (moved > 0) {
+            val prefs = prefsStore.getOnce()
+            if (prefs.isGCalConnected && prefs.gcalSyncEnabled) {
+                dao.markTasksDueOnDatePendingSync(todayKey)
+                onCalendarDataChanged()
+            }
             rescheduleSoonestIfEnabled()
             onTasksChanged()
         }
@@ -437,10 +560,30 @@ class SixtyRepository(
         }
     }
 
+    // Google Calendar integration helpers
+    suspend fun connectGoogleCalendar(accountEmail: String) {
+        prefsStore.setGCalConnection(email = accountEmail.trim(), enabled = true)
+        dao.markAllDatedActiveTasksPendingSync()
+    }
+
+    suspend fun setGCalSyncEnabled(enabled: Boolean) {
+        prefsStore.setGCalSyncEnabled(enabled)
+        if (enabled) {
+            dao.markAllDatedActiveTasksPendingSync()
+            onCalendarDataChanged()
+        }
+    }
+
+    suspend fun disconnectGoogleCalendar() {
+        dao.clearPendingCalendarDeletions()
+        dao.clearAllTaskCalendarLinks()
+        prefsStore.clearGCalConnection()
+    }
+
     // Backup / Restore
     suspend fun exportBackupJson(): String {
         val payload = BackupPayload(
-            version = 5,
+            version = 6,
             exportedAt = DateUtils.nowIsoUtc(),
             categories = dao.getCategoriesOnce(),
             tasks = dao.getAllTasksOnce(),

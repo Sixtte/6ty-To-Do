@@ -181,6 +181,7 @@ class SixtyUiJourneyTest {
                     HomeUiState(
                         categories = sampleCategories,
                         activeTasks = sampleTasks,
+                        preferences = AppPreferences(taskViewLayout = TaskViewLayout.LIST),
                         isLoaded = true
                     )
                 )
@@ -519,7 +520,8 @@ class SixtyUiJourneyTest {
                         activeTasks = sampleTasks,
                         preferences = AppPreferences(
                             swipeLeftAction = SwipeAction.DELETE,
-                            swipeRightAction = SwipeAction.MANAGE
+                            swipeRightAction = SwipeAction.MANAGE,
+                            taskViewLayout = TaskViewLayout.LIST
                         ),
                         isLoaded = true
                     ),
@@ -591,7 +593,8 @@ class SixtyUiJourneyTest {
         var prefs by mutableStateOf(
             AppPreferences(
                 swipeLeftAction = SwipeAction.DELETE,
-                swipeRightAction = SwipeAction.COMPLETE
+                swipeRightAction = SwipeAction.COMPLETE,
+                taskViewLayout = TaskViewLayout.LIST
             )
         )
         composeTestRule.setContent {
@@ -959,7 +962,12 @@ class SixtyUiJourneyTest {
         composeTestRule.setContent {
             SixtyTheme(darkTheme = false) {
                 HomeScreen(
-                    state = HomeUiState(categories = cats, activeTasks = tasks, isLoaded = true),
+                    state = HomeUiState(
+                        categories = cats,
+                        activeTasks = tasks,
+                        preferences = AppPreferences(taskViewLayout = TaskViewLayout.LIST),
+                        isLoaded = true
+                    ),
                     onSearchChange = {},
                     onFilterChange = {},
                     onTaskClick = {},
@@ -1048,7 +1056,12 @@ class SixtyUiJourneyTest {
         composeTestRule.waitForIdle()
 
         // Simulate Room emitting categories and tasks after the initial empty frame
-        uiState = HomeUiState(categories = cats, activeTasks = tasks, isLoaded = true)
+        uiState = HomeUiState(
+            categories = cats,
+            activeTasks = tasks,
+            preferences = AppPreferences(taskViewLayout = TaskViewLayout.LIST),
+            isLoaded = true
+        )
         composeTestRule.waitForIdle()
 
         composeTestRule.onNodeWithTag("category_header_c1").assertIsDisplayed()
@@ -1106,7 +1119,12 @@ class SixtyUiJourneyTest {
         composeTestRule.setContent {
             SixtyTheme(darkTheme = false) {
                 HomeScreen(
-                    state = HomeUiState(categories = cats, activeTasks = emptyList(), isLoaded = true),
+                    state = HomeUiState(
+                        categories = cats,
+                        activeTasks = emptyList(),
+                        preferences = AppPreferences(taskViewLayout = TaskViewLayout.LIST),
+                        isLoaded = true
+                    ),
                     onSearchChange = {},
                     onFilterChange = {},
                     onTaskClick = {},
@@ -1203,6 +1221,7 @@ class SixtyUiJourneyTest {
             categories = listOf(cat),
             activeTasks = listOf(noneTask, highTask),
             completedTasks = listOf(completedNone),
+            preferences = AppPreferences(taskViewLayout = TaskViewLayout.LIST),
             isLoaded = true
         )
         assertEquals(5, state.totalXp)
@@ -1386,8 +1405,10 @@ class SixtyUiJourneyTest {
         }
         composeTestRule.waitForIdle()
 
-        composeTestRule.onNodeWithTag("hub_journal_reminder_switch").performScrollTo().assertIsDisplayed().performClick()
-        composeTestRule.onNodeWithTag("hub_journal_switch").performScrollTo().assertIsDisplayed().performClick()
+        composeTestRule.onNodeWithTag("hub_screen_root").performScrollToNode(hasTestTag("hub_journal_reminder_switch"))
+        composeTestRule.onNodeWithTag("hub_journal_reminder_switch").assertIsDisplayed().performClick()
+        composeTestRule.onNodeWithTag("hub_screen_root").performScrollToNode(hasTestTag("hub_journal_switch"))
+        composeTestRule.onNodeWithTag("hub_journal_switch").assertIsDisplayed().performClick()
         composeTestRule.onNodeWithTag("hub_open_journal_button").assertDoesNotExist()
 
         assertEquals(false, journalToggleValue)
@@ -1569,7 +1590,7 @@ class SixtyUiJourneyTest {
                     onSetTaskDueFilter = { currentPrefs = currentPrefs.copy(taskDueFilter = it) },
                     onResetDisplaySettings = {
                         currentPrefs = currentPrefs.copy(
-                            taskViewLayout = TaskViewLayout.LIST,
+                            taskViewLayout = TaskViewLayout.BOARD,
                             taskGrouping = TaskGrouping.CATEGORY,
                             taskSortOrder = TaskSortOrder.MANUAL,
                             taskDueFilter = TaskDueFilter.ALL
@@ -1580,26 +1601,26 @@ class SixtyUiJourneyTest {
         }
         composeTestRule.waitForIdle()
 
-        // Default is List view
-        composeTestRule.onNodeWithTag("board_view_root").assertDoesNotExist()
+        // Default is Board view
+        composeTestRule.onNodeWithTag("board_view_root").assertIsDisplayed()
         composeTestRule.onNodeWithTag("home_display_button").assertIsDisplayed().performClick()
         composeTestRule.waitForIdle()
 
-        // Display sheet contains only List and Board layout preview cards
+        // Display sheet contains only Board and List layout preview cards
         composeTestRule.onNodeWithTag("display_sheet_root").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("display_layout_list").assertIsDisplayed()
         composeTestRule.onNodeWithTag("display_layout_board").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("display_layout_list").assertIsDisplayed()
         composeTestRule.onNodeWithTag("display_layout_calendar").assertDoesNotExist()
 
-        // Switch to Board
-        composeTestRule.onNodeWithTag("display_layout_board").performClick()
-        composeTestRule.waitForIdle()
-        assertEquals(TaskViewLayout.BOARD, currentPrefs.taskViewLayout)
-
-        // Reset defaults returns to List
-        composeTestRule.onNodeWithTag("display_reset_button").assertIsDisplayed().performClick()
+        // Switch to List
+        composeTestRule.onNodeWithTag("display_layout_list").performClick()
         composeTestRule.waitForIdle()
         assertEquals(TaskViewLayout.LIST, currentPrefs.taskViewLayout)
+
+        // Reset defaults returns to Board
+        composeTestRule.onNodeWithTag("display_reset_button").assertIsDisplayed().performClick()
+        composeTestRule.waitForIdle()
+        assertEquals(TaskViewLayout.BOARD, currentPrefs.taskViewLayout)
     }
 
     @Test
@@ -1659,8 +1680,10 @@ class SixtyUiJourneyTest {
         composeTestRule.onNodeWithTag("board_view_root").assertIsDisplayed()
         composeTestRule.onNodeWithTag("board_column_cat_c1").assertIsDisplayed()
 
-        // New category trailing column card appears in Category Board mode and opens create dialog
-        composeTestRule.onNodeWithTag("board_add_category_card").performScrollTo().assertIsDisplayed().performClick()
+        // Slim centered "New board" control appears in Category Board mode and opens create dialog
+        composeTestRule.onNodeWithTag("board_add_category_card").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("New board").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("board_add_category_card").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("category_name_input").assertIsDisplayed()
         composeTestRule.onNodeWithText("Cancel").performClick()

@@ -42,6 +42,8 @@ object BackupManager {
                         put("recurrence", task.recurrence)
                         if (task.recurrenceEndDate != null) put("recurrence_end_date", task.recurrenceEndDate) else put("recurrence_end_date", JSONObject.NULL)
                         if (task.recurrenceAnchorDay != null) put("recurrence_anchor_day", task.recurrenceAnchorDay) else put("recurrence_anchor_day", JSONObject.NULL)
+                        if (task.googleCalendarEventId != null) put("google_calendar_event_id", task.googleCalendarEventId) else put("google_calendar_event_id", JSONObject.NULL)
+                        put("gcal_sync_state", task.gcalSyncState)
                     })
                 }
             })
@@ -85,6 +87,11 @@ object BackupManager {
                 put("task_grouping", payload.preferences.taskGrouping.dbValue)
                 put("task_sort_order", payload.preferences.taskSortOrder.dbValue)
                 put("task_due_filter", payload.preferences.taskDueFilter.dbValue)
+                if (payload.preferences.gcalAccountEmail != null) {
+                    put("gcal_account_email", payload.preferences.gcalAccountEmail)
+                } else {
+                    put("gcal_account_email", JSONObject.NULL)
+                }
             })
 
             put("journal_entries", JSONArray().apply {
@@ -141,7 +148,9 @@ object BackupManager {
                     completedAt = obj.optNullableString("completed_at"),
                     recurrence = RecurrenceRule.fromDb(obj.optNullableString("recurrence")).dbValue,
                     recurrenceEndDate = obj.optNullableString("recurrence_end_date"),
-                    recurrenceAnchorDay = if (!obj.has("recurrence_anchor_day") || obj.isNull("recurrence_anchor_day")) null else obj.optInt("recurrence_anchor_day")
+                    recurrenceAnchorDay = if (!obj.has("recurrence_anchor_day") || obj.isNull("recurrence_anchor_day")) null else obj.optInt("recurrence_anchor_day"),
+                    googleCalendarEventId = obj.optNullableString("google_calendar_event_id"),
+                    gcalSyncState = GCalSyncState.fromDb(obj.optNullableString("gcal_sync_state")).dbValue
                 )
             )
         }
@@ -194,7 +203,9 @@ object BackupManager {
             taskViewLayout = TaskViewLayout.fromDb(prefsObj?.optNullableString("task_view_layout")),
             taskGrouping = TaskGrouping.fromDb(prefsObj?.optNullableString("task_grouping")),
             taskSortOrder = TaskSortOrder.fromDb(prefsObj?.optNullableString("task_sort_order")),
-            taskDueFilter = TaskDueFilter.fromDb(prefsObj?.optNullableString("task_due_filter"))
+            taskDueFilter = TaskDueFilter.fromDb(prefsObj?.optNullableString("task_due_filter")),
+            gcalSyncEnabled = false,
+            gcalAccountEmail = prefsObj?.optNullableString("gcal_account_email")
         )
 
         val journalEntries = mutableListOf<JournalEntryEntity>()
@@ -216,7 +227,7 @@ object BackupManager {
         }
 
         return BackupPayload(
-            version = root.optInt("version", 5),
+            version = root.optInt("version", 6),
             exportedAt = root.optString("exported_at", DateUtils.nowIsoUtc()),
             categories = categories,
             tasks = tasks,

@@ -44,7 +44,6 @@ import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Checklist
-import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material3.AlertDialog
@@ -397,10 +396,10 @@ fun TaskBoardView(
                 }
 
                 if (grouping == TaskGrouping.CATEGORY && onAddCategory != null) {
-                    AddCategoryBoardColumn(
+                    AddCategoryBoardButton(
                         onClick = onAddCategory,
                         modifier = Modifier
-                            .width(columnWidth)
+                            .width(100.dp)
                             .fillMaxHeight()
                     )
                 }
@@ -1131,62 +1130,49 @@ private fun MoveTaskColumnDialog(
 }
 
 @Composable
-private fun AddCategoryBoardColumn(
+private fun AddCategoryBoardButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val colors = SixtyTheme.colors
-    val cardBg = if (colors.isDark) Color(0xFF171014).copy(alpha = 0.65f) else Color(0xFFF6E7EE).copy(alpha = 0.65f)
     Box(
-        modifier = modifier
-            .clip(RoundedCornerShape(22.dp))
-            .background(cardBg)
-            .drawWithContent {
-                drawContent()
-                drawRoundRect(
-                    color = colors.cobalt.copy(alpha = 0.4f),
-                    cornerRadius = CornerRadius(22.dp.toPx(), 22.dp.toPx()),
-                    style = Stroke(
-                        width = 1.6.dp.toPx(),
-                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(14f, 10f), 0f)
-                    )
-                )
-            }
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(24.dp)
-            .testTag("board_add_category_card"),
+        modifier = modifier.padding(horizontal = 4.dp),
         contentAlignment = Alignment.Center
     ) {
         Column(
+            modifier = Modifier
+                .clip(RoundedCornerShape(20.dp))
+                .clickable(role = Role.Button, onClick = onClick)
+                .padding(horizontal = 10.dp, vertical = 14.dp)
+                .testTag("board_add_category_card"),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(56.dp)
-                    .clip(CircleShape)
-                    .background(colors.cobalt.copy(alpha = 0.12f)),
-                contentAlignment = Alignment.Center
+            Surface(
+                shape = CircleShape,
+                color = colors.card,
+                border = BorderStroke(1.dp, colors.pillBorder),
+                shadowElevation = 2.dp,
+                modifier = Modifier.size(52.dp)
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.CreateNewFolder,
-                    contentDescription = "New category",
-                    tint = colors.cobalt,
-                    modifier = Modifier.size(26.dp)
-                )
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Rounded.Add,
+                        contentDescription = null,
+                        tint = colors.cobalt,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
             }
             Text(
-                text = "New category",
-                style = MaterialTheme.typography.titleMedium.copy(
-                    fontWeight = FontWeight.Bold,
+                text = "New board",
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontWeight = FontWeight.SemiBold,
                     color = colors.cobalt
-                )
-            )
-            Text(
-                text = "Add a column to your board",
-                style = MaterialTheme.typography.bodySmall.copy(
-                    color = colors.mutedInk
-                )
+                ),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center
             )
         }
     }

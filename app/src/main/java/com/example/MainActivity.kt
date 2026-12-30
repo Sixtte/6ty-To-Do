@@ -1,6 +1,7 @@
 package com.example
 
 import android.Manifest
+import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
@@ -11,6 +12,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -48,6 +50,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.calendar.GCalAuthOutcome
 import com.example.data.DateUtils
 import com.example.data.ThemeMode
 import com.example.reminders.ReminderScheduler
@@ -233,10 +236,62 @@ private fun SixtyRootApp(
         }
     }
 
+    var pendingGCalAuthMode by remember { mutableStateOf<String?>(null) }
+
+    val gcalAuthLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        val mode = pendingGCalAuthMode
+        pendingGCalAuthMode = null
+        if (result.resultCode == Activity.RESULT_OK) {
+            val token = viewModel.getGCalAuthManager().extractTokenFromIntent(result.data)
+            if (token != null) {
+                if (mode == "sync") {
+                    viewModel.syncGoogleCalendarWithToken(token)
+                } else {
+                    viewModel.onGCalAuthorizedForConnect(token)
+                }
+            } else {
+                viewModel.showGCalMessage("Could not retrieve Google Calendar authorization")
+            }
+        } else {
+            viewModel.showGCalMessage("Google Calendar connection cancelled")
+        }
+    }
+
+    val launchGCalAuth: (String) -> Unit = { mode ->
+        scope.launch {
+            when (val outcome = viewModel.getGCalAuthManager().authorize(context)) {
+                is GCalAuthOutcome.Authorized -> {
+                    if (mode == "sync") {
+                        viewModel.syncGoogleCalendarWithToken(outcome.accessToken)
+                    } else {
+                        viewModel.onGCalAuthorizedForConnect(outcome.accessToken)
+                    }
+                }
+                is GCalAuthOutcome.NeedsResolution -> {
+                    pendingGCalAuthMode = mode
+                    gcalAuthLauncher.launch(
+                        IntentSenderRequest.Builder(outcome.pendingIntent.intentSender).build()
+                    )
+                }
+                is GCalAuthOutcome.Failed -> {
+                    viewModel.showGCalMessage(outcome.message)
+                }
+            }
+        }
+    }
+
     LaunchedEffect(toastMessage) {
         toastMessage?.let { msg ->
             Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
             viewModel.clearToastMessage()
+        }
+    }
+
+    LaunchedEffect(state.isLoaded, state.preferences.isGCalConnected, state.preferences.gcalSyncEnabled) {
+        if (state.isLoaded && state.preferences.isGCalConnected && state.preferences.gcalSyncEnabled) {
+            viewModel.triggerQuietGCalSyncOnStart()
         }
     }
 
@@ -434,7 +489,11 @@ private fun SixtyRootApp(
                         importJsonLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
                     },
                     onRequestNotificationPermission = requestNotificationsIfNeeded,
-                    notificationsGranted = notificationsGranted
+                    notificationsGranted = notificationsGranted,
+                    onConnectGoogleCalendar = { launchGCalAuth("connect") },
+                    onSyncGoogleCalendarNow = { launchGCalAuth("sync") },
+                    onSetGoogleCalendarAutoSync = viewModel::setGCalSyncEnabled,
+                    onDisconnectGoogleCalendar = viewModel::disconnectGoogleCalendar
                 )
             }
         }

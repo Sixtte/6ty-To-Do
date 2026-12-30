@@ -4,6 +4,9 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.SixtyApp
+import com.example.calendar.GCalSyncOutcome
+import com.example.calendar.GoogleCalendarAuthManager
+import com.example.calendar.GoogleCalendarSyncUiState
 import com.example.data.AppPreferences
 import com.example.data.CategoryEntity
 import com.example.data.DateUtils
@@ -69,7 +72,11 @@ data class HomeUiState(
     val activeFilter: QuickFilter = QuickFilter.All,
     val pendingCompletedIds: Set<String> = emptySet(),
     val undoBanner: UndoBannerState? = null,
-    val isLoaded: Boolean = false
+    val isLoaded: Boolean = false,
+    val gcalPendingCount: Int = 0,
+    val gcalIsSyncing: Boolean = false,
+    val gcalSyncError: String? = null,
+    val gcalNeedsReauth: Boolean = false
 ) {
     fun journalEntryFor(dateKey: String): JournalEntryEntity? =
         journalEntries.firstOrNull { it.dateKey == dateKey }
@@ -325,6 +332,8 @@ data class HomeUiState(
 
 class SixtyViewModel(application: Application) : AndroidViewModel(application) {
     private val repository = (application as SixtyApp).repository
+    private val gcalAuthManager = (application as SixtyApp).gcalAuthManager
+    private val gcalSyncManager = (application as SixtyApp).gcalSyncManager
 
     private val _searchQuery = MutableStateFlow("")
     private val _activeFilter = MutableStateFlow<QuickFilter>(QuickFilter.All)
@@ -346,7 +355,9 @@ class SixtyViewModel(application: Application) : AndroidViewModel(application) {
         _searchQuery,
         _activeFilter,
         _pendingCompletedIds,
-        _undoBanner
+        _undoBanner,
+        repository.observePendingCalendarCount(),
+        gcalSyncManager.uiState
     ) { values ->
         @Suppress("UNCHECKED_CAST")
         val categories = values[0] as List<CategoryEntity>
@@ -362,6 +373,8 @@ class SixtyViewModel(application: Application) : AndroidViewModel(application) {
         @Suppress("UNCHECKED_CAST")
         val pendingIds = values[7] as Set<String>
         val undoBanner = values[8] as UndoBannerState?
+        val gcalPendingCount = values[9] as Int
+        val gcalSyncState = values[10] as GoogleCalendarSyncUiState
 
         val safeFilter = if (activeFilter is QuickFilter.ByCategory &&
             categories.none { it.id == activeFilter.categoryId }
@@ -381,7 +394,11 @@ class SixtyViewModel(application: Application) : AndroidViewModel(application) {
             activeFilter = safeFilter,
             pendingCompletedIds = pendingIds,
             undoBanner = undoBanner,
-            isLoaded = true
+            isLoaded = true,
+            gcalPendingCount = gcalPendingCount,
+            gcalIsSyncing = gcalSyncState.isSyncing,
+            gcalSyncError = gcalSyncState.lastError,
+            gcalNeedsReauth = gcalSyncState.needsReauth
         )
     }.stateIn(
         scope = viewModelScope,
@@ -795,6 +812,80 @@ class SixtyViewModel(application: Application) : AndroidViewModel(application) {
             repository.importBackupJson(json)
                 .onSuccess { count -> showInfoToast("Restored $count tasks from backup") }
                 .onFailure { showInfoToast("Could not read backup file") }
+        }
+    }
+
+    // --- Google Calendar ---
+    fun getGCalAuthManager(): GoogleCalendarAuthManager = gcalAuthManager
+
+    fun showGCalMessage(message: String) {
+        showInfoToast(message)
+    }
+
+    fun onGCalAuthorizedForConnect(accessToken: String) {
+        viewModelScope.launch {
+            val email = gcalSyncManager.fetchAccountEmail(accessToken) ?: "Google account"
+            repository.connectGoogleCalendar(email)
+            when (val result = gcalSyncManager.syncWithToken(accessToken)) {
+                is GCalSyncOutcome.Synced -> {
+                    val total = result.upsertedCount + result.deletedCount
+                    showInfoToast(
+                        if (total > 0) "Google Calendar connected · synced $total ${if (total == 1) "task" else "tasks"}"
+                        else "Google Calendar connected"
+                    )
+                }
+                is GCalSyncOutcome.SkippedOfflineOrDisabled ->
+                    showInfoToast("Google Calendar connected · will sync when online")
+                is GCalSyncOutcome.NeedsReauth ->
+                    showInfoToast("Please grant Calendar permission to finish linking")
+                is GCalSyncOutcome.Failed ->
+                    showInfoToast("Connected, but sync failed: ${result.message}")
+            }
+        }
+    }
+
+    fun syncGoogleCalendarWithToken(accessToken: String) {
+        viewModelScope.launch {
+            when (val result = gcalSyncManager.syncWithToken(accessToken)) {
+                is GCalSyncOutcome.Synced -> {
+                    val total = result.upsertedCount + result.deletedCount
+                    showInfoToast(
+                        if (total > 0) "Synced $total ${if (total == 1) "change" else "changes"} to Google Calendar"
+                        else "Google Calendar is up to date"
+                    )
+                }
+                is GCalSyncOutcome.SkippedOfflineOrDisabled ->
+                    showInfoToast("Offline — changes will sync when reconnected")
+                is GCalSyncOutcome.NeedsReauth ->
+                    showInfoToast("Please reconnect Google Calendar")
+                is GCalSyncOutcome.Failed ->
+                    showInfoToast(result.message)
+            }
+        }
+    }
+
+    fun setGCalSyncEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.setGCalSyncEnabled(enabled)
+            if (enabled) {
+                showInfoToast("Auto-sync to Google Calendar enabled")
+            }
+        }
+    }
+
+    fun disconnectGoogleCalendar() {
+        val email = uiState.value.preferences.gcalAccountEmail
+        viewModelScope.launch {
+            gcalAuthManager.revokeAccess(email)
+            repository.disconnectGoogleCalendar()
+            gcalSyncManager.resetStateOnDisconnect()
+            showInfoToast("Google Calendar disconnected")
+        }
+    }
+
+    fun triggerQuietGCalSyncOnStart() {
+        viewModelScope.launch {
+            gcalSyncManager.syncSilentlyIfEnabled()
         }
     }
 
