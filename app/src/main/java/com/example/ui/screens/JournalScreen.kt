@@ -5,6 +5,9 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -62,6 +65,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -86,13 +90,16 @@ import com.example.ui.components.GratitudeSkyMode
 import com.example.ui.components.JournalEntriesSheet
 import com.example.ui.components.JournalMoodRow
 import com.example.ui.components.KeepsakeEntryCard
+import com.example.ui.components.MidnightSkyBackdrop
 import com.example.ui.components.StarMemoryDetailCard
 import com.example.ui.components.StarterPromptChipsRow
 import com.example.ui.components.WordSettlingOverlay
 import com.example.ui.components.extractHighlightWords
 import com.example.ui.components.isReduceMotionEnabled
 import com.example.ui.theme.SixtyTheme
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private val SkyDeepBackdrop = Color(0xFF080C1C)
 private val SkyGlassFill = Color(0xFF0C1229).copy(alpha = 0.62f)
@@ -128,15 +135,47 @@ fun JournalScreen(
     var settlingWords by remember { mutableStateOf<List<String>>(emptyList()) }
     var savedBannerText by remember { mutableStateOf<String?>(null) }
 
-    // Interactive pinch-to-zoom & pan transform for the full-screen galaxy
+    // Interactive free-pan & pinch-to-zoom transform for the full-screen galaxy
+    val scope = rememberCoroutineScope()
     var skyScale by remember { mutableFloatStateOf(1f) }
     var skyOffset by remember { mutableStateOf(Offset.Zero) }
+    var recenterJob by remember { mutableStateOf<Job?>(null) }
+    val isSkyMoved = kotlin.math.abs(skyScale - 1f) > 0.04f || skyOffset.getDistance() > 24f
 
     val todayEntry = state.journalEntryFor(todayKey)
     val hasTodayEntry = todayEntry != null && (todayEntry.itemOne.isNotBlank() || todayEntry.itemTwo.isNotBlank())
 
     // Transparent composer opens on entry when today has no gratitude note yet (unless dismissed) or when editing
     val showComposer = isEditingEntry || (!hasTodayEntry && !composerDismissedForSession)
+    val emptyStarYFraction by animateFloatAsState(
+        targetValue = if (showComposer) 0.24f else 0.45f,
+        animationSpec = if (reduceMotion) tween(1) else spring(dampingRatio = 0.85f, stiffness = 260f),
+        label = "emptyStarAnchorY"
+    )
+
+    fun recenterSky() {
+        recenterJob?.cancel()
+        if (reduceMotion) {
+            skyScale = 1f
+            skyOffset = Offset.Zero
+            return
+        }
+        val startScale = skyScale
+        val startOffset = skyOffset
+        recenterJob = scope.launch {
+            animate(
+                initialValue = 0f,
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = 320)
+            ) { fraction, _ ->
+                skyScale = startScale + (1f - startScale) * fraction
+                skyOffset = Offset(
+                    x = startOffset.x * (1f - fraction),
+                    y = startOffset.y * (1f - fraction)
+                )
+            }
+        }
+    }
 
     BackHandler {
         when {
@@ -235,48 +274,58 @@ fun JournalScreen(
         modifier = modifier
             .fillMaxSize()
             .background(SkyDeepBackdrop)
-            .pointerInput(Unit) {
-                detectTransformGestures { _, pan, zoom, _ ->
-                    val newScale = (skyScale * zoom).coerceIn(1f, 4f)
-                    val maxOffsetX = (newScale - 1f) * size.width * 0.45f
-                    val maxOffsetY = (newScale - 1f) * size.height * 0.45f
-                    skyScale = newScale
-                    skyOffset = if (newScale <= 1.02f) {
-                        Offset.Zero
-                    } else {
-                        Offset(
+            .testTag("journal_screen_root")
+    ) {
+        // Layer 0a: Fixed full-bleed midnight sky backdrop so panning never reveals blank edges
+        MidnightSkyBackdrop(
+            isGalaxy = true,
+            modifier = Modifier.fillMaxSize()
+        )
+
+        // Layer 0b: Always-draggable & pinch-zoomable starfield (behind composer so scrolling never conflicts)
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .pointerInput(Unit) {
+                    detectTransformGestures { _, pan, zoom, _ ->
+                        recenterJob?.cancel()
+                        val newScale = (skyScale * zoom).coerceIn(0.85f, 4f)
+                        val maxOffsetX = size.width * 0.58f + (newScale - 1f).coerceAtLeast(0f) * size.width * 0.52f
+                        val maxOffsetY = size.height * 0.52f + (newScale - 1f).coerceAtLeast(0f) * size.height * 0.52f
+                        skyScale = newScale
+                        skyOffset = Offset(
                             x = (skyOffset.x + pan.x).coerceIn(-maxOffsetX, maxOffsetX),
                             y = (skyOffset.y + pan.y).coerceIn(-maxOffsetY, maxOffsetY)
                         )
                     }
                 }
-            }
-            .testTag("journal_screen_root")
-    ) {
-        // Layer 0: Full-bleed interactive Constellation / Spiral Galaxy canvas
-        GratitudeSkyCanvas(
-            layout = skyLayout,
-            selectedDateKey = selectedStarDateKey,
-            reduceMotion = reduceMotion,
-            onStarTapped = { tapped ->
-                if (!showComposer) {
-                    selectedStarDateKey = if (selectedStarDateKey == tapped.entry.dateKey) {
-                        null
-                    } else {
-                        tapped.entry.dateKey
+        ) {
+            GratitudeSkyCanvas(
+                layout = skyLayout,
+                selectedDateKey = selectedStarDateKey,
+                reduceMotion = reduceMotion,
+                drawBackdrop = false,
+                emptyStarCenterYFraction = emptyStarYFraction,
+                onStarTapped = { tapped ->
+                    if (!showComposer) {
+                        selectedStarDateKey = if (selectedStarDateKey == tapped.entry.dateKey) {
+                            null
+                        } else {
+                            tapped.entry.dateKey
+                        }
                     }
-                }
-            },
-            modifier = Modifier
-                .fillMaxSize()
-                .testTag("journal_word_art_canvas")
-                .graphicsLayer {
-                    scaleX = skyScale
-                    scaleY = skyScale
-                    translationX = skyOffset.x
-                    translationY = skyOffset.y
-                }
-        )
+                },
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag("journal_word_art_canvas")
+                    .graphicsLayer {
+                        scaleX = skyScale
+                        scaleY = skyScale
+                        translationX = skyOffset.x
+                        translationY = skyOffset.y
+                    }
+            )
+        }
 
         // Layer 1: Top Floating HUD (compact translucent pills)
         Column(
@@ -392,7 +441,7 @@ fun JournalScreen(
                 }
             }
 
-            if (skyScale > 1.05f && !showComposer) {
+            if (isSkyMoved) {
                 Surface(
                     shape = RoundedCornerShape(16.dp),
                     color = SkyGlassFill,
@@ -400,19 +449,16 @@ fun JournalScreen(
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
                         .clip(RoundedCornerShape(16.dp))
-                        .clickable {
-                            skyScale = 1f
-                            skyOffset = Offset.Zero
-                        }
+                        .clickable { recenterSky() }
                         .testTag("journal_fullscreen_reset_zoom")
                 ) {
                     Text(
-                        text = "Reset zoom",
+                        text = "Recenter",
                         style = MaterialTheme.typography.labelMedium.copy(
                             color = Color(0xFFFFF3D6),
                             fontWeight = FontWeight.SemiBold
                         ),
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
                     )
                 }
             }
@@ -735,9 +781,9 @@ fun JournalScreen(
                     ) {
                         Text(
                             text = if (skyLayout.stars.isEmpty()) {
-                                "No stars lit yet"
+                                "Drag sky • No stars lit yet"
                             } else {
-                                "Tap a star • Pinch to zoom"
+                                "Drag to explore • Pinch to zoom"
                             },
                             style = MaterialTheme.typography.labelSmall.copy(color = SkyTextSecondary),
                             maxLines = 1,

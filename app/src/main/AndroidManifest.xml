@@ -65,6 +65,19 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/sixty_widget_info" />
         </receiver>
+
+        <receiver
+            android:name=".widget.GratitudeWidgetProvider"
+            android:exported="true"
+            android:label="@string/galaxy_widget_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.example.widget.ACTION_GRATITUDE_REFRESH" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/gratitude_widget_info" />
+        </receiver>
     </application>
 
 </manifest>

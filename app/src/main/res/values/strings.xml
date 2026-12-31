@@ -11,4 +11,8 @@
     <string name="journal_title">Gratitude Journal</string>
     <string name="journal_notification_title">Daily gratitude check-in</string>
     <string name="journal_notification_body">Add two things you are thankful for today to grow this month\'s word picture.</string>
+    <string name="galaxy_widget_label">Sydue Galaxy</string>
+    <string name="galaxy_widget_title">Gratitude Galaxy</string>
+    <string name="galaxy_widget_desc">Your growing gratitude galaxy, star count, and daily streak</string>
+    <string name="galaxy_widget_empty">Light your first star</string>
 </resources>

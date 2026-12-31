@@ -48,14 +48,10 @@ import com.example.data.JournalEntryEntity
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun JournalEntriesSheet(
-    skyMode: GratitudeSkyMode,
-    monthLabel: String,
     entries: List<JournalEntryEntity>,
     todayKey: String,
     editingDateKey: String?,
     accentColor: Color,
-    onPreviousMonth: () -> Unit,
-    onNextMonth: () -> Unit,
     onSelectEntry: (JournalEntryEntity) -> Unit,
     onDeleteRequest: (JournalEntryEntity) -> Unit,
     onDismiss: () -> Unit
@@ -83,76 +79,37 @@ fun JournalEntriesSheet(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                if (skyMode == GratitudeSkyMode.MONTH) {
-                    IconButton(
-                        onClick = onPreviousMonth,
-                        modifier = Modifier.testTag("journal_sheet_prev_month")
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
-                            contentDescription = "Previous month",
-                            tint = Color(0xFFE6ECFC)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.AutoAwesome,
+                        contentDescription = null,
+                        tint = accentColor,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = "All Memories",
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFFF6F8FE)
                         )
-                    }
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            text = monthLabel,
-                            style = MaterialTheme.typography.titleMedium.copy(
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFFF6F8FE)
-                            )
-                        )
-                        Text(
-                            text = "${entries.size} ${if (entries.size == 1) "star" else "stars"}",
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                color = Color(0xFF9EAAC9),
-                                fontFeatureSettings = "tnum"
-                            )
-                        )
-                    }
-                    IconButton(
-                        onClick = onNextMonth,
-                        modifier = Modifier.testTag("journal_sheet_next_month")
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                            contentDescription = "Next month",
-                            tint = Color(0xFFE6ECFC)
-                        )
-                    }
-                } else {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.AutoAwesome,
-                            contentDescription = null,
-                            tint = accentColor,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Text(
-                            text = "All Memories",
-                            style = MaterialTheme.typography.titleMedium.copy(
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFFF6F8FE)
-                            )
-                        )
-                    }
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = Color.White.copy(alpha = 0.08f)
-                    ) {
-                        Text(
-                            text = "${entries.size} ${if (entries.size == 1) "star" else "stars"}",
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                color = Color(0xFFD1DAF1),
-                                fontWeight = FontWeight.SemiBold,
-                                fontFeatureSettings = "tnum"
-                            ),
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                        )
-                    }
+                    )
+                }
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = Color.White.copy(alpha = 0.08f)
+                ) {
+                    Text(
+                        text = "${entries.size} ${if (entries.size == 1) "star" else "stars"}",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            color = Color(0xFFD1DAF1),
+                            fontWeight = FontWeight.SemiBold,
+                            fontFeatureSettings = "tnum"
+                        ),
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
                 }
             }
 
@@ -164,11 +121,7 @@ fun JournalEntriesSheet(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        text = if (skyMode == GratitudeSkyMode.MONTH) {
-                            "No stars lit in $monthLabel yet."
-                        } else {
-                            "Your galaxy is quiet for now.\nWrite today's two thankful notes to light the first star."
-                        },
+                        text = "Your galaxy is quiet for now.\nWrite today's two thankful notes to light the first star.",
                         style = MaterialTheme.typography.bodyMedium.copy(color = Color(0xFFB4BFE0)),
                         textAlign = TextAlign.Center,
                         modifier = Modifier

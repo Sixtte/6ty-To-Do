@@ -104,6 +104,25 @@ object GratitudeConstellationEngine {
     fun starGlowHexFor(entry: JournalEntryEntity): Long =
         entry.moodEnum?.accentHex ?: DEFAULT_STAR_GLOW_HEX
 
+    fun computeStreakDays(
+        entries: List<JournalEntryEntity>,
+        todayKey: String = DateUtils.todayKey()
+    ): Int {
+        val savedDates = entries
+            .filter { it.itemOne.isNotBlank() || it.itemTwo.isNotBlank() }
+            .map { it.dateKey }
+            .toSet()
+        if (savedDates.isEmpty()) return 0
+        var cursor = if (todayKey in savedDates) todayKey else DateUtils.plusDaysKey(todayKey, -1)
+        if (cursor !in savedDates) return 0
+        var streak = 0
+        while (cursor in savedDates) {
+            streak++
+            cursor = DateUtils.plusDaysKey(cursor, -1)
+        }
+        return streak
+    }
+
     fun buildLayout(
         entries: List<JournalEntryEntity>,
         mode: GratitudeSkyMode,
@@ -372,6 +391,20 @@ object GratitudeConstellationEngine {
 }
 
 /**
+ * Fixed full-bleed midnight sky gradient and soft nebula glow rendered behind the
+ * transforming starfield so panning or zooming never reveals clipped edges.
+ */
+@Composable
+fun MidnightSkyBackdrop(
+    isGalaxy: Boolean = true,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier.fillMaxSize()) {
+        drawMidnightSkyBackdrop(isGalaxy = isGalaxy)
+    }
+}
+
+/**
  * Interactive Compose Canvas rendering Sydue's monthly Constellation or All-Time Spiral Galaxy.
  * Every saved memory glows with its mood tint, word count thickens surrounding stardust,
  * and tapping any star reports the selected entry via [onStarTapped].
@@ -382,6 +415,8 @@ fun GratitudeSkyCanvas(
     selectedDateKey: String?,
     reduceMotion: Boolean,
     modifier: Modifier = Modifier,
+    drawBackdrop: Boolean = true,
+    emptyStarCenterYFraction: Float = 0.5f,
     onStarTapped: ((ConstellationStar) -> Unit)? = null
 ) {
     val density = LocalDensity.current
@@ -427,11 +462,16 @@ fun GratitudeSkyCanvas(
             .fillMaxSize()
             .then(tapModifier)
     ) {
-        drawMidnightSkyBackdrop(isGalaxy = layout.mode == GratitudeSkyMode.ALL_TIME)
+        if (drawBackdrop) {
+            drawMidnightSkyBackdrop(isGalaxy = layout.mode == GratitudeSkyMode.ALL_TIME)
+        }
         drawStardustMotes(layout.stardust, twinkleTime, reduceMotion)
 
         if (layout.stars.isEmpty()) {
-            drawGuidingEmptyStar(twinkleTime)
+            drawGuidingEmptyStar(
+                twinkleTime = twinkleTime,
+                centerYFraction = emptyStarCenterYFraction
+            )
             return@Canvas
         }
 
@@ -525,8 +565,11 @@ private fun DrawScope.drawStardustMotes(
     }
 }
 
-private fun DrawScope.drawGuidingEmptyStar(twinkleTime: Float) {
-    val center = Offset(size.width * 0.5f, size.height * 0.5f)
+private fun DrawScope.drawGuidingEmptyStar(
+    twinkleTime: Float,
+    centerYFraction: Float = 0.5f
+) {
+    val center = Offset(size.width * 0.5f, size.height * centerYFraction.coerceIn(0.12f, 0.85f))
     val pulse = 0.85f + 0.15f * sin(twinkleTime)
     val ringRadius = 20.dp.toPx() * pulse
 

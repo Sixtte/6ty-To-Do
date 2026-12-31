@@ -136,4 +136,26 @@ class GratitudeConstellationTest {
         )
         assertNull(miss)
     }
+
+    @Test
+    fun computeStreakDays_countsConsecutiveEntriesAndBreaksOnGap() {
+        val entries = listOf(
+            entry("2026-12-30", "Coffee"),
+            entry("2026-12-29", "Walk"),
+            entry("2026-12-28", "Music"),
+            entry("2026-12-26", "Skipped 27th")
+        )
+        assertEquals(3, GratitudeConstellationEngine.computeStreakDays(entries, todayKey = "2026-12-30"))
+        assertEquals(3, GratitudeConstellationEngine.computeStreakDays(entries, todayKey = "2026-12-31"))
+        assertEquals(0, GratitudeConstellationEngine.computeStreakDays(entries, todayKey = "2027-01-02"))
+        assertEquals(0, GratitudeConstellationEngine.computeStreakDays(emptyList(), todayKey = "2026-12-30"))
+    }
+
+    @Test
+    fun widgetFormatting_matchesEmptySingularAndPluralStates() {
+        assertEquals("Light your first star", com.example.widget.GratitudeWidgetProvider.formatSubtitle(0, "Unlit Sky"))
+        assertEquals("First Spark · 1 star", com.example.widget.GratitudeWidgetProvider.formatSubtitle(1, "First Spark"))
+        assertEquals("Rising Cluster · 8 stars", com.example.widget.GratitudeWidgetProvider.formatSubtitle(8, "Rising Cluster"))
+        assertEquals("5d streak", com.example.widget.GratitudeWidgetProvider.formatStreakLabel(5))
+    }
 }

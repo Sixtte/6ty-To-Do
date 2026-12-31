@@ -10,7 +10,8 @@ class SixtyRepository(
     private val prefsStore: PreferencesStore,
     private val reminderScheduler: ReminderScheduler,
     private val onTasksChanged: () -> Unit = {},
-    private val onCalendarDataChanged: () -> Unit = {}
+    private val onCalendarDataChanged: () -> Unit = {},
+    private val onJournalChanged: () -> Unit = {}
 ) {
     val categories: Flow<List<CategoryEntity>> = dao.observeCategories()
     val activeTasks: Flow<List<TaskWithSubTasks>> = dao.observeActiveTasksWithSubTasks()
@@ -511,6 +512,7 @@ class SixtyRepository(
         val cleanTwo = itemTwo.trim()
         if (cleanOne.isEmpty() && cleanTwo.isEmpty()) {
             dao.deleteJournalEntryByDate(dateKey)
+            onJournalChanged()
             return
         }
         dao.upsertJournalEntry(
@@ -522,10 +524,12 @@ class SixtyRepository(
                 mood = JournalMood.fromDb(mood)?.dbValue
             )
         )
+        onJournalChanged()
     }
 
     suspend fun deleteJournalEntry(dateKey: String) {
         dao.deleteJournalEntryByDate(dateKey)
+        onJournalChanged()
     }
 
     suspend fun setJournalEnabled(enabled: Boolean) {
@@ -608,6 +612,7 @@ class SixtyRepository(
         rescheduleSoonestIfEnabled()
         rescheduleJournalReminderIfEnabled()
         onTasksChanged()
+        onJournalChanged()
         payload.tasks.size
     }
 

@@ -85,22 +85,7 @@ data class HomeUiState(
         journalEntries.filter { it.dateKey.startsWith(yearMonthPrefix) }
 
     val journalStreakDays: Int
-        get() {
-            val savedDates = journalEntries
-                .filter { it.itemOne.isNotBlank() || it.itemTwo.isNotBlank() }
-                .map { it.dateKey }
-                .toSet()
-            if (savedDates.isEmpty()) return 0
-            val today = DateUtils.todayKey()
-            var cursor = if (today in savedDates) today else DateUtils.plusDaysKey(today, -1)
-            if (cursor !in savedDates) return 0
-            var streak = 0
-            while (cursor in savedDates) {
-                streak++
-                cursor = DateUtils.plusDaysKey(cursor, -1)
-            }
-            return streak
-        }
+        get() = com.example.ui.components.GratitudeConstellationEngine.computeStreakDays(journalEntries)
     val upcomingReminders: List<Pair<TaskEntity, Long>>
         get() {
             val now = System.currentTimeMillis()
