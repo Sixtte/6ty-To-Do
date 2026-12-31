@@ -598,7 +598,7 @@ class SixtyUiJourneyTest {
     fun homeScreen_swipeTaskRow_triggersUnifiedActionsAndManageDialog() {
         var completedTaskId: String? = null
         var deletedTaskId: String? = null
-        var cycledTaskId: String? = null
+        var updatedPriority: Pair<String, Priority>? = null
         var prefs by mutableStateOf(
             AppPreferences(
                 swipeLeftAction = SwipeAction.DELETE,
@@ -629,7 +629,7 @@ class SixtyUiJourneyTest {
                     onReorderCategories = {},
                     onMoveCategoryUpDown = { _, _, _ -> },
                     onDeleteTask = { deletedTaskId = it.task.id },
-                    onCycleTaskPriority = { cycledTaskId = it.id }
+                    onUpdateTaskPriority = { task, prio -> updatedPriority = task.id to prio }
                 )
             }
         }
@@ -661,12 +661,14 @@ class SixtyUiJourneyTest {
         }
         composeTestRule.waitForIdle()
 
-        // Swipe right opens ManageTaskDialog -> cycle priority
+        // Swipe right opens ManageTaskDialog -> Change priority -> select Low
         composeTestRule.onNodeWithTag("task_row_t1").performTouchInput { swipeRight() }
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("manage_task_priority").assertIsDisplayed().performClick()
         composeTestRule.waitForIdle()
-        assertEquals("t1", cycledTaskId)
+        composeTestRule.onNodeWithTag("priority_option_green").assertIsDisplayed().performClick()
+        composeTestRule.waitForIdle()
+        assertEquals("t1" to Priority.GREEN, updatedPriority)
 
         // Swipe left = None does nothing
         composeTestRule.onNodeWithTag("task_row_t1").performTouchInput { swipeLeft() }
@@ -1727,6 +1729,15 @@ class SixtyUiJourneyTest {
         composeTestRule.onNodeWithTag("move_target_cat_c2").performClick()
         composeTestRule.waitForIdle()
         assertEquals("bt1" to "c2", movedCat)
+
+        // Change bt1 priority directly via overflow menu Change priority picker
+        composeTestRule.onNodeWithTag("board_card_menu_bt1").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("board_priority_action_bt1").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("priority_option_amber").assertIsDisplayed().performClick()
+        composeTestRule.waitForIdle()
+        assertEquals("bt1" to Priority.AMBER, updatedPriority)
 
         // Switch grouping to Priority and move bt1 to Low
         composeTestRule.runOnIdle {

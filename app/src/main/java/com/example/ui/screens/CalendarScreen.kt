@@ -88,6 +88,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.example.data.DateUtils
+import com.example.data.Priority
 import com.example.data.RecurrenceRule
 import com.example.data.SwipeAction
 import com.example.data.TaskEntity
@@ -124,6 +125,7 @@ fun CalendarScreen(
     onMoveTaskToCategory: (TaskEntity, String?, Boolean) -> Unit = { _, _, _ -> },
     onDeleteTask: (TaskWithSubTasks) -> Unit = {},
     onCycleTaskPriority: (TaskEntity) -> Unit = {},
+    onUpdateTaskPriority: (TaskEntity, Priority) -> Unit = { _, _ -> },
     onMoveAllOverdueToToday: () -> Unit = {}
 ) {
     val colors = SixtyTheme.colors
@@ -198,6 +200,7 @@ fun CalendarScreen(
     val itemBounds = remember { mutableStateMapOf<String, Pair<Float, Float>>() }
     var manageTaskTarget by remember { mutableStateOf<TaskWithSubTasks?>(null) }
     var taskPendingMoveDialog by remember { mutableStateOf<TaskEntity?>(null) }
+    var taskPendingPriorityDialog by remember { mutableStateOf<TaskEntity?>(null) }
 
     val weekCount = remember(gridCells) { (gridCells.size / 7).coerceAtLeast(5) }
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -1002,9 +1005,9 @@ fun CalendarScreen(
                 manageTaskTarget = null
                 taskPendingMoveDialog = item.task
             },
-            onCyclePriority = {
+            onChangePriority = {
                 manageTaskTarget = null
-                onCycleTaskPriority(item.task)
+                taskPendingPriorityDialog = item.task
             },
             onDelete = {
                 manageTaskTarget = null
@@ -1021,6 +1024,17 @@ fun CalendarScreen(
             onSelectCategory = { targetId ->
                 onMoveTaskToCategory(task, targetId, false)
                 taskPendingMoveDialog = null
+            }
+        )
+    }
+
+    taskPendingPriorityDialog?.let { task ->
+        ChangePriorityDialog(
+            task = task,
+            onDismiss = { taskPendingPriorityDialog = null },
+            onSelectPriority = { priority ->
+                onUpdateTaskPriority(task, priority)
+                taskPendingPriorityDialog = null
             }
         )
     }

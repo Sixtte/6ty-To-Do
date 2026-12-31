@@ -130,6 +130,7 @@ fun TaskBoardView(
     onCycleTaskPriority: (TaskEntity) -> Unit,
     onDeleteTask: (TaskWithSubTasks) -> Unit,
     modifier: Modifier = Modifier,
+    onUpdateTaskPriority: (TaskEntity, Priority) -> Unit = { _, _ -> },
     onAddCategory: (() -> Unit)? = null,
     onMoveCategoryStep: ((categoryId: String, delta: Int) -> Unit)? = null,
     onOpenReorderSheet: (() -> Unit)? = null,
@@ -147,6 +148,7 @@ fun TaskBoardView(
     var rootBounds by remember { mutableStateOf(Rect.Zero) }
     var dragState by remember { mutableStateOf<BoardDragState?>(null) }
     var moveDialogTask by remember { mutableStateOf<TaskWithSubTasks?>(null) }
+    var priorityDialogTask by remember { mutableStateOf<TaskWithSubTasks?>(null) }
 
     LaunchedEffect(scrollToCategoryRequest) {
         val targetCatId = scrollToCategoryRequest?.first ?: return@LaunchedEffect
@@ -334,7 +336,7 @@ fun TaskBoardView(
                             )
                         },
                         onRequestMoveDialog = { tws -> moveDialogTask = tws },
-                        onCycleTaskPriority = onCycleTaskPriority,
+                        onRequestPriorityDialog = { tws -> priorityDialogTask = tws },
                         onDeleteTask = onDeleteTask,
                         onColumnPositioned = { rect -> columnBounds[column.id] = rect },
                         onCardPositioned = { taskId, rect -> cardBounds[taskId] = column.id to rect },
@@ -431,7 +433,7 @@ fun TaskBoardView(
                     onCheckToggle = {},
                     onClick = {},
                     onOpenMoveDialog = {},
-                    onCyclePriority = {},
+                    onOpenPriorityDialog = {},
                     onDelete = {}
                 )
             }
@@ -449,6 +451,17 @@ fun TaskBoardView(
                 onMoveTaskToColumn(taskWithSubs.task, target, null)
             },
             onDismiss = { moveDialogTask = null }
+        )
+    }
+
+    priorityDialogTask?.let { taskWithSubs ->
+        ChangePriorityDialog(
+            task = taskWithSubs.task,
+            onDismiss = { priorityDialogTask = null },
+            onSelectPriority = { priority ->
+                priorityDialogTask = null
+                onUpdateTaskPriority(taskWithSubs.task, priority)
+            }
         )
     }
 }
@@ -474,7 +487,7 @@ private fun BoardColumnCard(
     onTaskCompleteToggle: (TaskEntity) -> Unit,
     onAddTask: () -> Unit,
     onRequestMoveDialog: (TaskWithSubTasks) -> Unit,
-    onCycleTaskPriority: (TaskEntity) -> Unit,
+    onRequestPriorityDialog: (TaskWithSubTasks) -> Unit,
     onDeleteTask: (TaskWithSubTasks) -> Unit,
     onColumnPositioned: (Rect) -> Unit,
     onCardPositioned: (String, Rect) -> Unit,
@@ -721,7 +734,7 @@ private fun BoardColumnCard(
                                     onCheckToggle = { onTaskCompleteToggle(item.task) },
                                     onClick = { onTaskClick(item.task.id) },
                                     onOpenMoveDialog = { onRequestMoveDialog(item) },
-                                    onCyclePriority = { onCycleTaskPriority(item.task) },
+                                    onOpenPriorityDialog = { onRequestPriorityDialog(item) },
                                     onDelete = { onDeleteTask(item) }
                                 )
                             }
@@ -795,7 +808,7 @@ private fun BoardTaskCardVisual(
     onCheckToggle: () -> Unit,
     onClick: () -> Unit,
     onOpenMoveDialog: () -> Unit,
-    onCyclePriority: () -> Unit,
+    onOpenPriorityDialog: () -> Unit,
     onDelete: () -> Unit
 ) {
     val colors = SixtyTheme.colors
@@ -832,7 +845,7 @@ private fun BoardTaskCardVisual(
             .semantics {
                 customActions = listOf(
                     CustomAccessibilityAction("Move to column") { onOpenMoveDialog(); true },
-                    CustomAccessibilityAction("Cycle priority") { onCyclePriority(); true }
+                    CustomAccessibilityAction("Change priority") { onOpenPriorityDialog(); true }
                 )
             },
         shape = RoundedCornerShape(16.dp),
@@ -993,14 +1006,15 @@ private fun BoardTaskCardVisual(
                             modifier = Modifier.testTag("board_move_action_${task.id}")
                         )
                         DropdownMenuItem(
-                            text = { Text("Cycle priority") },
+                            text = { Text("Change priority") },
                             leadingIcon = {
                                 Icon(Icons.Outlined.Flag, contentDescription = null)
                             },
                             onClick = {
                                 menuExpanded = false
-                                onCyclePriority()
-                            }
+                                onOpenPriorityDialog()
+                            },
+                            modifier = Modifier.testTag("board_priority_action_${task.id}")
                         )
                         DropdownMenuItem(
                             text = { Text("Edit details") },

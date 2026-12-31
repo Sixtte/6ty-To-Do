@@ -438,6 +438,7 @@ private fun SixtyRootApp(
                     onMoveTaskToCategory = viewModel::moveTaskToCategory,
                     onDeleteTask = viewModel::triggerDeleteTask,
                     onCycleTaskPriority = viewModel::cycleTaskPriority,
+                    onUpdateTaskPriority = viewModel::updateTaskPriority,
                     onMoveAllOverdueToToday = viewModel::rescheduleAllOverdueToToday
                 )
 

@@ -250,6 +250,7 @@ fun HomeScreen(
     var deleteCategoryTarget by remember { mutableStateOf<CategoryEntity?>(null) }
     var manageTaskTarget by remember { mutableStateOf<TaskWithSubTasks?>(null) }
     var taskPendingMoveDialog by remember { mutableStateOf<TaskEntity?>(null) }
+    var taskPendingPriorityDialog by remember { mutableStateOf<TaskEntity?>(null) }
     var showDisplaySheet by remember { mutableStateOf(false) }
     var showReorderCategoriesSheet by remember { mutableStateOf(false) }
     var scrollToBoardCategoryRequest by remember { mutableStateOf<Pair<String, Int>?>(null) }
@@ -915,6 +916,7 @@ fun HomeScreen(
                                     }
                                 },
                                 onCycleTaskPriority = onCycleTaskPriority,
+                                onUpdateTaskPriority = onUpdateTaskPriority,
                                 onDeleteTask = onDeleteTask,
                                 onAddCategory = if (activeGrouping == TaskGrouping.CATEGORY && state.activeFilter !is QuickFilter.ByCategory) {
                                     { showCreateCategoryDialog = true }
@@ -1447,9 +1449,9 @@ fun HomeScreen(
                 manageTaskTarget = null
                 taskPendingMoveDialog = item.task
             },
-            onCyclePriority = {
+            onChangePriority = {
                 manageTaskTarget = null
-                onCycleTaskPriority(item.task)
+                taskPendingPriorityDialog = item.task
             },
             onDelete = {
                 manageTaskTarget = null
@@ -1466,6 +1468,17 @@ fun HomeScreen(
             onSelectCategory = { targetId ->
                 onMoveTaskToCategory(task, targetId, false)
                 taskPendingMoveDialog = null
+            }
+        )
+    }
+
+    taskPendingPriorityDialog?.let { task ->
+        ChangePriorityDialog(
+            task = task,
+            onDismiss = { taskPendingPriorityDialog = null },
+            onSelectPriority = { priority ->
+                onUpdateTaskPriority(task, priority)
+                taskPendingPriorityDialog = null
             }
         )
     }
@@ -1840,16 +1853,11 @@ fun ManageTaskDialog(
     onOpenDetails: () -> Unit,
     onComplete: () -> Unit,
     onMove: () -> Unit,
-    onCyclePriority: () -> Unit,
+    onChangePriority: () -> Unit,
     onDelete: () -> Unit
 ) {
     val colors = SixtyTheme.colors
-    val nextPriority = when (task.priorityEnum) {
-        Priority.RED -> Priority.AMBER
-        Priority.AMBER -> Priority.GREEN
-        Priority.GREEN -> Priority.NONE
-        Priority.NONE -> Priority.RED
-    }
+    val currentPriority = task.priorityEnum
     androidx.compose.ui.window.Dialog(
         onDismissRequest = onDismiss,
         properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
@@ -1911,10 +1919,32 @@ fun ManageTaskDialog(
                 }
                 ManageCategoryOptionRow(
                     icon = Icons.Outlined.Flag,
-                    label = "Priority: ${task.priorityEnum.label} → ${nextPriority.label}",
+                    label = "Change priority",
                     tint = colors.ink,
                     testTag = "manage_task_priority",
-                    onClick = onCyclePriority
+                    trailingContent = {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            if (currentPriority != Priority.NONE) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(8.dp)
+                                        .clip(CircleShape)
+                                        .background(colors.dotFor(currentPriority))
+                                )
+                            }
+                            Text(
+                                text = currentPriority.label,
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    color = colors.mutedInk,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            )
+                        }
+                    },
+                    onClick = onChangePriority
                 )
                 ManageCategoryOptionRow(
                     icon = Icons.Outlined.DeleteOutline,
@@ -1945,6 +1975,7 @@ private fun ManageCategoryOptionRow(
     label: String,
     tint: Color,
     testTag: String,
+    trailingContent: (@Composable () -> Unit)? = null,
     onClick: () -> Unit
 ) {
     Surface(
@@ -1975,8 +2006,10 @@ private fun ManageCategoryOptionRow(
                 style = MaterialTheme.typography.bodyLarge.copy(
                     color = tint,
                     fontWeight = FontWeight.Medium
-                )
+                ),
+                modifier = Modifier.weight(1f)
             )
+            trailingContent?.invoke()
         }
     }
 }
@@ -2652,6 +2685,95 @@ fun MoveTaskCategoryDialog(
                         )
                         if (task.categoryId == null) {
                             Icon(Icons.Rounded.Check, contentDescription = null, tint = colors.cobalt, modifier = Modifier.size(18.dp))
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("Close") }
+        }
+    )
+}
+
+@Composable
+fun ChangePriorityDialog(
+    task: TaskEntity,
+    onDismiss: () -> Unit,
+    onSelectPriority: (Priority) -> Unit
+) {
+    val colors = SixtyTheme.colors
+    val priorities = listOf(Priority.RED, Priority.AMBER, Priority.GREEN, Priority.NONE)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = colors.card,
+        titleContentColor = colors.ink,
+        shape = RoundedCornerShape(24.dp),
+        title = {
+            Column {
+                Text(
+                    text = "Change priority",
+                    style = MaterialTheme.typography.titleLarge.copy(color = colors.ink)
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = task.title,
+                    style = MaterialTheme.typography.bodySmall.copy(color = colors.mutedInk),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                priorities.forEach { priority ->
+                    val selected = task.priorityEnum == priority
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (selected) colors.cobalt.copy(alpha = 0.14f) else Color.Transparent,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .minimumInteractiveComponentSize()
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { onSelectPriority(priority) }
+                            .testTag("priority_option_${priority.dbValue}")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            if (priority == Priority.NONE) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(10.dp)
+                                        .clip(CircleShape)
+                                        .border(1.5.dp, colors.mutedInk.copy(alpha = 0.6f), CircleShape)
+                                )
+                            } else {
+                                Box(
+                                    modifier = Modifier
+                                        .size(10.dp)
+                                        .clip(CircleShape)
+                                        .background(colors.dotFor(priority))
+                                )
+                            }
+                            Text(
+                                text = priority.label,
+                                style = MaterialTheme.typography.bodyLarge.copy(
+                                    color = if (selected) colors.cobalt else colors.ink,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+                                ),
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (selected) {
+                                Icon(
+                                    Icons.Rounded.Check,
+                                    contentDescription = "Selected",
+                                    tint = colors.cobalt,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
                         }
                     }
                 }
