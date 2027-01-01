@@ -128,11 +128,14 @@ import com.example.data.TaskGrouping
 import com.example.data.TaskSortOrder
 import com.example.data.TaskViewLayout
 import com.example.data.TaskWithSubTasks
+import com.example.scheduling.ScheduleConfig
 import com.example.ui.HomeUiState
 import com.example.ui.QuickFilter
 import com.example.ui.components.DirectionalTextWipe
+import com.example.ui.components.HomeQuickAddBar
 import com.example.ui.components.PastelTaskRow
 import com.example.ui.components.ReorderCategoriesBottomSheet
+import com.example.ui.components.CalmGlassSurface
 import com.example.ui.components.SixtyRibbonEmblem
 import com.example.ui.components.SwipeActionContainer
 import com.example.ui.components.TaskDisplayBottomSheet
@@ -235,7 +238,16 @@ fun HomeScreen(
     onSetTaskGrouping: (TaskGrouping) -> Unit = {},
     onSetTaskSortOrder: (TaskSortOrder) -> Unit = {},
     onSetTaskDueFilter: (TaskDueFilter) -> Unit = {},
-    onResetDisplaySettings: () -> Unit = {}
+    onResetDisplaySettings: () -> Unit = {},
+    onQuickAddInline: (
+        title: String,
+        dueDate: String?,
+        dueTime: String?,
+        durationMinutes: Int,
+        parsedTimeDismissed: Boolean
+    ) -> Unit = { _, _, _, _, _ -> },
+    onUpdateTaskDuration: (TaskEntity, Int) -> Unit = { _, _ -> },
+    onPlanItClick: (TaskEntity) -> Unit = {}
 ) {
     val colors = SixtyTheme.colors
     val context = LocalContext.current
@@ -251,6 +263,7 @@ fun HomeScreen(
     var manageTaskTarget by remember { mutableStateOf<TaskWithSubTasks?>(null) }
     var taskPendingMoveDialog by remember { mutableStateOf<TaskEntity?>(null) }
     var taskPendingPriorityDialog by remember { mutableStateOf<TaskEntity?>(null) }
+    var taskPendingDurationDialog by remember { mutableStateOf<TaskEntity?>(null) }
     var showDisplaySheet by remember { mutableStateOf(false) }
     var showReorderCategoriesSheet by remember { mutableStateOf(false) }
     var scrollToBoardCategoryRequest by remember { mutableStateOf<Pair<String, Int>?>(null) }
@@ -632,7 +645,7 @@ fun HomeScreen(
                         text = "Sydue",
                         style = MaterialTheme.typography.titleMedium.copy(
                             color = colors.ink,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.SemiBold
                         ),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -645,14 +658,12 @@ fun HomeScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     // Quick 1-tap Light / Dark mode toggle
-                    Surface(
-                        shape = CircleShape,
-                        color = colors.card,
-                        shadowElevation = 2.dp,
-                        border = BorderStroke(1.dp, colors.pillBorder)
-                    ) {
+                    CalmGlassSurface(shape = CircleShape) {
                         IconButton(
-                            onClick = onToggleDarkMode,
+                            onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onToggleDarkMode()
+                            },
                             modifier = Modifier.testTag("home_theme_toggle_button")
                         ) {
                             Icon(
@@ -666,12 +677,7 @@ fun HomeScreen(
 
                     // Circular top-right utility bell button
                     Box {
-                        Surface(
-                            shape = CircleShape,
-                            color = colors.card,
-                            shadowElevation = 2.dp,
-                            border = BorderStroke(1.dp, colors.pillBorder)
-                        ) {
+                        CalmGlassSurface(shape = CircleShape) {
                             IconButton(
                                 onClick = onOpenReminders,
                                 modifier = Modifier.testTag("reminders_bell_button")
@@ -707,7 +713,7 @@ fun HomeScreen(
                 Text(
                     text = "Today's Planning",
                     style = MaterialTheme.typography.headlineMedium.copy(
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.SemiBold,
                         color = colors.ink
                     )
                 )
@@ -788,6 +794,13 @@ fun HomeScreen(
                     onClick = { showDisplaySheet = true }
                 )
             }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            HomeQuickAddBar(
+                onSubmitTask = onQuickAddInline,
+                modifier = Modifier.padding(horizontal = 20.dp)
+            )
 
             Spacer(modifier = Modifier.height(10.dp))
 
@@ -1247,6 +1260,12 @@ fun HomeScreen(
                                             } else null,
                                             onOpenMoveDialog = if (state.categories.isNotEmpty()) {
                                                 { taskPendingMoveDialog = task }
+                                            } else null,
+                                            onDurationClick = if (task.dueTime.isNullOrBlank() && !task.isCompleted) {
+                                                { taskPendingDurationDialog = task }
+                                            } else null,
+                                            onPlanItClick = if (task.dueTime.isNullOrBlank() && !task.isCompleted) {
+                                                { onPlanItClick(task) }
                                             } else null
                                         )
                                     }
@@ -1482,6 +1501,81 @@ fun HomeScreen(
             }
         )
     }
+
+    taskPendingDurationDialog?.let { task ->
+        AlertDialog(
+            onDismissRequest = { taskPendingDurationDialog = null },
+            containerColor = colors.card,
+            shape = RoundedCornerShape(22.dp),
+            title = {
+                Text(
+                    text = "Duration",
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        color = colors.ink,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = task.title,
+                        style = MaterialTheme.typography.bodySmall.copy(color = colors.mutedInk),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    ScheduleConfig.DURATION_PRESETS.forEach { preset ->
+                        val selected = task.safeDurationMinutes == preset
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (selected) colors.cobalt.copy(alpha = 0.14f) else colors.canvas,
+                            border = BorderStroke(
+                                1.dp,
+                                if (selected) colors.cobalt else colors.pillBorder
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .minimumInteractiveComponentSize()
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable {
+                                    onUpdateTaskDuration(task, preset)
+                                    taskPendingDurationDialog = null
+                                }
+                                .testTag("home_duration_option_$preset")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = ScheduleConfig.formatDuration(preset),
+                                    style = MaterialTheme.typography.bodyMedium.copy(
+                                        color = if (selected) colors.cobalt else colors.ink,
+                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                        fontFeatureSettings = "tnum"
+                                    )
+                                )
+                                if (selected) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Check,
+                                        contentDescription = "Selected",
+                                        tint = colors.cobalt,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { taskPendingDurationDialog = null }) {
+                    Text("Close", color = colors.mutedInk)
+                }
+            }
+        )
+    }
 }
 
 @Composable
@@ -1491,17 +1585,15 @@ private fun SearchPillBar(
     modifier: Modifier = Modifier
 ) {
     val colors = SixtyTheme.colors
-    Surface(
+    CalmGlassSurface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(28.dp),
-        color = colors.card,
-        shadowElevation = 2.dp,
-        border = BorderStroke(1.dp, colors.pillBorder)
+        contentAlignment = Alignment.CenterStart
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 16.dp, end = 6.dp),
+                .padding(start = 16.dp, end = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
@@ -1577,10 +1669,10 @@ private fun QuickFilterTile(
         shape = RoundedCornerShape(16.dp),
         color = bg,
         border = if (active) null else BorderStroke(1.dp, colors.pillBorder),
-        shadowElevation = if (active) 3.dp else 1.dp
+        shadowElevation = 0.dp
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (dotColor != null) {
@@ -1610,7 +1702,7 @@ private fun DisplayTriggerPill(
 ) {
     val colors = SixtyTheme.colors
 
-    Surface(
+    CalmGlassSurface(
         modifier = Modifier
             .minimumInteractiveComponentSize()
             .clip(RoundedCornerShape(16.dp))
@@ -1621,10 +1713,7 @@ private fun DisplayTriggerPill(
                 onClick = onClick
             )
             .testTag("home_display_button"),
-        shape = RoundedCornerShape(16.dp),
-        color = colors.card,
-        border = BorderStroke(1.dp, colors.pillBorder),
-        shadowElevation = 1.dp
+        shape = RoundedCornerShape(16.dp)
     ) {
         Box(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -1785,7 +1874,7 @@ private fun ManageCategoryDialog(
                     text = category.name,
                     style = MaterialTheme.typography.titleLarge.copy(
                         color = colors.ink,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.SemiBold
                     ),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -1882,7 +1971,7 @@ fun ManageTaskDialog(
                     text = task.title,
                     style = MaterialTheme.typography.titleLarge.copy(
                         color = colors.ink,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.SemiBold
                     ),
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
@@ -2703,6 +2792,7 @@ fun ChangePriorityDialog(
     onSelectPriority: (Priority) -> Unit
 ) {
     val colors = SixtyTheme.colors
+    val haptics = LocalHapticFeedback.current
     val priorities = listOf(Priority.RED, Priority.AMBER, Priority.GREEN, Priority.NONE)
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -2735,7 +2825,10 @@ fun ChangePriorityDialog(
                             .fillMaxWidth()
                             .minimumInteractiveComponentSize()
                             .clip(RoundedCornerShape(12.dp))
-                            .clickable { onSelectPriority(priority) }
+                            .clickable {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onSelectPriority(priority)
+                            }
                             .testTag("priority_option_${priority.dbValue}")
                     ) {
                         Row(

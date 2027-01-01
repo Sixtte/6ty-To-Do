@@ -12,58 +12,57 @@ val SixtyFontFamily = FontFamily(
     Font(R.font.plus_jakarta_sans, FontWeight.Normal),
     Font(R.font.plus_jakarta_sans, FontWeight.Medium),
     Font(R.font.plus_jakarta_sans, FontWeight.SemiBold),
-    Font(R.font.plus_jakarta_sans, FontWeight.Bold),
-    Font(R.font.plus_jakarta_sans, FontWeight.ExtraBold)
+    Font(R.font.plus_jakarta_sans, FontWeight.Bold)
 )
 
-// Text colors intentionally unspecified so styles adapt cleanly to Light & Dark theme LocalContentColor
+// Refined M3 type scale tuned for optical clarity, 1.2x-1.45x line heights,
+// and automatic tabular alignment on compact numeric labels.
+// Colors intentionally unspecified so styles inherit Light & Dark LocalContentColor.
 val SixtyTypography = Typography(
     displayLarge = TextStyle(
         fontFamily = SixtyFontFamily,
-        fontWeight = FontWeight.Bold,
+        fontWeight = FontWeight.SemiBold,
         fontSize = 32.sp,
         lineHeight = 38.sp,
-        letterSpacing = (-0.6).sp
+        letterSpacing = (-0.4).sp
     ),
     headlineMedium = TextStyle(
         fontFamily = SixtyFontFamily,
-        fontWeight = FontWeight.Bold,
+        fontWeight = FontWeight.SemiBold,
         fontSize = 26.sp,
         lineHeight = 32.sp,
-        letterSpacing = (-0.4).sp
+        letterSpacing = (-0.25).sp
     ),
     headlineSmall = TextStyle(
         fontFamily = SixtyFontFamily,
-        fontWeight = FontWeight.Bold,
+        fontWeight = FontWeight.SemiBold,
         fontSize = 22.sp,
         lineHeight = 28.sp,
-        letterSpacing = (-0.25).sp
+        letterSpacing = (-0.15).sp
     ),
     titleLarge = TextStyle(
         fontFamily = SixtyFontFamily,
-        fontWeight = FontWeight.Bold,
+        fontWeight = FontWeight.SemiBold,
         fontSize = 19.sp,
-        lineHeight = 24.sp,
-        letterSpacing = (-0.2).sp
+        lineHeight = 24.sp
     ),
     titleMedium = TextStyle(
         fontFamily = SixtyFontFamily,
         fontWeight = FontWeight.SemiBold,
         fontSize = 17.sp,
-        lineHeight = 22.sp,
-        letterSpacing = (-0.1).sp
+        lineHeight = 22.sp
     ),
     titleSmall = TextStyle(
         fontFamily = SixtyFontFamily,
         fontWeight = FontWeight.SemiBold,
         fontSize = 14.sp,
-        lineHeight = 18.sp
+        lineHeight = 20.sp
     ),
     bodyLarge = TextStyle(
         fontFamily = SixtyFontFamily,
-        fontWeight = FontWeight.Medium,
-        fontSize = 15.5.sp,
-        lineHeight = 21.sp
+        fontWeight = FontWeight.Normal,
+        fontSize = 16.sp,
+        lineHeight = 23.sp
     ),
     bodyMedium = TextStyle(
         fontFamily = SixtyFontFamily,
@@ -75,24 +74,27 @@ val SixtyTypography = Typography(
         fontFamily = SixtyFontFamily,
         fontWeight = FontWeight.Normal,
         fontSize = 12.5.sp,
-        lineHeight = 16.sp
+        lineHeight = 17.sp
     ),
     labelLarge = TextStyle(
         fontFamily = SixtyFontFamily,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 13.5.sp,
-        lineHeight = 16.sp
+        fontSize = 14.sp,
+        lineHeight = 18.sp,
+        fontFeatureSettings = "tnum"
     ),
     labelMedium = TextStyle(
         fontFamily = SixtyFontFamily,
-        fontWeight = FontWeight.SemiBold,
+        fontWeight = FontWeight.Medium,
         fontSize = 12.sp,
-        lineHeight = 15.sp
+        lineHeight = 16.sp,
+        fontFeatureSettings = "tnum"
     ),
     labelSmall = TextStyle(
         fontFamily = SixtyFontFamily,
         fontWeight = FontWeight.Medium,
         fontSize = 11.sp,
-        lineHeight = 14.sp
+        lineHeight = 14.sp,
+        fontFeatureSettings = "tnum"
     )
 )

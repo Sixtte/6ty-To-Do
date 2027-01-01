@@ -397,10 +397,11 @@ object GratitudeConstellationEngine {
 @Composable
 fun MidnightSkyBackdrop(
     isGalaxy: Boolean = true,
+    isDark: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     Canvas(modifier = modifier.fillMaxSize()) {
-        drawMidnightSkyBackdrop(isGalaxy = isGalaxy)
+        drawSkyBackdrop(isGalaxy = isGalaxy, isDark = isDark)
     }
 }
 
@@ -416,6 +417,7 @@ fun GratitudeSkyCanvas(
     reduceMotion: Boolean,
     modifier: Modifier = Modifier,
     drawBackdrop: Boolean = true,
+    isDark: Boolean = true,
     emptyStarCenterYFraction: Float = 0.5f,
     onStarTapped: ((ConstellationStar) -> Unit)? = null
 ) {
@@ -463,19 +465,23 @@ fun GratitudeSkyCanvas(
             .then(tapModifier)
     ) {
         if (drawBackdrop) {
-            drawMidnightSkyBackdrop(isGalaxy = layout.mode == GratitudeSkyMode.ALL_TIME)
+            drawSkyBackdrop(
+                isGalaxy = layout.mode == GratitudeSkyMode.ALL_TIME,
+                isDark = isDark
+            )
         }
-        drawStardustMotes(layout.stardust, twinkleTime, reduceMotion)
+        drawStardustMotes(layout.stardust, twinkleTime, reduceMotion, isDark)
 
         if (layout.stars.isEmpty()) {
             drawGuidingEmptyStar(
                 twinkleTime = twinkleTime,
-                centerYFraction = emptyStarCenterYFraction
+                centerYFraction = emptyStarCenterYFraction,
+                isDark = isDark
             )
             return@Canvas
         }
 
-        drawConstellationFilaments(layout)
+        drawConstellationFilaments(layout, isDark)
 
         for (star in layout.stars) {
             val isSelected = star.entry.dateKey == selectedDateKey
@@ -483,22 +489,35 @@ fun GratitudeSkyCanvas(
                 star = star,
                 isSelected = isSelected,
                 twinkleTime = twinkleTime,
-                reduceMotion = reduceMotion
+                reduceMotion = reduceMotion,
+                isDark = isDark
             )
         }
     }
 }
 
-private fun DrawScope.drawMidnightSkyBackdrop(isGalaxy: Boolean) {
-    drawRect(
-        brush = Brush.verticalGradient(
-            colors = listOf(
-                Color(0xFF080C1C),
-                Color(0xFF111632),
-                Color(0xFF1D152E)
+private fun DrawScope.drawSkyBackdrop(isGalaxy: Boolean, isDark: Boolean) {
+    if (isDark) {
+        drawRect(
+            brush = Brush.verticalGradient(
+                colors = listOf(
+                    Color(0xFF080C1C),
+                    Color(0xFF111632),
+                    Color(0xFF1D152E)
+                )
             )
         )
-    )
+    } else {
+        drawRect(
+            brush = Brush.verticalGradient(
+                colors = listOf(
+                    Color(0xFF46517A),
+                    Color(0xFF66567D),
+                    Color(0xFF8C5F7E)
+                )
+            )
+        )
+    }
 
     val center = Offset(size.width * 0.5f, size.height * 0.5f)
     val maxDim = maxOf(size.width, size.height)
@@ -507,7 +526,8 @@ private fun DrawScope.drawMidnightSkyBackdrop(isGalaxy: Boolean) {
     drawCircle(
         brush = Brush.radialGradient(
             colors = listOf(
-                Color(0xFF4C68C8).copy(alpha = if (isGalaxy) 0.16f else 0.12f),
+                if (isDark) Color(0xFF4C68C8).copy(alpha = if (isGalaxy) 0.16f else 0.12f)
+                else Color(0xFF7E9BE6).copy(alpha = if (isGalaxy) 0.24f else 0.18f),
                 Color.Transparent
             ),
             center = Offset(size.width * 0.25f, size.height * 0.30f),
@@ -517,11 +537,12 @@ private fun DrawScope.drawMidnightSkyBackdrop(isGalaxy: Boolean) {
         radius = maxDim * 0.52f
     )
 
-    // Warm rose-violet nebula depth
+    // Warm rose-orchid nebula depth
     drawCircle(
         brush = Brush.radialGradient(
             colors = listOf(
-                Color(0xFFB55A9A).copy(alpha = if (isGalaxy) 0.17f else 0.11f),
+                if (isDark) Color(0xFFB55A9A).copy(alpha = if (isGalaxy) 0.17f else 0.11f)
+                else Color(0xFFD982B5).copy(alpha = if (isGalaxy) 0.26f else 0.19f),
                 Color.Transparent
             ),
             center = Offset(size.width * 0.78f, size.height * 0.70f),
@@ -535,16 +556,24 @@ private fun DrawScope.drawMidnightSkyBackdrop(isGalaxy: Boolean) {
     if (isGalaxy) {
         drawCircle(
             brush = Brush.radialGradient(
-                colors = listOf(
-                    Color(0xFFFFE9C6).copy(alpha = 0.24f),
-                    Color(0xFFE08CB8).copy(alpha = 0.10f),
-                    Color.Transparent
-                ),
+                colors = if (isDark) {
+                    listOf(
+                        Color(0xFFFFE9C6).copy(alpha = 0.24f),
+                        Color(0xFFE08CB8).copy(alpha = 0.10f),
+                        Color.Transparent
+                    )
+                } else {
+                    listOf(
+                        Color(0xFFFFEBD6).copy(alpha = 0.22f),
+                        Color(0xFFE7A2C6).copy(alpha = 0.12f),
+                        Color.Transparent
+                    )
+                },
                 center = center,
-                radius = minOf(size.width, size.height) * 0.44f
+                radius = minOf(size.width, size.height) * 0.42f
             ),
             center = center,
-            radius = minOf(size.width, size.height) * 0.44f
+            radius = minOf(size.width, size.height) * 0.42f
         )
     }
 }
@@ -552,14 +581,24 @@ private fun DrawScope.drawMidnightSkyBackdrop(isGalaxy: Boolean) {
 private fun DrawScope.drawStardustMotes(
     motes: List<StardustMote>,
     twinkleTime: Float,
-    reduceMotion: Boolean
+    reduceMotion: Boolean,
+    isDark: Boolean
 ) {
-    for (mote in motes) {
-        val pulse = if (reduceMotion) 1f else (0.72f + 0.28f * sin(twinkleTime + mote.twinklePhase))
-        val alpha = (mote.baseAlpha * pulse).coerceIn(0.08f, 0.92f)
+    val twilightPalette = listOf(
+        Color(0xFFFFF8EE), // warm pearl
+        Color(0xFFE9E2FF), // pale lavender
+        Color(0xFFD4E7FF), // soft sky-blue
+        Color(0xFFFFDFC8)  // blush-gold
+    )
+    for ((index, mote) in motes.withIndex()) {
+        val pulse = if (reduceMotion) 1f else (0.76f + 0.24f * sin(twinkleTime + mote.twinklePhase))
+        val base = if (isDark) mote.baseAlpha else (mote.baseAlpha * 1.18f)
+        val alpha = (base * pulse).coerceIn(if (isDark) 0.08f else 0.24f, if (isDark) 0.92f else 0.96f)
+        val dotColor = if (isDark) Color(mote.colorHex) else twilightPalette[index % twilightPalette.size]
+        val radiusScale = if (isDark) 1f else 1.15f
         drawCircle(
-            color = Color(mote.colorHex).copy(alpha = alpha),
-            radius = mote.radiusDp.dp.toPx(),
+            color = dotColor.copy(alpha = alpha),
+            radius = (mote.radiusDp * radiusScale).dp.toPx(),
             center = Offset(mote.normalizedX * size.width, mote.normalizedY * size.height)
         )
     }
@@ -567,47 +606,62 @@ private fun DrawScope.drawStardustMotes(
 
 private fun DrawScope.drawGuidingEmptyStar(
     twinkleTime: Float,
-    centerYFraction: Float = 0.5f
+    centerYFraction: Float = 0.5f,
+    isDark: Boolean = true
 ) {
     val center = Offset(size.width * 0.5f, size.height * centerYFraction.coerceIn(0.12f, 0.85f))
     val pulse = 0.85f + 0.15f * sin(twinkleTime)
     val ringRadius = 20.dp.toPx() * pulse
+    val haloColor = if (isDark) Color(0xFFFFF3D6) else Color(0xFFFFD8E8)
+    val ringColor = if (isDark) Color(0xFFDCE6FF) else Color(0xFFFFF8F2)
+    val crossColor = if (isDark) Color(0xFFFFF3D6) else Color(0xFFFFFFFF)
 
     drawCircle(
-        color = Color(0xFFFFF3D6).copy(alpha = 0.10f * pulse),
-        radius = ringRadius * 1.9f,
+        color = haloColor.copy(alpha = (if (isDark) 0.10f else 0.18f) * pulse),
+        radius = ringRadius * 2.0f,
         center = center
     )
     drawCircle(
-        color = Color(0xFFDCE6FF).copy(alpha = 0.48f),
+        color = ringColor.copy(alpha = if (isDark) 0.48f else 0.78f),
         radius = ringRadius,
         center = center,
         style = Stroke(
-            width = 1.2.dp.toPx(),
+            width = 1.4.dp.toPx(),
             pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f), 0f)
         )
     )
     val arm = 8.dp.toPx()
     drawLine(
-        color = Color(0xFFFFF3D6).copy(alpha = 0.65f),
+        color = crossColor.copy(alpha = if (isDark) 0.65f else 0.90f),
         start = Offset(center.x - arm, center.y),
         end = Offset(center.x + arm, center.y),
-        strokeWidth = 1.2.dp.toPx(),
+        strokeWidth = 1.4.dp.toPx(),
         cap = StrokeCap.Round
     )
     drawLine(
-        color = Color(0xFFFFF3D6).copy(alpha = 0.65f),
+        color = crossColor.copy(alpha = if (isDark) 0.65f else 0.90f),
         start = Offset(center.x, center.y - arm),
         end = Offset(center.x, center.y + arm),
-        strokeWidth = 1.2.dp.toPx(),
+        strokeWidth = 1.4.dp.toPx(),
         cap = StrokeCap.Round
     )
 }
 
-private fun DrawScope.drawConstellationFilaments(layout: ConstellationLayout) {
-    val lineAlpha = if (layout.mode == GratitudeSkyMode.ALL_TIME) 0.16f else 0.34f
-    val strokePx = if (layout.mode == GratitudeSkyMode.ALL_TIME) 0.8.dp.toPx() else 1.05.dp.toPx()
-    val filamentColor = Color(0xFFD9E3FF)
+private fun DrawScope.drawConstellationFilaments(
+    layout: ConstellationLayout,
+    isDark: Boolean
+) {
+    val lineAlpha = if (layout.mode == GratitudeSkyMode.ALL_TIME) {
+        if (isDark) 0.16f else 0.30f
+    } else {
+        if (isDark) 0.34f else 0.46f
+    }
+    val strokePx = if (layout.mode == GratitudeSkyMode.ALL_TIME) {
+        if (isDark) 0.9.dp.toPx() else 1.05.dp.toPx()
+    } else {
+        if (isDark) 1.1.dp.toPx() else 1.25.dp.toPx()
+    }
+    val filamentColor = if (isDark) Color(0xFFD9E3FF) else Color(0xFFE6DCFA)
 
     for ((fromIdx, toIdx) in layout.connections) {
         val from = layout.stars.getOrNull(fromIdx) ?: continue
@@ -617,9 +671,9 @@ private fun DrawScope.drawConstellationFilaments(layout: ConstellationLayout) {
         drawLine(
             brush = Brush.linearGradient(
                 colors = listOf(
-                    Color(from.glowColorHex).copy(alpha = lineAlpha * 1.15f),
+                    Color(from.glowColorHex).copy(alpha = lineAlpha * 1.2f),
                     filamentColor.copy(alpha = lineAlpha),
-                    Color(to.glowColorHex).copy(alpha = lineAlpha * 1.15f)
+                    Color(to.glowColorHex).copy(alpha = lineAlpha * 1.2f)
                 ),
                 start = p1,
                 end = p2
@@ -636,20 +690,28 @@ private fun DrawScope.drawMemoryStar(
     star: ConstellationStar,
     isSelected: Boolean,
     twinkleTime: Float,
-    reduceMotion: Boolean
+    reduceMotion: Boolean,
+    isDark: Boolean
 ) {
     val center = Offset(star.normalizedX * size.width, star.normalizedY * size.height)
     val twinkle = if (reduceMotion) 1f else (0.86f + 0.14f * sin(twinkleTime * 1.15f + star.twinklePhase))
     val glowColor = Color(star.glowColorHex)
-    val coreRadius = star.baseRadiusDp.dp.toPx() * (if (isSelected) 1.28f else 1f)
-    val haloRadius = coreRadius * (if (isSelected) 5.2f else 3.9f) * twinkle
+    val coreRadius = star.baseRadiusDp.dp.toPx() * (if (isSelected) 1.32f else if (isDark) 1f else 1.08f)
+    val haloScale = when {
+        isSelected -> 5.6f
+        isDark -> 3.9f
+        else -> 4.6f
+    }
+    val haloRadius = coreRadius * haloScale * twinkle
+    val peakHaloAlpha = (if (isDark) 0.58f else 0.78f) * star.brightness * twinkle
+    val midHaloAlpha = (if (isDark) 0.20f else 0.34f) * star.brightness * twinkle
 
     // Soft mood-colored radial glow halo
     drawCircle(
         brush = Brush.radialGradient(
             colors = listOf(
-                glowColor.copy(alpha = (0.58f * star.brightness * twinkle).coerceIn(0f, 0.85f)),
-                glowColor.copy(alpha = (0.20f * star.brightness * twinkle).coerceIn(0f, 0.4f)),
+                glowColor.copy(alpha = peakHaloAlpha.coerceIn(0f, 0.92f)),
+                glowColor.copy(alpha = midHaloAlpha.coerceIn(0f, 0.52f)),
                 Color.Transparent
             ),
             center = center,
@@ -661,43 +723,44 @@ private fun DrawScope.drawMemoryStar(
 
     // Delicate 4-point cross flare for expressive stars
     if (star.hasFlare || isSelected) {
-        val flareLen = coreRadius * (if (isSelected) 3.4f else 2.6f) * twinkle
-        val flareAlpha = (0.62f * star.brightness * twinkle).coerceIn(0.25f, 0.9f)
+        val flareLen = coreRadius * (if (isSelected) 3.7f else if (isDark) 2.6f else 3.1f) * twinkle
+        val flareAlpha = ((if (isDark) 0.62f else 0.80f) * star.brightness * twinkle).coerceIn(0.30f, 0.95f)
+        val flareColor = if (isDark) glowColor else Color.White
         drawLine(
-            color = glowColor.copy(alpha = flareAlpha * 0.75f),
+            color = flareColor.copy(alpha = flareAlpha * (if (isDark) 0.75f else 0.85f)),
             start = Offset(center.x - flareLen, center.y),
             end = Offset(center.x + flareLen, center.y),
-            strokeWidth = 1.1.dp.toPx(),
+            strokeWidth = (if (isDark) 1.1f else 1.25f).dp.toPx(),
             cap = StrokeCap.Round
         )
         drawLine(
-            color = glowColor.copy(alpha = flareAlpha * 0.75f),
+            color = flareColor.copy(alpha = flareAlpha * (if (isDark) 0.75f else 0.85f)),
             start = Offset(center.x, center.y - flareLen),
             end = Offset(center.x, center.y + flareLen),
-            strokeWidth = 1.1.dp.toPx(),
+            strokeWidth = (if (isDark) 1.1f else 1.25f).dp.toPx(),
             cap = StrokeCap.Round
         )
     }
 
-    // Crisp luminous star core (warm ivory center blending to mood halo)
+    // Crisp luminous star core (bright white center on twilight dusk blending to mood halo)
     drawCircle(
-        color = glowColor.copy(alpha = 0.92f),
-        radius = coreRadius * 1.12f,
+        color = glowColor.copy(alpha = if (isDark) 0.92f else 0.98f),
+        radius = coreRadius * 1.16f,
         center = center
     )
     drawCircle(
-        color = Color(0xFFFFFCF2),
-        radius = coreRadius * 0.72f,
+        color = if (isDark) Color(0xFFFFFCF2) else Color.White,
+        radius = coreRadius * (if (isDark) 0.72f else 0.82f),
         center = center
     )
 
-    // Selected star reticle ring
+    // Crisp white selection reticle ring on both twilight dusk and midnight skies
     if (isSelected) {
         drawCircle(
-            color = Color.White.copy(alpha = 0.82f),
-            radius = coreRadius * 2.9f,
+            color = Color.White.copy(alpha = if (isDark) 0.82f else 0.92f),
+            radius = coreRadius * 2.95f,
             center = center,
-            style = Stroke(width = 1.4.dp.toPx())
+            style = Stroke(width = 1.6.dp.toPx())
         )
     }
 }

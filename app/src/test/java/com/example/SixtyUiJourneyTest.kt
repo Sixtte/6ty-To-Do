@@ -800,7 +800,7 @@ class SixtyUiJourneyTest {
                     preselectedDateKey = null,
                     onDismiss = { dismissed = true },
                     onCreateCategoryInline = { _, _ -> },
-                    onCreateTask = { title, _, _, _, _, _, _, subs, recurrence, _ ->
+                    onCreateTask = { title, _, _, _, _, _, _, subs, recurrence, _, _ ->
                         createdTitle = title
                         createdSubTasks = subs
                         createdRecurrence = recurrence
@@ -1259,7 +1259,7 @@ class SixtyUiJourneyTest {
                         preselectedDateKey = null,
                         onDismiss = { showQuickAdd = false },
                         onCreateCategoryInline = { _, _ -> },
-                        onCreateTask = { _, _, p, _, _, _, _, _, _, _ -> createdPriority = p },
+                        onCreateTask = { _, _, p, _, _, _, _, _, _, _, _ -> createdPriority = p },
                         onRequestNotificationPermission = {}
                     )
                 } else {

@@ -232,4 +232,25 @@ interface SixtyDao {
 
     @Query("DELETE FROM gcal_pending_deletions")
     suspend fun clearPendingCalendarDeletions()
+
+    // Read-only external Google Calendar events (Fixed blocks)
+    @Query("SELECT * FROM external_calendar_events ORDER BY date_key ASC, start_time ASC, title ASC")
+    fun observeExternalCalendarEvents(): Flow<List<ExternalCalendarEventEntity>>
+
+    @Query("SELECT * FROM external_calendar_events ORDER BY date_key ASC, start_time ASC, title ASC")
+    suspend fun getExternalCalendarEventsOnce(): List<ExternalCalendarEventEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertExternalCalendarEvents(events: List<ExternalCalendarEventEntity>)
+
+    @Query("DELETE FROM external_calendar_events")
+    suspend fun clearExternalCalendarEvents()
+
+    @Transaction
+    suspend fun replaceExternalCalendarEvents(events: List<ExternalCalendarEventEntity>) {
+        clearExternalCalendarEvents()
+        if (events.isNotEmpty()) {
+            insertExternalCalendarEvents(events)
+        }
+    }
 }

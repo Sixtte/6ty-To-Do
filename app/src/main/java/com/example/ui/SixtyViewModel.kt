@@ -10,7 +10,9 @@ import com.example.calendar.GoogleCalendarSyncUiState
 import com.example.data.AppPreferences
 import com.example.data.CategoryEntity
 import com.example.data.DateUtils
+import com.example.data.ExternalCalendarEventEntity
 import com.example.data.JournalEntryEntity
+import com.example.data.PreferredWindow
 import com.example.data.Priority
 import com.example.data.RecurrenceRule
 import com.example.data.SubTaskEntity
@@ -21,6 +23,9 @@ import com.example.data.TaskGrouping
 import com.example.data.TaskSortOrder
 import com.example.data.TaskViewLayout
 import com.example.data.TaskWithSubTasks
+import com.example.scheduling.PlanProposal
+import com.example.scheduling.ScheduleConfig
+import com.example.scheduling.ScheduleEngine
 import com.example.ui.components.UndoBannerState
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -67,6 +72,7 @@ data class HomeUiState(
     val activeTasks: List<TaskWithSubTasks> = emptyList(),
     val completedTasks: List<TaskWithSubTasks> = emptyList(),
     val journalEntries: List<JournalEntryEntity> = emptyList(),
+    val externalCalendarEvents: List<ExternalCalendarEventEntity> = emptyList(),
     val preferences: AppPreferences = AppPreferences(),
     val searchQuery: String = "",
     val activeFilter: QuickFilter = QuickFilter.All,
@@ -325,17 +331,20 @@ class SixtyViewModel(application: Application) : AndroidViewModel(application) {
     private val _pendingCompletedIds = MutableStateFlow<Set<String>>(emptySet())
     private val _undoBanner = MutableStateFlow<UndoBannerState?>(null)
     private val _toastMessage = MutableStateFlow<String?>(null)
+    private val _planProposal = MutableStateFlow<PlanProposal?>(null)
 
     private var pendingUndo: PendingUndoAction? = null
     private var undoTimerJob: Job? = null
 
     val toastMessage: StateFlow<String?> = _toastMessage.asStateFlow()
+    val planProposal: StateFlow<PlanProposal?> = _planProposal.asStateFlow()
 
     val uiState: StateFlow<HomeUiState> = combine(
         repository.categories,
         repository.activeTasks,
         repository.completedTasks,
         repository.journalEntries,
+        repository.externalCalendarEvents,
         repository.preferences,
         _searchQuery,
         _activeFilter,
@@ -352,14 +361,16 @@ class SixtyViewModel(application: Application) : AndroidViewModel(application) {
         val completedTasks = values[2] as List<TaskWithSubTasks>
         @Suppress("UNCHECKED_CAST")
         val journalEntries = values[3] as List<JournalEntryEntity>
-        val preferences = values[4] as AppPreferences
-        val searchQuery = values[5] as String
-        val activeFilter = values[6] as QuickFilter
         @Suppress("UNCHECKED_CAST")
-        val pendingIds = values[7] as Set<String>
-        val undoBanner = values[8] as UndoBannerState?
-        val gcalPendingCount = values[9] as Int
-        val gcalSyncState = values[10] as GoogleCalendarSyncUiState
+        val externalEvents = values[4] as List<ExternalCalendarEventEntity>
+        val preferences = values[5] as AppPreferences
+        val searchQuery = values[6] as String
+        val activeFilter = values[7] as QuickFilter
+        @Suppress("UNCHECKED_CAST")
+        val pendingIds = values[8] as Set<String>
+        val undoBanner = values[9] as UndoBannerState?
+        val gcalPendingCount = values[10] as Int
+        val gcalSyncState = values[11] as GoogleCalendarSyncUiState
 
         val safeFilter = if (activeFilter is QuickFilter.ByCategory &&
             categories.none { it.id == activeFilter.categoryId }
@@ -374,6 +385,7 @@ class SixtyViewModel(application: Application) : AndroidViewModel(application) {
             activeTasks = activeTasks,
             completedTasks = completedTasks,
             journalEntries = journalEntries,
+            externalCalendarEvents = externalEvents,
             preferences = preferences,
             searchQuery = searchQuery,
             activeFilter = safeFilter,
@@ -461,6 +473,9 @@ class SixtyViewModel(application: Application) : AndroidViewModel(application) {
         subTaskTitles: List<String> = emptyList(),
         recurrence: RecurrenceRule = RecurrenceRule.NONE,
         recurrenceEndDate: String? = null,
+        durationMinutes: Int = ScheduleConfig.DEFAULT_DURATION_MINUTES,
+        preferredWindow: PreferredWindow? = null,
+        parsedTimeDismissed: Boolean = false,
         onCreated: ((TaskEntity) -> Unit)? = null
     ) {
         if (title.isBlank()) return
@@ -475,10 +490,132 @@ class SixtyViewModel(application: Application) : AndroidViewModel(application) {
                 reminderOffsetMins = reminderOffsetMins,
                 subTaskTitles = subTaskTitles,
                 recurrence = recurrence,
-                recurrenceEndDate = recurrenceEndDate
+                recurrenceEndDate = recurrenceEndDate,
+                durationMinutes = durationMinutes,
+                preferredWindow = preferredWindow,
+                parsedTimeDismissed = parsedTimeDismissed
             )
             onCreated?.invoke(task)
         }
+    }
+
+    fun updateTaskDuration(task: TaskEntity, durationMinutes: Int) {
+        val clamped = durationMinutes.coerceIn(
+            ScheduleConfig.MIN_DURATION_MINUTES,
+            ScheduleConfig.MAX_DURATION_MINUTES
+        )
+        if (task.safeDurationMinutes == clamped) return
+        viewModelScope.launch {
+            repository.updateTask(task.copy(durationMinutes = clamped))
+        }
+    }
+
+    // --- Preview-first Plan it scheduling ---
+    fun proposePlanForTask(
+        task: TaskEntity,
+        requestedDateKey: String? = null,
+        requestedTimeKey: String? = null,
+        durationOverrideMinutes: Int? = null
+    ) {
+        val snapshot = uiState.value
+        val activeEntities = snapshot.activeTasks
+            .map { it.task }
+            .filter { !snapshot.pendingCompletedIds.contains(it.id) }
+        val proposal = ScheduleEngine.proposeSlot(
+            task = task,
+            activeTasks = activeEntities,
+            externalEvents = snapshot.externalCalendarEvents,
+            requestedDateKey = requestedDateKey,
+            requestedTimeKey = requestedTimeKey,
+            durationOverrideMinutes = durationOverrideMinutes,
+            searchAttempt = 0
+        )
+        _planProposal.value = proposal
+    }
+
+    fun proposeNextSlot() {
+        val current = _planProposal.value ?: return
+        val snapshot = uiState.value
+        val task = snapshot.activeTasks.firstOrNull { it.task.id == current.taskId }?.task ?: return
+        val activeEntities = snapshot.activeTasks
+            .map { it.task }
+            .filter { !snapshot.pendingCompletedIds.contains(it.id) }
+        val next = ScheduleEngine.proposeSlot(
+            task = task,
+            activeTasks = activeEntities,
+            externalEvents = snapshot.externalCalendarEvents,
+            durationOverrideMinutes = current.durationMinutes,
+            skipAfterDateKey = current.dateKey,
+            skipAfterMinute = current.startMinute,
+            searchAttempt = current.searchAttempt + 1
+        )
+        _planProposal.value = next
+    }
+
+    fun adjustPlanProposal(
+        dateKey: String,
+        startMinute: Int,
+        durationMinutes: Int
+    ) {
+        val current = _planProposal.value ?: return
+        val snapshot = uiState.value
+        val clampedDuration = durationMinutes.coerceIn(
+            ScheduleConfig.MIN_DURATION_MINUTES,
+            ScheduleConfig.MAX_DURATION_MINUTES
+        )
+        val clampedStart = startMinute.coerceIn(0, 24 * 60 - clampedDuration)
+        val clampedEnd = (clampedStart + clampedDuration).coerceAtMost(24 * 60)
+        val activeEntities = snapshot.activeTasks
+            .map { it.task }
+            .filter { !snapshot.pendingCompletedIds.contains(it.id) }
+        val conflicts = ScheduleEngine.findConflicts(
+            dateKey = dateKey,
+            startMinute = clampedStart,
+            endMinute = clampedEnd,
+            activeTasks = activeEntities,
+            externalEvents = snapshot.externalCalendarEvents,
+            excludeTaskId = current.taskId
+        )
+        val conflictNote = if (conflicts.isNotEmpty()) {
+            val first = conflicts.first()
+            "Overlaps ${first.label}${if (first.isFixed) " (Fixed)" else ""}"
+        } else {
+            null
+        }
+        _planProposal.value = current.copy(
+            dateKey = dateKey,
+            startMinute = clampedStart,
+            endMinute = clampedEnd,
+            durationMinutes = clampedDuration,
+            hasConflictAdjustment = conflicts.isNotEmpty(),
+            conflictSummary = conflictNote
+        )
+    }
+
+    fun acceptPlanProposal() {
+        val proposal = _planProposal.value ?: return
+        _planProposal.value = null
+        val task = uiState.value.activeTasks.firstOrNull { it.task.id == proposal.taskId }?.task ?: return
+        val nextAnchor = if (task.recurrenceEnum == RecurrenceRule.MONTHLY) {
+            DateUtils.dayOfMonthFromKey(proposal.dateKey)
+        } else {
+            task.recurrenceAnchorDay
+        }
+        viewModelScope.launch {
+            repository.updateTask(
+                task.copy(
+                    dueDate = proposal.dateKey,
+                    dueTime = proposal.startTimeKey,
+                    durationMinutes = proposal.durationMinutes,
+                    recurrenceAnchorDay = nextAnchor
+                )
+            )
+            showInfoToast("Planned for ${proposal.formatWindow()}")
+        }
+    }
+
+    fun dismissPlanProposal() {
+        _planProposal.value = null
     }
 
     fun updateTask(task: TaskEntity) {

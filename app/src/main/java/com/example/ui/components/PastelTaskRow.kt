@@ -56,6 +56,7 @@ import com.example.data.Priority
 import com.example.data.RecurrenceRule
 import com.example.data.SubTaskEntity
 import com.example.data.TaskEntity
+import com.example.scheduling.ScheduleConfig
 import com.example.ui.theme.SixtyTheme
 
 @Composable
@@ -72,7 +73,9 @@ fun PastelTaskRow(
     showDateSubtitle: Boolean = false,
     onMoveUp: (() -> Unit)? = null,
     onMoveDown: (() -> Unit)? = null,
-    onOpenMoveDialog: (() -> Unit)? = null
+    onOpenMoveDialog: (() -> Unit)? = null,
+    onDurationClick: (() -> Unit)? = null,
+    onPlanItClick: (() -> Unit)? = null
 ) {
     val colors = SixtyTheme.colors
     val priority = task.priorityEnum
@@ -84,7 +87,7 @@ fun PastelTaskRow(
         label = "ragBg"
     )
     val scale by animateFloatAsState(
-        targetValue = if (isDragging) 1.028f else 1f,
+        targetValue = if (isDragging) 1.015f else 1f,
         animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
         label = "dragScale"
     )
@@ -94,7 +97,7 @@ fun PastelTaskRow(
         label = "completeAlpha"
     )
 
-    val subtitle = remember(task.dueDate, task.dueTime, showDateSubtitle) {
+    val subtitle = remember(task.dueDate, task.dueTime, task.durationMinutes, showDateSubtitle) {
         buildString {
             if (showDateSubtitle && !task.dueDate.isNullOrBlank()) {
                 append(DateUtils.formatFriendlyDate(task.dueDate))
@@ -102,6 +105,8 @@ fun PastelTaskRow(
             }
             if (!task.dueTime.isNullOrBlank()) {
                 append(DateUtils.formatFriendlyTime(task.dueTime))
+                append(" · ")
+                append(ScheduleConfig.formatDuration(task.safeDurationMinutes))
             }
         }
     }
@@ -248,7 +253,7 @@ fun PastelTaskRow(
                 }
                 if (subtitle.isNotEmpty() || recurrence != RecurrenceRule.NONE || subTotal > 0) {
                     Row(
-                        modifier = Modifier.padding(top = 3.dp),
+                        modifier = Modifier.padding(top = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
@@ -320,6 +325,63 @@ fun PastelTaskRow(
                         }
                     }
                 }
+                if (!checkedVisual && task.dueTime.isNullOrBlank() && onPlanItClick != null) {
+                    Row(
+                        modifier = Modifier.padding(top = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        if (onDurationClick != null) {
+                            Box(
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(ink.copy(alpha = 0.06f))
+                                    .border(1.dp, ink.copy(alpha = 0.14f), RoundedCornerShape(8.dp))
+                                    .clickable(onClick = onDurationClick)
+                                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                                    .testTag("task_duration_chip_${task.id}"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = ScheduleConfig.formatDuration(task.safeDurationMinutes),
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        color = ink.copy(alpha = 0.80f),
+                                        fontWeight = FontWeight.Medium,
+                                        fontFeatureSettings = "tnum"
+                                    ),
+                                    maxLines = 1
+                                )
+                            }
+                            Text(
+                                text = "·",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    color = ink.copy(alpha = 0.48f)
+                                )
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(colors.cobalt.copy(alpha = 0.10f))
+                                .border(1.dp, colors.cobalt.copy(alpha = 0.30f), RoundedCornerShape(8.dp))
+                                .clickable(onClick = onPlanItClick)
+                                .padding(horizontal = 10.dp, vertical = 4.dp)
+                                .testTag("task_plan_it_${task.id}"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "Plan it",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    color = colors.cobalt,
+                                    fontWeight = FontWeight.SemiBold
+                                ),
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
             }
 
             if (priority != Priority.NONE) {
@@ -345,7 +407,7 @@ fun PastelTaskRow(
                             text = priority.badgeCode,
                             style = MaterialTheme.typography.labelSmall.copy(
                                 color = ink,
-                                fontWeight = FontWeight.ExtraBold,
+                                fontWeight = FontWeight.SemiBold,
                                 fontSize = 10.5.sp
                             ),
                             maxLines = 1

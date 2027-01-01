@@ -44,6 +44,9 @@ object BackupManager {
                         if (task.recurrenceAnchorDay != null) put("recurrence_anchor_day", task.recurrenceAnchorDay) else put("recurrence_anchor_day", JSONObject.NULL)
                         if (task.googleCalendarEventId != null) put("google_calendar_event_id", task.googleCalendarEventId) else put("google_calendar_event_id", JSONObject.NULL)
                         put("gcal_sync_state", task.gcalSyncState)
+                        put("duration_minutes", task.safeDurationMinutes)
+                        if (task.preferredWindow != null) put("preferred_window", task.preferredWindow) else put("preferred_window", JSONObject.NULL)
+                        put("parsed_time_dismissed", task.parsedTimeDismissed)
                     })
                 }
             })
@@ -150,7 +153,10 @@ object BackupManager {
                     recurrenceEndDate = obj.optNullableString("recurrence_end_date"),
                     recurrenceAnchorDay = if (!obj.has("recurrence_anchor_day") || obj.isNull("recurrence_anchor_day")) null else obj.optInt("recurrence_anchor_day"),
                     googleCalendarEventId = obj.optNullableString("google_calendar_event_id"),
-                    gcalSyncState = GCalSyncState.fromDb(obj.optNullableString("gcal_sync_state")).dbValue
+                    gcalSyncState = GCalSyncState.fromDb(obj.optNullableString("gcal_sync_state")).dbValue,
+                    durationMinutes = if (!obj.has("duration_minutes") || obj.isNull("duration_minutes")) 30 else obj.optInt("duration_minutes", 30).coerceIn(5, 720),
+                    preferredWindow = obj.optNullableString("preferred_window")?.let { PreferredWindow.fromDb(it).dbValue },
+                    parsedTimeDismissed = obj.optBoolean("parsed_time_dismissed", false)
                 )
             )
         }
@@ -227,7 +233,7 @@ object BackupManager {
         }
 
         return BackupPayload(
-            version = root.optInt("version", 6),
+            version = root.optInt("version", 7),
             exportedAt = root.optString("exported_at", DateUtils.nowIsoUtc()),
             categories = categories,
             tasks = tasks,

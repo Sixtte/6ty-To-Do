@@ -88,20 +88,28 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.example.data.DateUtils
+import com.example.data.ExternalCalendarEventEntity
 import com.example.data.Priority
 import com.example.data.RecurrenceRule
 import com.example.data.SwipeAction
 import com.example.data.TaskEntity
 import com.example.data.TaskWithSubTasks
 import com.example.ui.HomeUiState
+import com.example.ui.components.CalmGlassSurface
 import com.example.ui.components.DirectionalTextWipe
 import com.example.ui.components.PastelTaskRow
 import com.example.ui.components.SwipeActionContainer
 import com.example.ui.components.isReduceMotionEnabled
+import com.example.ui.components.parseCategoryColor
 import com.example.ui.components.swipeActionSpec
 import com.example.ui.theme.SixtyTheme
 
 private val WEEKDAY_HEADERS = listOf("Mo", "Tu", "We", "Th", "Fr", "Sa", "Su")
+
+enum class CalendarViewMode(val label: String) {
+    DAY("Day"),
+    MONTH("Month")
+}
 
 private data class CalendarDisplayItem(
     val source: TaskWithSubTasks,
@@ -126,15 +134,22 @@ fun CalendarScreen(
     onDeleteTask: (TaskWithSubTasks) -> Unit = {},
     onCycleTaskPriority: (TaskEntity) -> Unit = {},
     onUpdateTaskPriority: (TaskEntity, Priority) -> Unit = { _, _ -> },
-    onMoveAllOverdueToToday: () -> Unit = {}
+    onMoveAllOverdueToToday: () -> Unit = {},
+    onPlanItClick: (TaskEntity) -> Unit = {},
+    onAddTaskInSlot: (dateKey: String, startTimeKey: String, durationMinutes: Int) -> Unit = { _, _, _ -> }
 ) {
     val colors = SixtyTheme.colors
     val context = LocalContext.current
     val reduceMotion = remember { isReduceMotionEnabled(context) }
     val haptics = LocalHapticFeedback.current
 
+    var viewMode by remember { mutableStateOf(CalendarViewMode.MONTH) }
     var displayedMonth by remember { mutableStateOf(DateUtils.yearMonthFromKey(selectedDateKey)) }
     val gridCells = remember(displayedMonth) { DateUtils.buildMondayStartGrid(displayedMonth) }
+    val categoryById = remember(state.categories) { state.categories.associateBy { it.id } }
+    val externalEventsByDate = remember(state.externalCalendarEvents) {
+        state.externalCalendarEvents.groupBy { it.dateKey }
+    }
 
     val todayKey = remember { DateUtils.todayKey() }
     val gridStartKey = gridCells.first().dateKey
@@ -215,40 +230,39 @@ fun CalendarScreen(
         contentAlignment = Alignment.TopCenter
     ) {
         val usableHeight = (maxHeight - dockClearance).coerceAtLeast(0.dp)
-        val needsTightLayout = usableHeight < (if (weekCount >= 6) 720.dp else 610.dp)
-        val isVeryTight = usableHeight < (if (weekCount >= 6) 620.dp else 550.dp)
-        val horizontalPadding = if (maxWidth < 380.dp) 14.dp else 20.dp
+        val needsTightLayout = usableHeight < (if (weekCount >= 6) 760.dp else 720.dp)
+        val isVeryTight = usableHeight < (if (weekCount >= 6) 660.dp else 640.dp)
+        val horizontalPadding = 16.dp
         val topBarVerticalPadding = when {
-            isVeryTight -> 4.dp
-            needsTightLayout -> 6.dp
+            isVeryTight -> 2.dp
+            needsTightLayout -> 4.dp
             else -> 10.dp
         }
         val calendarCardHorizontalPadding = if (needsTightLayout) 10.dp else 14.dp
         val calendarCardVerticalPadding = when {
-            isVeryTight -> 8.dp
-            needsTightLayout -> 10.dp
-            else -> 14.dp
+            isVeryTight -> 6.dp
+            needsTightLayout -> 8.dp
+            else -> 12.dp
         }
         val monthToWeekdayGap = when {
-            isVeryTight -> 4.dp
-            needsTightLayout -> 6.dp
+            isVeryTight -> 3.dp
+            needsTightLayout -> 5.dp
             else -> 10.dp
         }
         val weekdayToGridGap = when {
-            isVeryTight -> 2.dp
-            needsTightLayout -> 4.dp
+            isVeryTight -> 1.dp
+            needsTightLayout -> 3.dp
             else -> 6.dp
         }
         val weekRowVerticalPadding = if (needsTightLayout) 0.dp else 2.dp
         val dayCircleSize = when {
-            isVeryTight -> 28.dp
-            needsTightLayout -> 30.dp
+            isVeryTight -> 26.dp
+            needsTightLayout -> 28.dp
             else -> 32.dp
         }
-        val dayFontSize = if (isVeryTight) 13.5.sp else if (needsTightLayout) 14.sp else 14.5.sp
+        val dayFontSize = if (isVeryTight) 13.sp else if (needsTightLayout) 13.5.sp else 14.5.sp
         val ribbonSpacerHeight = if (needsTightLayout) 1.dp else 2.dp
-        val ribbonBoxHeight = if (needsTightLayout) 6.dp else 7.dp
-        val ribbonHeightDp = if (needsTightLayout) 5f else 6f
+        val ribbonBoxHeight = if (needsTightLayout) 8.dp else 10.dp
         val listSpacing = when {
             isVeryTight -> 4.dp
             needsTightLayout -> 6.dp
@@ -268,12 +282,7 @@ fun CalendarScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Surface(
-                shape = CircleShape,
-                color = colors.card,
-                shadowElevation = 2.dp,
-                border = BorderStroke(1.dp, colors.pillBorder)
-            ) {
+            CalmGlassSurface(shape = CircleShape) {
                 IconButton(
                     onClick = onBack,
                     modifier = Modifier.testTag("calendar_back_button")
@@ -287,33 +296,54 @@ fun CalendarScreen(
                 }
             }
 
-            Text(
-                text = "Calendar Planning",
-                style = MaterialTheme.typography.titleLarge.copy(
-                    fontWeight = FontWeight.Bold,
-                    color = colors.ink
-                )
-            )
-
             Surface(
-                shape = RoundedCornerShape(20.dp),
+                shape = RoundedCornerShape(14.dp),
                 color = colors.card,
-                shadowElevation = 2.dp,
                 border = BorderStroke(1.dp, colors.pillBorder)
             ) {
+                Row(
+                    modifier = Modifier.padding(3.dp),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    CalendarViewMode.entries.forEach { mode ->
+                        val active = viewMode == mode
+                        Surface(
+                            shape = RoundedCornerShape(11.dp),
+                            color = if (active) colors.cobalt else Color.Transparent,
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .clip(RoundedCornerShape(11.dp))
+                                .clickable { viewMode = mode }
+                                .testTag("calendar_mode_${mode.name.lowercase()}")
+                        ) {
+                            Text(
+                                text = mode.label,
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    color = if (active) Color.White else colors.mutedInk,
+                                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium
+                                ),
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            CalmGlassSurface(shape = RoundedCornerShape(24.dp)) {
                 TextButton(
                     onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         val today = DateUtils.todayKey()
                         onSelectDate(today)
                         displayedMonth = DateUtils.yearMonthFromKey(today)
                     },
                     modifier = Modifier.testTag("calendar_today_button"),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp)
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp)
                 ) {
                     Text(
                         text = "Today",
                         style = MaterialTheme.typography.labelLarge.copy(
-                            color = colors.cobalt,
+                            color = if (colors.isDark) Color(0xFFF082AF) else colors.cobalt,
                             fontWeight = FontWeight.SemiBold
                         )
                     )
@@ -321,6 +351,26 @@ fun CalendarScreen(
             }
         }
 
+        if (viewMode == CalendarViewMode.DAY) {
+            DayScheduleTimeline(
+                selectedDateKey = selectedDateKey,
+                activeTasks = state.activeTasks,
+                completedTasks = state.completedTasks,
+                externalEvents = state.externalCalendarEvents,
+                categories = state.categories,
+                onSelectDate = { key ->
+                    onSelectDate(key)
+                    displayedMonth = DateUtils.yearMonthFromKey(key)
+                },
+                onTaskClick = onTaskClick,
+                onPlanItClick = onPlanItClick,
+                onAddTaskInSlot = onAddTaskInSlot,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .padding(bottom = dockClearance)
+            )
+        } else {
         LazyColumn(
             modifier = Modifier
                 .fillMaxWidth()
@@ -382,7 +432,7 @@ fun CalendarScreen(
                                 Text(
                                     text = displayedMonth.formatLabel(),
                                     style = MaterialTheme.typography.titleLarge.copy(
-                                        fontWeight = FontWeight.Bold,
+                                        fontWeight = FontWeight.SemiBold,
                                         color = colors.ink
                                     )
                                 )
@@ -435,8 +485,10 @@ fun CalendarScreen(
                                 week.forEach { cell ->
                                     val isSelected = cell.dateKey == selectedDateKey
                                     val dayItems = itemsByDate[cell.dateKey].orEmpty()
+                                    val dayExternal = externalEventsByDate[cell.dateKey].orEmpty()
                                     val hasRealTasks = dayItems.any { !it.isProjected }
-                                    val hasTasks = dayItems.isNotEmpty()
+                                    val hasTasks = dayItems.isNotEmpty() || dayExternal.isNotEmpty()
+                                    val totalDayCount = dayItems.size + dayExternal.size
                                     val circleColor by animateColorAsState(
                                         targetValue = if (isSelected) colors.cobalt else Color.Transparent,
                                         animationSpec = tween(180),
@@ -464,9 +516,12 @@ fun CalendarScreen(
                                                 contentDescription = buildString {
                                                     append(DateUtils.formatLongDate(cell.dateKey))
                                                     if (hasRealTasks) {
-                                                        append(", has tasks (${dayItems.size})")
-                                                    } else if (hasTasks) {
-                                                        append(", has repeating preview (${dayItems.size})")
+                                                        append(", ${dayItems.size} tasks")
+                                                    } else if (dayItems.isNotEmpty()) {
+                                                        append(", ${dayItems.size} repeating preview")
+                                                    }
+                                                    if (dayExternal.isNotEmpty()) {
+                                                        append(", ${dayExternal.size} fixed events")
                                                     }
                                                     if (isSelected) append(", selected")
                                                 }
@@ -500,7 +555,7 @@ fun CalendarScreen(
                                                             cell.isToday -> colors.cobalt
                                                             else -> colors.ink
                                                         },
-                                                        fontWeight = if (isSelected || cell.isToday) FontWeight.Bold else FontWeight.Medium,
+                                                        fontWeight = if (isSelected || cell.isToday) FontWeight.SemiBold else FontWeight.Medium,
                                                         fontFeatureSettings = "tnum",
                                                         fontSize = dayFontSize
                                                     )
@@ -512,20 +567,64 @@ fun CalendarScreen(
                                                 contentAlignment = Alignment.Center
                                             ) {
                                                 if (hasTasks) {
-                                                    val ribbonColor = when {
-                                                        isSelected -> colors.cobalt
-                                                        !hasRealTasks && !cell.isCurrentMonth -> colors.cobalt.copy(alpha = 0.28f)
-                                                        !hasRealTasks -> colors.cobalt.copy(alpha = 0.45f)
-                                                        !cell.isCurrentMonth -> colors.cobalt.copy(alpha = 0.55f)
-                                                        else -> colors.cobalt
-                                                    }
-                                                    BlueRibbonIndicator(
-                                                        color = ribbonColor,
-                                                        accentColor = if (isSelected) Color.White else ribbonColor,
-                                                        selected = isSelected,
-                                                        heightDp = ribbonHeightDp,
+                                                    Row(
+                                                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                                        verticalAlignment = Alignment.CenterVertically,
                                                         modifier = Modifier.testTag("calendar_ribbon_${cell.dateKey}")
-                                                    )
+                                                    ) {
+                                                        val fixedDotColor = if (colors.isDark) {
+                                                            Color(0xFF94A3B8)
+                                                        } else {
+                                                            Color(0xFF64748B)
+                                                        }
+                                                        val dotColors = buildList {
+                                                            dayItems.forEach { item ->
+                                                                val cat = item.source.task.categoryId?.let { categoryById[it] }
+                                                                val c = if (cat != null && !cat.colorHex.isNullOrBlank()) {
+                                                                    parseCategoryColor(cat.colorHex, colors.cobalt)
+                                                                } else {
+                                                                    colors.dotFor(item.source.task.priorityEnum).takeIf {
+                                                                        item.source.task.priorityEnum != Priority.NONE
+                                                                    } ?: colors.cobalt
+                                                                }
+                                                                add(
+                                                                    when {
+                                                                        isSelected -> Color.White.copy(alpha = 0.92f)
+                                                                        item.isProjected -> c.copy(alpha = 0.45f)
+                                                                        !cell.isCurrentMonth -> c.copy(alpha = 0.55f)
+                                                                        else -> c
+                                                                    }
+                                                                )
+                                                            }
+                                                            dayExternal.forEach { _ ->
+                                                                add(
+                                                                    if (isSelected) Color.White.copy(alpha = 0.72f)
+                                                                    else if (!cell.isCurrentMonth) fixedDotColor.copy(alpha = 0.45f)
+                                                                    else fixedDotColor
+                                                                )
+                                                            }
+                                                        }.take(3)
+
+                                                        dotColors.forEach { dotColor ->
+                                                            Box(
+                                                                modifier = Modifier
+                                                                    .size(5.dp)
+                                                                    .clip(CircleShape)
+                                                                    .background(dotColor)
+                                                            )
+                                                        }
+                                                        if (totalDayCount > 3) {
+                                                            Text(
+                                                                text = "+${totalDayCount - 3}",
+                                                                style = MaterialTheme.typography.labelSmall.copy(
+                                                                    color = if (isSelected) Color.White else colors.mutedInk,
+                                                                    fontSize = 8.sp,
+                                                                    fontWeight = FontWeight.Medium,
+                                                                    fontFeatureSettings = "tnum"
+                                                                )
+                                                            )
+                                                        }
+                                                    }
                                                 }
                                             }
                                         }
@@ -535,6 +634,19 @@ fun CalendarScreen(
                         }
                     }
                 }
+            }
+
+            item(key = "selected_day_summary") {
+                val selTasks = itemsByDate[selectedDateKey].orEmpty()
+                val selFixed = externalEventsByDate[selectedDateKey].orEmpty()
+                MonthDaySummaryCard(
+                    dateKey = selectedDateKey,
+                    tasks = selTasks,
+                    fixedEvents = selFixed,
+                    compact = isVeryTight,
+                    onOpenDay = { viewMode = CalendarViewMode.DAY },
+                    onTaskClick = onTaskClick
+                )
             }
 
             item(key = "upcoming_header") {
@@ -552,7 +664,7 @@ fun CalendarScreen(
                         Text(
                             text = "Upcoming Tasks",
                             style = MaterialTheme.typography.titleMedium.copy(
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.SemiBold,
                                 color = colors.ink
                             )
                         )
@@ -608,7 +720,7 @@ fun CalendarScreen(
                                 },
                                 style = MaterialTheme.typography.labelLarge.copy(
                                     color = colors.ragRedDot,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.SemiBold
                                 ),
                                 modifier = Modifier.weight(1f)
                             )
@@ -619,7 +731,7 @@ fun CalendarScreen(
                                 Text(
                                     text = "Move to Today",
                                     color = colors.cobalt,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.SemiBold
                                 )
                             }
                         }
@@ -835,7 +947,7 @@ fun CalendarScreen(
                                         DateUtils.formatUpcomingGroupDate(dateKey)
                                     },
                                     style = MaterialTheme.typography.titleSmall.copy(
-                                        fontWeight = if (isSelectedGroup || dateKey == todayKey) FontWeight.Bold else FontWeight.SemiBold,
+                                        fontWeight = if (isSelectedGroup || dateKey == todayKey) FontWeight.SemiBold else FontWeight.Medium,
                                         color = when {
                                             isOverdue -> colors.ragRedDot
                                             isSelectedGroup -> colors.cobalt
@@ -984,6 +1096,7 @@ fun CalendarScreen(
                     }
                 }
             }
+        }
         }
         }
     }
@@ -1181,3 +1294,171 @@ private fun ProjectedRecurringTaskRow(
         }
     }
 }
+
+@Composable
+private fun MonthDaySummaryCard(
+    dateKey: String,
+    tasks: List<CalendarDisplayItem>,
+    fixedEvents: List<ExternalCalendarEventEntity>,
+    compact: Boolean,
+    onOpenDay: () -> Unit,
+    onTaskClick: (String) -> Unit
+) {
+    val colors = SixtyTheme.colors
+    val hasItems = tasks.isNotEmpty() || fixedEvents.isNotEmpty()
+    val fixedDotColor = if (colors.isDark) Color(0xFF94A3B8) else Color(0xFF64748B)
+
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = colors.card,
+        border = BorderStroke(1.dp, colors.pillBorder),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("calendar_month_day_summary")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = if (compact || !hasItems) 4.dp else 8.dp),
+            verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 4.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = DateUtils.formatFriendlyDate(dateKey),
+                        style = MaterialTheme.typography.titleSmall.copy(
+                            color = colors.ink,
+                            fontWeight = FontWeight.SemiBold
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (hasItems) {
+                        val parts = buildList {
+                            if (tasks.isNotEmpty()) {
+                                add(if (tasks.size == 1) "1 task" else "${tasks.size} tasks")
+                            }
+                            if (fixedEvents.isNotEmpty()) {
+                                add(if (fixedEvents.size == 1) "1 fixed" else "${fixedEvents.size} fixed")
+                            }
+                        }
+                        Text(
+                            text = parts.joinToString(" · "),
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                color = colors.mutedInk,
+                                fontFeatureSettings = "tnum"
+                            ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                TextButton(
+                    onClick = onOpenDay,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("calendar_open_day_button")
+                ) {
+                    Text(
+                        text = "Open Day",
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            color = colors.cobalt,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    )
+                }
+            }
+
+            if (hasItems && !compact) {
+                val previewFixed = fixedEvents.take(1)
+                val previewTasks = tasks.take((2 - previewFixed.size).coerceAtLeast(1))
+                previewFixed.forEach { ev ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(fixedDotColor)
+                        )
+                        Text(
+                            text = ev.title,
+                            style = MaterialTheme.typography.bodySmall.copy(color = colors.ink),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text(
+                            text = if (ev.isAllDay) "All day · Fixed" else "Fixed",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                color = colors.mutedInk,
+                                fontWeight = FontWeight.Medium
+                            )
+                        )
+                    }
+                }
+                previewTasks.forEach { item ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { onTaskClick(item.source.task.id) }
+                            .padding(vertical = 2.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    colors.dotFor(item.source.task.priorityEnum).takeIf {
+                                        item.source.task.priorityEnum != Priority.NONE
+                                    } ?: colors.cobalt
+                                )
+                        )
+                        Text(
+                            text = item.source.task.title,
+                            style = MaterialTheme.typography.bodySmall.copy(color = colors.ink),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        item.source.task.dueTime?.let { t ->
+                            Text(
+                                text = DateUtils.formatFriendlyTime(t),
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    color = colors.mutedInk,
+                                    fontFeatureSettings = "tnum"
+                                )
+                            )
+                        }
+                    }
+                }
+                val hiddenCount = (fixedEvents.size + tasks.size) - (previewFixed.size + previewTasks.size)
+                if (hiddenCount > 0) {
+                    Text(
+                        text = "+$hiddenCount more",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            color = colors.mutedInk,
+                            fontFeatureSettings = "tnum"
+                        )
+                    )
+                }
+            }
+        }
+    }
+}
+

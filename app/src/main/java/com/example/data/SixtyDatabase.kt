@@ -13,9 +13,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         TaskEntity::class,
         SubTaskEntity::class,
         JournalEntryEntity::class,
-        PendingCalendarDeletionEntity::class
+        PendingCalendarDeletionEntity::class,
+        ExternalCalendarEventEntity::class
     ],
-    version = 6,
+    version = 7,
     exportSchema = false
 )
 abstract class SixtyDatabase : RoomDatabase() {
@@ -75,6 +76,34 @@ abstract class SixtyDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE tasks ADD COLUMN duration_minutes INTEGER NOT NULL DEFAULT 30")
+                db.execSQL("ALTER TABLE tasks ADD COLUMN preferred_window TEXT")
+                db.execSQL("ALTER TABLE tasks ADD COLUMN parsed_time_dismissed INTEGER NOT NULL DEFAULT 0")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `external_calendar_events` (
+                        `id` TEXT NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `description` TEXT,
+                        `date_key` TEXT NOT NULL,
+                        `start_time` TEXT,
+                        `end_time` TEXT,
+                        `is_all_day` INTEGER NOT NULL DEFAULT 0,
+                        `html_link` TEXT,
+                        `calendar_email` TEXT,
+                        `updated_at` TEXT NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_external_calendar_events_date_key` ON `external_calendar_events` (`date_key`)"
+                )
+            }
+        }
+
         @Volatile
         private var INSTANCE: SixtyDatabase? = null
 
@@ -85,7 +114,14 @@ abstract class SixtyDatabase : RoomDatabase() {
                     SixtyDatabase::class.java,
                     "sixty_planner.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+                    .addMigrations(
+                        MIGRATION_1_2,
+                        MIGRATION_2_3,
+                        MIGRATION_3_4,
+                        MIGRATION_4_5,
+                        MIGRATION_5_6,
+                        MIGRATION_6_7
+                    )
                     .fallbackToDestructiveMigration(false)
                     .build()
                     .also { INSTANCE = it }

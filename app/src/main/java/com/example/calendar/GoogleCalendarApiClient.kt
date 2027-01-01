@@ -54,6 +54,49 @@ class GoogleCalendarApiClient(
             }
         }
 
+    suspend fun getEventDescription(
+        accessToken: String,
+        eventId: String
+    ): GCalApiResult<String?> = withContext(Dispatchers.IO) {
+        val encodedId = URLEncoder.encode(eventId, "UTF-8")
+        val request = Request.Builder()
+            .url("$EVENTS_BASE_URL/$encodedId?fields=description")
+            .header("Authorization", "Bearer $accessToken")
+            .get()
+            .build()
+        execute(request) { body ->
+            if (body.isBlank()) {
+                null
+            } else {
+                val obj = JSONObject(body)
+                if (obj.has("description") && !obj.isNull("description")) {
+                    obj.optString("description")
+                } else {
+                    null
+                }
+            }
+        }
+    }
+
+    suspend fun listEvents(
+        accessToken: String,
+        timeMinIso: String,
+        timeMaxIso: String,
+        maxResults: Int = 250
+    ): GCalApiResult<JSONObject> = withContext(Dispatchers.IO) {
+        val encMin = URLEncoder.encode(timeMinIso, "UTF-8")
+        val encMax = URLEncoder.encode(timeMaxIso, "UTF-8")
+        val url = "$EVENTS_BASE_URL?singleEvents=true&orderBy=startTime&timeMin=$encMin&timeMax=$encMax&maxResults=$maxResults"
+        val request = Request.Builder()
+            .url(url)
+            .header("Authorization", "Bearer $accessToken")
+            .get()
+            .build()
+        execute(request) { body ->
+            if (body.isBlank()) JSONObject() else JSONObject(body)
+        }
+    }
+
     suspend fun updateEvent(
         accessToken: String,
         eventId: String,

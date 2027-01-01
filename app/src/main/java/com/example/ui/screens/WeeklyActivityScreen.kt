@@ -144,7 +144,7 @@ fun WeeklyActivityScreen(
                             Text(
                                 text = "Weekly Activity",
                                 style = MaterialTheme.typography.headlineMedium.copy(
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.SemiBold,
                                     color = colors.ink
                                 )
                             )
@@ -176,7 +176,7 @@ fun WeeklyActivityScreen(
                                 text = "Lv ${state.streakLevel}",
                                 style = MaterialTheme.typography.labelMedium.copy(
                                     color = colors.cobalt,
-                                    fontWeight = FontWeight.ExtraBold,
+                                    fontWeight = FontWeight.SemiBold,
                                     fontFeatureSettings = "tnum"
                                 )
                             )
@@ -366,7 +366,7 @@ private fun ActivityJournalCard(
                     Text(
                         text = "Gratitude Journal",
                         style = MaterialTheme.typography.titleSmall.copy(
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.SemiBold,
                             color = colors.ink
                         ),
                         maxLines = 1,
@@ -399,7 +399,7 @@ private fun ActivityJournalCard(
                                     text = "${state.journalStreakDays}d",
                                     style = MaterialTheme.typography.labelSmall.copy(
                                         color = accentColor,
-                                        fontWeight = FontWeight.Bold,
+                                        fontWeight = FontWeight.SemiBold,
                                         fontFeatureSettings = "tnum"
                                     )
                                 )
@@ -467,13 +467,18 @@ private fun ActivityJournalCard(
                     .width(116.dp)
                     .aspectRatio(16f / 10f)
                     .clip(RoundedCornerShape(14.dp))
-                    .border(1.dp, Color(0xFF282E4C), RoundedCornerShape(14.dp))
+                    .border(
+                        1.dp,
+                        if (colors.isDark) Color(0xFF282E4C) else colors.pillBorder,
+                        RoundedCornerShape(14.dp)
+                    )
                     .testTag("activity_journal_preview")
             ) {
                 GratitudeSkyCanvas(
                     layout = skyLayout,
                     selectedDateKey = null,
                     reduceMotion = true,
+                    isDark = colors.isDark,
                     modifier = Modifier.fillMaxSize()
                 )
             }
@@ -498,27 +503,17 @@ private fun StreakHeroCard(
         animationSpec = tween(420),
         label = "xpProgress"
     )
-    val gradient = Brush.linearGradient(
-        colors = if (colors.isDark) {
-            listOf(Color(0xFF1A2942), Color(0xFF13303A))
-        } else {
-            listOf(Color(0xFFEAF2FF), Color(0xFFE6F8F4))
-        }
-    )
-
     Surface(
-        shape = RoundedCornerShape(24.dp),
-        color = Color.Transparent,
-        border = BorderStroke(1.dp, colors.cobalt.copy(alpha = if (colors.isDark) 0.35f else 0.22f)),
-        shadowElevation = 2.dp,
+        shape = RoundedCornerShape(22.dp),
+        color = colors.card,
+        border = BorderStroke(1.dp, colors.pillBorder),
+        shadowElevation = 0.dp,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("activity_streak_hero_card")
     ) {
         Column(
-            modifier = Modifier
-                .background(gradient)
-                .padding(18.dp),
+            modifier = Modifier.padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Row(
@@ -549,7 +544,7 @@ private fun StreakHeroCard(
                         Text(
                             text = "$currentStreak-day streak",
                             style = MaterialTheme.typography.headlineSmall.copy(
-                                fontWeight = FontWeight.ExtraBold,
+                                fontWeight = FontWeight.SemiBold,
                                 color = colors.ink,
                                 fontFeatureSettings = "tnum"
                             )
@@ -613,7 +608,7 @@ private fun StreakHeroCard(
                                     text = "·",
                                     style = MaterialTheme.typography.titleMedium.copy(
                                         color = colors.subtleInk,
-                                        fontWeight = FontWeight.Bold
+                                        fontWeight = FontWeight.SemiBold
                                     )
                                 )
                             }
@@ -622,7 +617,7 @@ private fun StreakHeroCard(
                             text = label,
                             style = MaterialTheme.typography.labelSmall.copy(
                                 color = if (isToday) colors.ink else colors.mutedInk,
-                                fontWeight = if (isToday) FontWeight.Bold else FontWeight.Medium,
+                                fontWeight = if (isToday) FontWeight.SemiBold else FontWeight.Medium,
                                 fontSize = 10.5.sp
                             )
                         )
@@ -640,7 +635,7 @@ private fun StreakHeroCard(
                         text = "Level $level · $levelTitle",
                         style = MaterialTheme.typography.labelLarge.copy(
                             color = colors.ink,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.SemiBold
                         )
                     )
                     Text(
@@ -702,7 +697,7 @@ private fun WeeklyBarChartCard(
                 Text(
                     text = "7-Day Completions",
                     style = MaterialTheme.typography.titleMedium.copy(
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.SemiBold,
                         color = colors.ink
                     )
                 )
@@ -762,7 +757,7 @@ private fun WeeklyBarChartCard(
                             text = dayLabel,
                             style = MaterialTheme.typography.labelSmall.copy(
                                 color = if (isTodayBar) colors.ink else colors.mutedInk,
-                                fontWeight = if (isTodayBar) FontWeight.Bold else FontWeight.Medium
+                                fontWeight = if (isTodayBar) FontWeight.SemiBold else FontWeight.Medium
                             )
                         )
                     }
@@ -793,7 +788,7 @@ private fun ActivityStatTile(
                 text = value,
                 style = MaterialTheme.typography.titleMedium.copy(
                     color = colors.ink,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.SemiBold,
                     fontFeatureSettings = "tnum"
                 )
             )
@@ -847,7 +842,7 @@ private fun PriorityBreakdownCard(
                     Text(
                         text = "Priority Mix",
                         style = MaterialTheme.typography.titleMedium.copy(
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.SemiBold,
                             color = colors.ink
                         )
                     )
@@ -980,7 +975,7 @@ private fun ModeChip(
             text = label,
             style = MaterialTheme.typography.labelSmall.copy(
                 color = if (selected) Color.White else colors.mutedInk,
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
             ),
             maxLines = 1
         )
@@ -1020,7 +1015,7 @@ private fun CategoryBreakdownCard(
                 Text(
                     text = "Categories This Week",
                     style = MaterialTheme.typography.titleMedium.copy(
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.SemiBold,
                         color = colors.ink
                     )
                 )
@@ -1142,7 +1137,7 @@ private fun StreakBadgesCard(
                     Text(
                         text = "Streak Badges",
                         style = MaterialTheme.typography.titleMedium.copy(
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.SemiBold,
                             color = colors.ink
                         )
                     )
@@ -1151,7 +1146,7 @@ private fun StreakBadgesCard(
                     text = "$unlockedCount / ${badges.size}",
                     style = MaterialTheme.typography.labelMedium.copy(
                         color = colors.cobalt,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.SemiBold,
                         fontFeatureSettings = "tnum"
                     )
                 )
@@ -1226,7 +1221,7 @@ private fun BadgeTile(
                     text = if (badge.unlocked) "Unlocked" else badge.progressLabel,
                     style = MaterialTheme.typography.labelSmall.copy(
                         color = if (badge.unlocked) accent else colors.mutedInk,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.SemiBold,
                         fontSize = 10.sp,
                         fontFeatureSettings = "tnum"
                     )
@@ -1236,7 +1231,7 @@ private fun BadgeTile(
                 text = badge.title,
                 style = MaterialTheme.typography.bodyMedium.copy(
                     color = if (badge.unlocked) colors.ink else colors.mutedInk,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.SemiBold
                 ),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis

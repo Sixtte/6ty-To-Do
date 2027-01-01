@@ -92,7 +92,7 @@ private fun HubSheetContainer(
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleLarge.copy(
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.SemiBold,
                         color = colors.ink
                     )
                 )
@@ -116,7 +116,7 @@ fun HubAppearanceSheet(
 ) {
     HubSheetContainer(
         title = "Appearance",
-        subtitle = "Choose how Sydue looks across your device.",
+        subtitle = "Choose how Sydue looks across your device",
         testTag = "hub_sheet_appearance",
         onDismiss = onDismiss
     ) {
@@ -159,7 +159,7 @@ fun HubRemindersSheet(
 
     HubSheetContainer(
         title = "Reminders",
-        subtitle = "Task alerts and your daily gratitude check-in.",
+        subtitle = "Task alerts and your daily gratitude check-in",
         testTag = "hub_sheet_reminders",
         onDismiss = onDismiss
     ) {
@@ -349,8 +349,8 @@ fun HubDefaultsAndSwipeSheet(
     val swipeOptions = remember { SwipeAction.entries.filter { it != SwipeAction.NONE } }
 
     HubSheetContainer(
-        title = "Defaults & Swipe",
-        subtitle = "Customize quick-add priority and drag gestures.",
+        title = "Defaults & swipe",
+        subtitle = "Customize quick-add priority and drag gestures",
         testTag = "hub_sheet_defaults_swipe",
         onDismiss = onDismiss
     ) {
@@ -465,7 +465,7 @@ fun HubGoogleCalendarSheet(
         subtitle = if (isConnected) {
             state.preferences.gcalAccountEmail.orEmpty()
         } else {
-            "One-way sync to your primary calendar"
+            "Sync tasks out and view calendar events as Fixed blocks"
         },
         testTag = "hub_gcal_card",
         onDismiss = onDismiss

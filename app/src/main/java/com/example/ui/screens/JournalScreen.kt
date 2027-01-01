@@ -71,8 +71,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -86,6 +88,7 @@ import com.example.data.JournalEntryEntity
 import com.example.ui.HomeUiState
 import com.example.ui.components.GratitudeConstellationEngine
 import com.example.ui.components.GratitudeSkyCanvas
+import com.example.ui.components.CalmGlassSurface
 import com.example.ui.components.GratitudeSkyMode
 import com.example.ui.components.JournalEntriesSheet
 import com.example.ui.components.JournalMoodRow
@@ -101,11 +104,13 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private val SkyDeepBackdrop = Color(0xFF080C1C)
-private val SkyGlassFill = Color(0xFF0C1229).copy(alpha = 0.62f)
-private val SkyGlassBorder = Color.White.copy(alpha = 0.18f)
-private val SkyTextPrimary = Color(0xFFF6F8FE)
-private val SkyTextSecondary = Color(0xFFBDC7E3)
+private val SkyDeepBackdropDark = Color(0xFF080C1C)
+private val SkyGlassFillDark = Color(0xFF0C1229).copy(alpha = 0.62f)
+private val SkyGlassBorderDark = Color.White.copy(alpha = 0.18f)
+private val SkyTextPrimaryDark = Color(0xFFF6F8FE)
+private val SkyTextSecondaryDark = Color(0xFFBDC7E3)
+private val SkySparkGoldDark = Color(0xFFFFE5A6)
+private val SkyCreamDark = Color(0xFFFFF3D6)
 
 @Composable
 fun JournalScreen(
@@ -118,6 +123,17 @@ fun JournalScreen(
     onSaveEntryWithMood: ((dateKey: String, itemOne: String, itemTwo: String, mood: String?) -> Unit)? = null
 ) {
     val colors = SixtyTheme.colors
+    val isDark = colors.isDark
+    val screenBg = if (isDark) SkyDeepBackdropDark else Color(0xFF46517A)
+    val glassFill = if (isDark) SkyGlassFillDark else colors.card.copy(alpha = 0.92f)
+    val glassBorder = if (isDark) SkyGlassBorderDark else colors.pillBorder
+    val hudFillAlpha = if (isDark) null else 0.90f
+    val textPrimary = if (isDark) SkyTextPrimaryDark else colors.ink
+    val textSecondary = if (isDark) SkyTextSecondaryDark else colors.mutedInk
+    val sparkAccent = if (isDark) SkySparkGoldDark else colors.cobalt
+    val recenterText = if (isDark) SkyCreamDark else colors.cobalt
+    val deleteTint = if (isDark) Color(0xFFFFB2C2) else colors.ragRedDot
+
     val context = LocalContext.current
     val density = LocalDensity.current
     val reduceMotion = remember { isReduceMotionEnabled(context) }
@@ -273,14 +289,35 @@ fun JournalScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(SkyDeepBackdrop)
+            .background(screenBg)
             .testTag("journal_screen_root")
     ) {
-        // Layer 0a: Fixed full-bleed midnight sky backdrop so panning never reveals blank edges
+        // Layer 0a: Fixed full-bleed sky backdrop so panning never reveals blank edges
         MidnightSkyBackdrop(
             isGalaxy = true,
+            isDark = isDark,
             modifier = Modifier.fillMaxSize()
         )
+
+        if (!isDark) {
+            // Subtle feathered veil strictly behind OS status bar icons so dark light-mode icons stay readable
+            val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .height(statusTop + 16.dp)
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                Color(0xFFF6EEF4).copy(alpha = 0.68f),
+                                Color(0xFFF6EEF4).copy(alpha = 0.24f),
+                                Color.Transparent
+                            )
+                        )
+                    )
+            )
+        }
 
         // Layer 0b: Always-draggable & pinch-zoomable starfield (behind composer so scrolling never conflicts)
         Box(
@@ -305,6 +342,7 @@ fun JournalScreen(
                 selectedDateKey = selectedStarDateKey,
                 reduceMotion = reduceMotion,
                 drawBackdrop = false,
+                isDark = isDark,
                 emptyStarCenterYFraction = emptyStarYFraction,
                 onStarTapped = { tapped ->
                     if (!showComposer) {
@@ -344,10 +382,10 @@ fun JournalScreen(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 if (showBackButton) {
-                    Surface(
+                    CalmGlassSurface(
                         shape = CircleShape,
-                        color = SkyGlassFill,
-                        border = BorderStroke(1.dp, SkyGlassBorder)
+                        onDarkBackdrop = isDark,
+                        fillAlphaOverride = hudFillAlpha
                     ) {
                         IconButton(
                             onClick = onBack,
@@ -356,17 +394,18 @@ fun JournalScreen(
                             Icon(
                                 imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                                 contentDescription = "Back",
-                                tint = SkyTextPrimary
+                                tint = textPrimary
                             )
                         }
                     }
                 }
 
                 // Compact all-time galaxy title, tier, star count, and streak pill
-                Surface(
-                    shape = RoundedCornerShape(22.dp),
-                    color = SkyGlassFill,
-                    border = BorderStroke(1.dp, SkyGlassBorder),
+                CalmGlassSurface(
+                    shape = RoundedCornerShape(24.dp),
+                    onDarkBackdrop = isDark,
+                    fillAlphaOverride = hudFillAlpha,
+                    contentAlignment = Alignment.CenterStart,
                     modifier = Modifier.weight(1f)
                 ) {
                     Column(
@@ -383,14 +422,14 @@ fun JournalScreen(
                             Icon(
                                 imageVector = Icons.Rounded.AutoAwesome,
                                 contentDescription = null,
-                                tint = Color(0xFFFFE5A6),
+                                tint = sparkAccent,
                                 modifier = Modifier.size(15.dp)
                             )
                             Text(
                                 text = "Gratitude Galaxy",
                                 style = MaterialTheme.typography.titleSmall.copy(
                                     fontWeight = FontWeight.Bold,
-                                    color = SkyTextPrimary
+                                    color = textPrimary
                                 ),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -400,14 +439,14 @@ fun JournalScreen(
                                 JournalStreakPill(
                                     streakDays = state.journalStreakDays,
                                     accentColor = accentColor,
-                                    darkSurface = true
+                                    darkSurface = isDark
                                 )
                             }
                         }
                         Text(
                             text = "${skyLayout.galaxyTierLabel} • ${skyLayout.stars.size} ${if (skyLayout.stars.size == 1) "star" else "stars"} • ${skyLayout.totalWordsCount} words",
                             style = MaterialTheme.typography.labelSmall.copy(
-                                color = SkyTextSecondary,
+                                color = textSecondary,
                                 fontFeatureSettings = "tnum"
                             ),
                             maxLines = 1,
@@ -417,10 +456,10 @@ fun JournalScreen(
                     }
                 }
 
-                Surface(
+                CalmGlassSurface(
                     shape = CircleShape,
-                    color = SkyGlassFill,
-                    border = BorderStroke(1.dp, SkyGlassBorder),
+                    onDarkBackdrop = isDark,
+                    fillAlphaOverride = hudFillAlpha,
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
                         .clip(CircleShape)
@@ -434,7 +473,7 @@ fun JournalScreen(
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.FormatListBulleted,
                             contentDescription = "Entries drawer",
-                            tint = SkyTextPrimary,
+                            tint = textPrimary,
                             modifier = Modifier.size(21.dp)
                         )
                     }
@@ -442,10 +481,10 @@ fun JournalScreen(
             }
 
             if (isSkyMoved) {
-                Surface(
+                CalmGlassSurface(
                     shape = RoundedCornerShape(16.dp),
-                    color = SkyGlassFill,
-                    border = BorderStroke(1.dp, SkyGlassBorder),
+                    onDarkBackdrop = isDark,
+                    fillAlphaOverride = hudFillAlpha,
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
                         .clip(RoundedCornerShape(16.dp))
@@ -455,10 +494,10 @@ fun JournalScreen(
                     Text(
                         text = "Recenter",
                         style = MaterialTheme.typography.labelMedium.copy(
-                            color = Color(0xFFFFF3D6),
+                            color = recenterText,
                             fontWeight = FontWeight.SemiBold
                         ),
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                     )
                 }
             }
@@ -471,7 +510,7 @@ fun JournalScreen(
             ) {
                 Surface(
                     shape = RoundedCornerShape(20.dp),
-                    color = Color(0xCC111834),
+                    color = if (isDark) Color(0xCC111834) else colors.card.copy(alpha = 0.94f),
                     border = BorderStroke(1.dp, accentColor.copy(alpha = 0.55f)),
                     modifier = Modifier.testTag("journal_compact_saved_banner")
                 ) {
@@ -483,13 +522,13 @@ fun JournalScreen(
                         Icon(
                             imageVector = Icons.Rounded.Check,
                             contentDescription = null,
-                            tint = Color(0xFFFFF3D6),
+                            tint = if (isDark) SkyCreamDark else accentColor,
                             modifier = Modifier.size(16.dp)
                         )
                         Text(
                             text = savedBannerText ?: "Star lit",
                             style = MaterialTheme.typography.labelMedium.copy(
-                                color = SkyTextPrimary,
+                                color = textPrimary,
                                 fontWeight = FontWeight.SemiBold
                             ),
                             modifier = Modifier.testTag("journal_saved_banner_title")
@@ -533,8 +572,8 @@ fun JournalScreen(
                 ) {
                     Surface(
                         shape = RoundedCornerShape(16.dp),
-                        color = SkyGlassFill,
-                        border = BorderStroke(1.dp, SkyGlassBorder)
+                        color = glassFill,
+                        border = BorderStroke(1.dp, glassBorder)
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
@@ -544,7 +583,7 @@ fun JournalScreen(
                             Icon(
                                 imageVector = Icons.Rounded.AutoAwesome,
                                 contentDescription = null,
-                                tint = Color(0xFFFFE5A6),
+                                tint = sparkAccent,
                                 modifier = Modifier.size(14.dp)
                             )
                             Text(
@@ -554,7 +593,7 @@ fun JournalScreen(
                                     "Light today's star"
                                 },
                                 style = MaterialTheme.typography.labelMedium.copy(
-                                    color = SkyTextPrimary,
+                                    color = textPrimary,
                                     fontWeight = FontWeight.SemiBold
                                 )
                             )
@@ -564,8 +603,8 @@ fun JournalScreen(
                     if (!isEditingEntry && !hasTodayEntry) {
                         Surface(
                             shape = CircleShape,
-                            color = SkyGlassFill,
-                            border = BorderStroke(1.dp, SkyGlassBorder),
+                            color = glassFill,
+                            border = BorderStroke(1.dp, glassBorder),
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
                                 .clip(CircleShape)
@@ -579,7 +618,7 @@ fun JournalScreen(
                                 Icon(
                                     imageVector = Icons.Rounded.Close,
                                     contentDescription = "View sky",
-                                    tint = SkyTextSecondary,
+                                    tint = textSecondary,
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
@@ -596,7 +635,7 @@ fun JournalScreen(
                     accentColor = accentColor,
                     inputTestTag = "journal_item_one_input",
                     onFocused = { activeCardIndex = 0 },
-                    darkTranslucent = true
+                    darkTranslucent = isDark
                 )
 
                 KeepsakeEntryCard(
@@ -608,19 +647,19 @@ fun JournalScreen(
                     accentColor = accentColor,
                     inputTestTag = "journal_item_two_input",
                     onFocused = { activeCardIndex = 1 },
-                    darkTranslucent = true
+                    darkTranslucent = isDark
                 )
 
                 JournalMoodRow(
                     selectedMood = selectedMood,
                     onSelectMood = { selectedMood = it },
-                    darkTranslucent = true
+                    darkTranslucent = isDark
                 )
 
                 StarterPromptChipsRow(
                     onPickPrompt = ::applyStarterPrompt,
                     accentColor = accentColor,
-                    darkTranslucent = true
+                    darkTranslucent = isDark
                 )
 
                 // Translucent action footer
@@ -634,8 +673,8 @@ fun JournalScreen(
                     if (existingEntry != null) {
                         Surface(
                             shape = CircleShape,
-                            color = SkyGlassFill,
-                            border = BorderStroke(1.dp, SkyGlassBorder)
+                            color = glassFill,
+                            border = BorderStroke(1.dp, glassBorder)
                         ) {
                             IconButton(
                                 onClick = { pendingDeleteEntry = existingEntry },
@@ -644,7 +683,7 @@ fun JournalScreen(
                                 Icon(
                                     imageVector = Icons.Rounded.DeleteOutline,
                                     contentDescription = "Delete entry",
-                                    tint = Color(0xFFFFB2C2)
+                                    tint = deleteTint
                                 )
                             }
                         }
@@ -659,8 +698,8 @@ fun JournalScreen(
                         if (isEditingEntry) {
                             Surface(
                                 shape = RoundedCornerShape(20.dp),
-                                color = SkyGlassFill,
-                                border = BorderStroke(1.dp, SkyGlassBorder)
+                                color = glassFill,
+                                border = BorderStroke(1.dp, glassBorder)
                             ) {
                                 TextButton(
                                     onClick = {
@@ -671,7 +710,7 @@ fun JournalScreen(
                                 ) {
                                     Text(
                                         text = "Cancel",
-                                        color = SkyTextSecondary,
+                                        color = textSecondary,
                                         fontWeight = FontWeight.Medium
                                     )
                                 }
@@ -709,8 +748,8 @@ fun JournalScreen(
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = accentColor,
                                 contentColor = Color.White,
-                                disabledContainerColor = Color(0xFF283052).copy(alpha = 0.72f),
-                                disabledContentColor = Color(0xFF8C96B8)
+                                disabledContainerColor = if (isDark) Color(0xFF283052).copy(alpha = 0.72f) else MaterialTheme.colorScheme.surfaceVariant,
+                                disabledContentColor = if (isDark) Color(0xFF8C96B8) else colors.subtleInk
                             ),
                             modifier = Modifier.testTag("journal_save_button")
                         ) {
@@ -757,7 +796,7 @@ fun JournalScreen(
                     StarMemoryDetailCard(
                         star = activeStar,
                         dateLabel = starDateLabel,
-                        darkSurface = true,
+                        darkSurface = isDark,
                         onEdit = {
                             editingDateKey = activeStar.entry.dateKey
                             isEditingEntry = true
@@ -775,8 +814,8 @@ fun JournalScreen(
                 ) {
                     Surface(
                         shape = RoundedCornerShape(18.dp),
-                        color = SkyGlassFill,
-                        border = BorderStroke(1.dp, SkyGlassBorder),
+                        color = glassFill,
+                        border = BorderStroke(1.dp, glassBorder),
                         modifier = Modifier.weight(1f, fill = false)
                     ) {
                         Text(
@@ -785,7 +824,7 @@ fun JournalScreen(
                             } else {
                                 "Drag to explore • Pinch to zoom"
                             },
-                            style = MaterialTheme.typography.labelSmall.copy(color = SkyTextSecondary),
+                            style = MaterialTheme.typography.labelSmall.copy(color = textSecondary),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
@@ -856,8 +895,8 @@ fun JournalScreen(
     pendingDeleteEntry?.let { entry ->
         AlertDialog(
             onDismissRequest = { pendingDeleteEntry = null },
-            containerColor = Color(0xFF141A33),
-            titleContentColor = SkyTextPrimary,
+            containerColor = if (isDark) Color(0xFF141A33) else colors.card,
+            titleContentColor = textPrimary,
             shape = RoundedCornerShape(24.dp),
             title = {
                 Text(
@@ -868,7 +907,7 @@ fun JournalScreen(
             text = {
                 Text(
                     text = "This removes the gratitude entry from ${if (entry.dateKey == todayKey) "today" else DateUtils.formatLongDate(entry.dateKey)}.",
-                    style = MaterialTheme.typography.bodyMedium.copy(color = SkyTextSecondary)
+                    style = MaterialTheme.typography.bodyMedium.copy(color = textSecondary)
                 )
             },
             confirmButton = {
@@ -886,7 +925,7 @@ fun JournalScreen(
                     },
                     shape = RoundedCornerShape(18.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = Color(0xFFD14A82),
+                        containerColor = colors.cobalt,
                         contentColor = Color.White
                     ),
                     modifier = Modifier.testTag("journal_confirm_delete_button")
@@ -896,7 +935,7 @@ fun JournalScreen(
             },
             dismissButton = {
                 TextButton(onClick = { pendingDeleteEntry = null }) {
-                    Text("Keep", color = SkyTextSecondary)
+                    Text("Keep", color = textSecondary)
                 }
             }
         )

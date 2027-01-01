@@ -54,10 +54,12 @@ import com.example.calendar.GCalAuthOutcome
 import com.example.data.DateUtils
 import com.example.data.ThemeMode
 import com.example.reminders.ReminderScheduler
+import com.example.scheduling.ScheduleConfig
 import com.example.ui.SixtyViewModel
 import com.example.ui.components.DockDestination
 import com.example.ui.components.FloatingUndoToast
 import com.example.ui.components.FrostedDock
+import com.example.ui.components.PlanPreviewDialog
 import com.example.ui.components.SixtySplashOverlay
 import com.example.ui.components.isReduceMotionEnabled
 import com.example.ui.screens.CalendarScreen
@@ -101,9 +103,8 @@ class MainActivity : ComponentActivity() {
             }
 
             val view = LocalView.current
-            var activeTabIsJournal by remember { mutableStateOf(false) }
             if (!view.isInEditMode) {
-                val lightSystemIcons = !useDarkTheme && !activeTabIsJournal
+                val lightSystemIcons = !useDarkTheme
                 SideEffect {
                     WindowCompat.getInsetsController(window, view).apply {
                         isAppearanceLightStatusBars = lightSystemIcons
@@ -122,7 +123,7 @@ class MainActivity : ComponentActivity() {
                     onConsumeDeepLink = { deepLinkTaskId = null },
                     onConsumeQuickAdd = { deepLinkQuickAdd = false },
                     onConsumeOpenJournal = { deepLinkOpenJournal = false },
-                    onJournalVisibleChange = { activeTabIsJournal = it }
+                    onJournalVisibleChange = {}
                 )
             }
         }
@@ -156,6 +157,7 @@ private fun SixtyRootApp(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val planProposal by viewModel.planProposal.collectAsStateWithLifecycle()
     val toastMessage by viewModel.toastMessage.collectAsStateWithLifecycle()
     val reduceMotion = remember { isReduceMotionEnabled(context) }
 
@@ -168,6 +170,8 @@ private fun SixtyRootApp(
     var showQuickAdd by remember { mutableStateOf(false) }
     var quickAddCategoryId by remember { mutableStateOf<String?>(null) }
     var quickAddDateKey by remember { mutableStateOf<String?>(null) }
+    var quickAddTimeKey by remember { mutableStateOf<String?>(null) }
+    var quickAddDurationMinutes by remember { mutableStateOf(ScheduleConfig.DEFAULT_DURATION_MINUTES) }
     var quickAddPriority by remember { mutableStateOf<com.example.data.Priority?>(null) }
     var showRemindersSheet by remember { mutableStateOf(false) }
     var waitingForNotifResult by remember { mutableStateOf(false) }
@@ -308,6 +312,8 @@ private fun SixtyRootApp(
         if (pendingOpenQuickAdd) {
             quickAddCategoryId = null
             quickAddDateKey = DateUtils.todayKey()
+            quickAddTimeKey = null
+            quickAddDurationMinutes = ScheduleConfig.DEFAULT_DURATION_MINUTES
             quickAddPriority = null
             showQuickAdd = true
             showSplash = false
@@ -384,6 +390,8 @@ private fun SixtyRootApp(
                     onOpenQuickAdd = { catId ->
                         quickAddCategoryId = catId
                         quickAddDateKey = null
+                        quickAddTimeKey = null
+                        quickAddDurationMinutes = ScheduleConfig.DEFAULT_DURATION_MINUTES
                         quickAddPriority = null
                         showQuickAdd = true
                     },
@@ -391,6 +399,8 @@ private fun SixtyRootApp(
                         quickAddCategoryId = catId
                         quickAddPriority = priority
                         quickAddDateKey = dueDateKey
+                        quickAddTimeKey = null
+                        quickAddDurationMinutes = ScheduleConfig.DEFAULT_DURATION_MINUTES
                         showQuickAdd = true
                     },
                     onOpenReminders = { showRemindersSheet = true },
@@ -418,6 +428,22 @@ private fun SixtyRootApp(
                     onSetTaskSortOrder = viewModel::setTaskSortOrder,
                     onSetTaskDueFilter = viewModel::setTaskDueFilter,
                     onResetDisplaySettings = viewModel::resetDisplaySettings,
+                    onQuickAddInline = { title, dueDate, dueTime, durationMins, dismissed ->
+                        viewModel.createTask(
+                            title = title,
+                            categoryId = null,
+                            priority = state.preferences.defaultPriority,
+                            description = null,
+                            dueDate = dueDate,
+                            dueTime = dueTime,
+                            reminderOffsetMins = if (dueTime != null) state.preferences.defaultReminderOffsetMins else null,
+                            subTaskTitles = emptyList(),
+                            durationMinutes = durationMins,
+                            parsedTimeDismissed = dismissed
+                        )
+                    },
+                    onUpdateTaskDuration = viewModel::updateTaskDuration,
+                    onPlanItClick = { task -> viewModel.proposePlanForTask(task) },
                     onOpenJournal = { activeTab = DockDestination.JOURNAL }
                 )
 
@@ -431,6 +457,8 @@ private fun SixtyRootApp(
                     onAddTaskForDate = { dateKey ->
                         quickAddCategoryId = null
                         quickAddDateKey = dateKey
+                        quickAddTimeKey = null
+                        quickAddDurationMinutes = ScheduleConfig.DEFAULT_DURATION_MINUTES
                         quickAddPriority = null
                         showQuickAdd = true
                     },
@@ -439,7 +467,16 @@ private fun SixtyRootApp(
                     onDeleteTask = viewModel::triggerDeleteTask,
                     onCycleTaskPriority = viewModel::cycleTaskPriority,
                     onUpdateTaskPriority = viewModel::updateTaskPriority,
-                    onMoveAllOverdueToToday = viewModel::rescheduleAllOverdueToToday
+                    onMoveAllOverdueToToday = viewModel::rescheduleAllOverdueToToday,
+                    onPlanItClick = { task -> viewModel.proposePlanForTask(task) },
+                    onAddTaskInSlot = { dateKey, startTimeKey, durationMins ->
+                        quickAddCategoryId = null
+                        quickAddDateKey = dateKey
+                        quickAddTimeKey = startTimeKey
+                        quickAddDurationMinutes = durationMins
+                        quickAddPriority = null
+                        showQuickAdd = true
+                    }
                 )
 
                 DockDestination.JOURNAL -> JournalScreen(
@@ -532,6 +569,8 @@ private fun SixtyRootApp(
                 onQuickAdd = {
                     quickAddCategoryId = null
                     quickAddDateKey = if (activeTab == DockDestination.CALENDAR) selectedCalendarDate else null
+                    quickAddTimeKey = null
+                    quickAddDurationMinutes = ScheduleConfig.DEFAULT_DURATION_MINUTES
                     quickAddPriority = null
                     showQuickAdd = true
                 },
@@ -572,11 +611,13 @@ private fun SixtyRootApp(
                 preselectedCategoryId = quickAddCategoryId,
                 preselectedDateKey = quickAddDateKey,
                 preselectedPriority = quickAddPriority,
+                preselectedTimeKey = quickAddTimeKey,
+                preselectedDurationMinutes = quickAddDurationMinutes,
                 onDismiss = { showQuickAdd = false },
                 onCreateCategoryInline = { name, onCreated ->
                     viewModel.createCategory(name, onCreated = onCreated)
                 },
-                onCreateTask = { title, catId, priority, desc, dueDate, dueTime, offset, subs, recurrence, endDate ->
+                onCreateTask = { title, catId, priority, desc, dueDate, dueTime, offset, subs, recurrence, endDate, durationMinutes ->
                     viewModel.createTask(
                         title = title,
                         categoryId = catId,
@@ -587,10 +628,21 @@ private fun SixtyRootApp(
                         reminderOffsetMins = offset,
                         subTaskTitles = subs,
                         recurrence = recurrence,
-                        recurrenceEndDate = endDate
+                        recurrenceEndDate = endDate,
+                        durationMinutes = durationMinutes
                     )
                 },
                 onRequestNotificationPermission = requestNotificationsIfNeeded
+            )
+        }
+
+        planProposal?.let { proposal ->
+            PlanPreviewDialog(
+                proposal = proposal,
+                onAccept = viewModel::acceptPlanProposal,
+                onNextSlot = viewModel::proposeNextSlot,
+                onAdjust = viewModel::adjustPlanProposal,
+                onCancel = viewModel::dismissPlanProposal
             )
         }
 

@@ -160,19 +160,19 @@ fun HubScreen(
                 .align(Alignment.TopCenter)
                 .windowInsetsPadding(WindowInsets.statusBars),
             contentPadding = PaddingValues(
-                start = 20.dp,
-                end = 20.dp,
-                top = 18.dp,
-                bottom = 148.dp
+                start = 16.dp,
+                end = 16.dp,
+                top = 16.dp,
+                bottom = 144.dp
             ),
-            verticalArrangement = Arrangement.spacedBy(18.dp)
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             item {
                 Column {
                     Text(
                         text = "Hub",
                         style = MaterialTheme.typography.headlineMedium.copy(
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.SemiBold,
                             color = colors.ink
                         )
                     )
@@ -338,7 +338,7 @@ fun HubScreen(
                 Text(
                     text = "Disconnect Google Calendar?",
                     color = colors.ink,
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold)
                 )
             },
             text = {
@@ -526,7 +526,7 @@ fun CompletedTasksScreen(
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = colors.ink)
                     }
                 }
-                Text("Completed", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold, color = colors.ink))
+                Text("Completed", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold, color = colors.ink))
                 if (state.completedTasks.isNotEmpty()) {
                     TextButton(
                         onClick = { showClearConfirm = true },
@@ -550,7 +550,7 @@ fun CompletedTasksScreen(
                     Text(
                         text = "Completed",
                         style = MaterialTheme.typography.headlineMedium.copy(
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.SemiBold,
                             color = colors.ink
                         )
                     )
@@ -707,7 +707,7 @@ fun CompletedTasksScreen(
                                 text = bucket.label,
                                 style = MaterialTheme.typography.titleSmall.copy(
                                     color = colors.ink,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.SemiBold
                                 )
                             )
                             Text(

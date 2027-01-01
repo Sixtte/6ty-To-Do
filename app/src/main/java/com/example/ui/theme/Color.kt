@@ -5,9 +5,9 @@ import androidx.compose.ui.graphics.Color
 import com.example.data.Priority
 
 // Brand constants (Light: pastel rose-pink, Dark: deeper rose-pink)
-val CobaltAccent = Color(0xFFD14A82)
-val CobaltAccentDark = Color(0xFFC8427C)
-val CobaltDeep = Color(0xFFA93264)
+val CobaltAccent = Color(0xFFC23B74)
+val CobaltAccentDark = Color(0xFFC23B74)
+val CobaltDeep = Color(0xFF9E2B5C)
 val PeriwinkleWave = Color(0xFFF5A9C7)
 val BrandTeal = Color(0xFF1BB89A)
 val BrandTealDark = Color(0xFF28D1AE)
@@ -21,33 +21,33 @@ val LightAppCanvas = Color(0xFFFDF2F6)
 val LightPureCard = Color(0xFFFFFFFF)
 val LightSoftPillBorder = Color(0xFFF0D7E1)
 val LightPrimaryInk = Color(0xFF261820)
-val LightMutedInk = Color(0xFF7A616E)
-val LightSubtleInk = Color(0xFFA9919D)
-val LightHairlineDivider = Color(0xFFF2DFE7)
+val LightMutedInk = Color(0xFF664F5C)
+val LightSubtleInk = Color(0xFF755C69)
+val LightHairlineDivider = Color(0xFFEED7E1)
 
 val LightRagRedFill = Color(0xFFFFDAD6)
-val LightRagRedBorder = Color(0xFFF4B8B1)
-val LightRagRedDot = Color(0xFFE05246)
+val LightRagRedBorder = Color(0xFFF0B0A8)
+val LightRagRedDot = Color(0xFFD43F34)
 val LightRagRedMuted = Color(0xFFFFECEA)
 
 val LightRagAmberFill = Color(0xFFFFF1C2)
-val LightRagAmberBorder = Color(0xFFEBD182)
-val LightRagAmberDot = Color(0xFFD99300)
+val LightRagAmberBorder = Color(0xFFE5C870)
+val LightRagAmberDot = Color(0xFFA66C00)
 val LightRagAmberMuted = Color(0xFFFFF8DF)
 
 val LightRagGreenFill = Color(0xFFD8F3DC)
-val LightRagGreenBorder = Color(0xFFA7DEB0)
-val LightRagGreenDot = Color(0xFF1F9D55)
+val LightRagGreenBorder = Color(0xFF9BD7A5)
+val LightRagGreenDot = Color(0xFF1B874A)
 val LightRagGreenMuted = Color(0xFFECFAEE)
 
 // Dark palette tokens (deep plum-charcoal + soft dark RAG tints)
 val DarkAppCanvas = Color(0xFF110C0F)
 val DarkPureCard = Color(0xFF1C1419)
-val DarkSoftPillBorder = Color(0xFF38242F)
+val DarkSoftPillBorder = Color(0xFF3E2935)
 val DarkPrimaryInk = Color(0xFFF7EEF2)
-val DarkMutedInk = Color(0xFFB59DA8)
-val DarkSubtleInk = Color(0xFF7F6672)
-val DarkHairlineDivider = Color(0xFF2E1E27)
+val DarkMutedInk = Color(0xFFC2ACB7)
+val DarkSubtleInk = Color(0xFF9E8592)
+val DarkHairlineDivider = Color(0xFF33222C)
 
 val DarkRagRedFill = Color(0xFF3A1E22)
 val DarkRagRedBorder = Color(0xFF69333A)
@@ -139,12 +139,12 @@ val LightSixtyPalette = SixtyColorPalette(
     mutedInk = LightMutedInk,
     subtleInk = LightSubtleInk,
     divider = LightHairlineDivider,
-    dockFillTop = Color(0xFAFFFFFF),
-    dockFillBottom = Color(0xF0FCE7EF),
-    dockBorder = Color(0xFFE7BACD),
-    dockInactiveIcon = Color(0xFF4B3541),
-    dockShadowAmbient = Color(0x3D3A1728),
-    dockShadowSpot = Color(0x523A1728),
+    dockFillTop = Color(0xEBFFFFFF),
+    dockFillBottom = Color(0xE0F9EDF2),
+    dockBorder = Color(0xFFE4CAD6),
+    dockInactiveIcon = Color(0xFF4A3541),
+    dockShadowAmbient = Color.Transparent,
+    dockShadowSpot = Color.Transparent,
     toastBg = LightPrimaryInk,
     toastFg = Color.White,
     toastAction = LightToastPink,
@@ -174,12 +174,12 @@ val DarkSixtyPalette = SixtyColorPalette(
     mutedInk = DarkMutedInk,
     subtleInk = DarkSubtleInk,
     divider = DarkHairlineDivider,
-    dockFillTop = Color(0xDE251720),
-    dockFillBottom = Color(0xCC170E13),
-    dockBorder = Color(0x45F29CC0),
-    dockInactiveIcon = Color(0xFFCDB5C0),
-    dockShadowAmbient = Color(0x70000000),
-    dockShadowSpot = Color(0x94000000),
+    dockFillTop = Color(0xD9241820),
+    dockFillBottom = Color(0xCC191116),
+    dockBorder = Color(0x38F4B6D0),
+    dockInactiveIcon = Color(0xFFCBB6C1),
+    dockShadowAmbient = Color.Transparent,
+    dockShadowSpot = Color.Transparent,
     toastBg = Color(0xFF2C1B24),
     toastFg = DarkPrimaryInk,
     toastAction = DarkToastPink,

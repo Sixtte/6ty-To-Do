@@ -8,13 +8,6 @@ import com.example.data.RecurrenceRule
 import com.example.data.ReminderOffset
 import com.example.data.ThemeMode
 import com.example.data.YearMonthKey
-import com.example.ui.components.LandscapeLayerRole
-import com.example.ui.components.MonthlyLandscape
-import com.example.ui.components.buildDenseWordPool
-import com.example.ui.components.computeLayerRevealPlan
-import com.example.ui.components.extractHighlightWords
-import com.example.ui.components.extractWeightedWords
-import com.example.ui.components.landscapeBlueprintFor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -150,74 +143,5 @@ class SixtyCoreLogicTest {
         )
         assertEquals(4, DateUtils.computeBestStreakDays(historicalDates))
         assertEquals(0, DateUtils.computeBestStreakDays(emptyList()))
-    }
-
-    @Test
-    fun journalLandscape_has12UniqueScenesLayeredTreesAndDenseWordReuse() {
-        val scenes = (1..12).map { MonthlyLandscape.forMonth(it) }
-        assertEquals(12, scenes.toSet().size)
-        assertEquals(MonthlyLandscape.SNOWY_ALPINE_PINES, MonthlyLandscape.forMonth(1))
-        assertEquals(MonthlyLandscape.SPRING_CHERRY_ORCHARD, MonthlyLandscape.forMonth(3))
-        assertEquals(MonthlyLandscape.AUTUMN_FOREST_LAKE, MonthlyLandscape.forMonth(10))
-        assertEquals(MonthlyLandscape.WINTER_EVERGREEN_DUSK, MonthlyLandscape.forMonth(12))
-
-        // Every seasonal landscape must contain multiple scenic layers with distinct colour ramps
-        for (month in 1..12) {
-            val bp = landscapeBlueprintFor(month)
-            assertTrue("Month $month should have >= 5 layers", bp.layers.size >= 5)
-            assertTrue("Month $month should include foliage", bp.layers.any { it.role == LandscapeLayerRole.FOLIAGE })
-            assertTrue("Month $month should define sky word colours", bp.skyWordColorsHex.isNotEmpty())
-        }
-
-        val entries = listOf(
-            JournalEntryEntity("2026-12-01", "The coffee was great", "Walk with family", "now"),
-            JournalEntryEntity("2026-12-02", "Morning coffee and sun", "Family dinner", "now")
-        )
-        val weighted = extractWeightedWords(entries)
-        assertTrue(weighted.any { it.text == "Coffee" && it.count == 2 })
-        assertTrue(weighted.any { it.text == "Family" && it.count == 2 })
-        assertFalse(weighted.any { it.text.equals("the", ignoreCase = true) })
-        assertFalse(weighted.any { it.text.equals("and", ignoreCase = true) })
-        assertEquals(2, weighted.first().count)
-
-        // Dense reuse expands even a tiny early-month vocabulary to pack every scenic layer
-        val dense = buildDenseWordPool(weighted, minPoolSize = 100)
-        assertTrue(dense.size >= 100)
-        assertTrue(dense.any { it.text == "Coffee" })
-        assertTrue(dense.any { it.text == "Family" })
-
-        // Highlight words for settling animation filter stop-words and cap length
-        val highlights = extractHighlightWords("The morning sun and coffee", "Walking with family friends dog park", maxWords = 4)
-        assertEquals(4, highlights.size)
-        assertTrue(highlights.contains("Morning"))
-        assertFalse(highlights.any { it.equals("The", ignoreCase = true) })
-    }
-
-    @Test
-    fun journalRevealPlan_startsBlankUnlocksSkyToForegroundAndCompletes() {
-        val bp = landscapeBlueprintFor(12)
-
-        val day0 = computeLayerRevealPlan(bp, filledDays = 0, daysInMonth = 31)
-        assertEquals(0, day0.unlockedStages)
-        assertEquals(0f, day0.skyProgress, 0.001f)
-        assertTrue(day0.layerProgress.all { it == 0f })
-        assertFalse(day0.isComplete)
-
-        val day1 = computeLayerRevealPlan(bp, filledDays = 1, daysInMonth = 31)
-        assertEquals(1, day1.unlockedStages)
-        assertTrue(day1.skyProgress > 0f)
-        assertTrue("Later layers must stay locked on Day 1", day1.layerProgress.all { it == 0f })
-        assertEquals("Sky", day1.activeStageLabel)
-        assertFalse(day1.isComplete)
-
-        val midMonth = computeLayerRevealPlan(bp, filledDays = 15, daysInMonth = 31)
-        assertTrue(midMonth.unlockedStages in 2 until midMonth.totalStages)
-        assertEquals(1f, midMonth.skyProgress, 0.001f)
-        assertTrue("Final foreground layer should not spoil mid-month", midMonth.layerProgress.last() == 0f)
-
-        val complete = computeLayerRevealPlan(bp, filledDays = 31, daysInMonth = 31)
-        assertTrue(complete.isComplete)
-        assertEquals(complete.totalStages, complete.unlockedStages)
-        assertTrue(complete.layerProgress.all { it == 1f })
     }
 }

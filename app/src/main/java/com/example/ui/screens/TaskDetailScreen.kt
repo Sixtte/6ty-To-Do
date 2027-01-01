@@ -82,12 +82,15 @@ import androidx.compose.ui.unit.dp
 import com.example.data.CategoryEntity
 import com.example.data.DateUtils
 import com.example.data.GCalSyncState
+import com.example.data.PreferredWindow
 import com.example.data.Priority
 import com.example.data.RecurrenceRule
 import com.example.data.ReminderOffset
+import com.example.data.SixtyRepository
 import com.example.data.SubTaskEntity
 import com.example.data.TaskEntity
 import com.example.data.TaskWithSubTasks
+import com.example.scheduling.ScheduleConfig
 import com.example.ui.components.SixtyDatePickerDialog
 import com.example.ui.components.SixtyTimePickerDialog
 import com.example.ui.theme.SixtyTheme
@@ -140,8 +143,9 @@ fun TaskDetailScreen(
 
     fun persistEdits() {
         val cleanTitle = titleText.trim().ifEmpty { task.title }
-        if (cleanTitle != task.title || descText != task.description.orEmpty()) {
-            onUpdateTask(task.copy(title = cleanTitle, description = descText.trim().ifEmpty { null }))
+        val cleanDesc = SixtyRepository.normalizeDescriptionPreservingLines(descText)
+        if (cleanTitle != task.title || cleanDesc != SixtyRepository.normalizeDescriptionPreservingLines(task.description)) {
+            onUpdateTask(task.copy(title = cleanTitle, description = cleanDesc))
         }
     }
 
@@ -194,7 +198,7 @@ fun TaskDetailScreen(
             Text(
                 text = "Task Details",
                 style = MaterialTheme.typography.titleLarge.copy(
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.SemiBold,
                     color = colors.ink
                 )
             )
@@ -284,7 +288,7 @@ fun TaskDetailScreen(
                             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                             textStyle = MaterialTheme.typography.headlineSmall.copy(
                                 color = colors.ragInk,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.SemiBold,
                                 textDecoration = if (task.isCompleted) TextDecoration.LineThrough else TextDecoration.None
                             ),
                             cursorBrush = SolidColor(colors.cobalt),
@@ -377,7 +381,11 @@ fun TaskDetailScreen(
                             value = descText,
                             onValueChange = {
                                 descText = it
-                                onUpdateTask(task.copy(description = it.ifBlank { null }))
+                                onUpdateTask(
+                                    task.copy(
+                                        description = SixtyRepository.normalizeDescriptionPreservingLines(it)
+                                    )
+                                )
                             },
                             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                             textStyle = MaterialTheme.typography.bodyMedium.copy(
@@ -736,7 +744,7 @@ fun TaskDetailScreen(
                                                 text = rule.label,
                                                 style = MaterialTheme.typography.bodyMedium.copy(
                                                     color = if (selected) colors.cobalt else colors.ink,
-                                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
+                                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
                                                 )
                                             )
                                         },
@@ -825,6 +833,94 @@ fun TaskDetailScreen(
                                         contentDescription = "Repeat forever",
                                         tint = colors.mutedInk,
                                         modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    HorizontalDivider(color = colors.divider, modifier = Modifier.padding(vertical = 8.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = "Duration",
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                color = colors.mutedInk,
+                                fontWeight = FontWeight.Medium
+                            )
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            ScheduleConfig.DURATION_PRESETS.forEach { preset ->
+                                val selected = task.safeDurationMinutes == preset
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = if (selected) colors.cobalt else colors.canvas,
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (selected) colors.cobalt else colors.pillBorder
+                                    ),
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .clickable {
+                                            onUpdateTask(task.copy(durationMinutes = preset))
+                                        }
+                                        .testTag("detail_duration_$preset")
+                                ) {
+                                    Text(
+                                        text = ScheduleConfig.formatDuration(preset),
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            color = if (selected) Color.White else colors.ink,
+                                            fontWeight = FontWeight.Medium,
+                                            fontFeatureSettings = "tnum"
+                                        ),
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        Text(
+                            text = "Preferred window",
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                color = colors.mutedInk,
+                                fontWeight = FontWeight.Medium
+                            )
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            PreferredWindow.entries.forEach { window ->
+                                val selected = task.preferredWindowEnum == window
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = if (selected) colors.cobalt.copy(alpha = 0.14f) else colors.canvas,
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (selected) colors.cobalt else colors.pillBorder
+                                    ),
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .clickable {
+                                            onUpdateTask(task.copy(preferredWindow = window.dbValue))
+                                        }
+                                        .testTag("detail_window_${window.dbValue}")
+                                ) {
+                                    Text(
+                                        text = window.label,
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            color = if (selected) colors.cobalt else colors.ink,
+                                            fontWeight = FontWeight.Medium
+                                        ),
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
                                     )
                                 }
                             }

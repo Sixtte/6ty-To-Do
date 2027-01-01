@@ -17,6 +17,7 @@ class SixtyRepository(
     val activeTasks: Flow<List<TaskWithSubTasks>> = dao.observeActiveTasksWithSubTasks()
     val completedTasks: Flow<List<TaskWithSubTasks>> = dao.observeCompletedTasksWithSubTasks()
     val journalEntries: Flow<List<JournalEntryEntity>> = dao.observeAllJournalEntries()
+    val externalCalendarEvents: Flow<List<ExternalCalendarEventEntity>> = dao.observeExternalCalendarEvents()
     val preferences: Flow<AppPreferences> = prefsStore.preferences
 
     fun observeTask(taskId: String): Flow<TaskWithSubTasks?> = dao.observeTaskWithSubTasks(taskId)
@@ -112,7 +113,10 @@ class SixtyRepository(
         reminderOffsetMins: Int? = null,
         subTaskTitles: List<String> = emptyList(),
         recurrence: RecurrenceRule = RecurrenceRule.NONE,
-        recurrenceEndDate: String? = null
+        recurrenceEndDate: String? = null,
+        durationMinutes: Int = 30,
+        preferredWindow: PreferredWindow? = null,
+        parsedTimeDismissed: Boolean = false
     ): TaskEntity {
         val id = UUID.randomUUID().toString()
         val maxSort = dao.getMaxTaskSortOrder(categoryId) ?: -1.0
@@ -125,6 +129,9 @@ class SixtyRepository(
         } else null
         val effectiveReminder = if (effectiveDate != null && dueTime != null) reminderOffsetMins else null
         val notifId = if (effectiveReminder != null) ReminderScheduler.notificationIdForTask(id) else null
+        val cleanDesc = normalizeDescriptionPreservingLines(description)
+        val cleanDuration = durationMinutes.coerceIn(5, 720)
+        val cleanWindow = preferredWindow?.takeIf { it != PreferredWindow.ANY }?.dbValue
 
         val prefs = prefsStore.getOnce()
         val shouldSyncGCal = effectiveDate != null && prefs.isGCalConnected && prefs.gcalSyncEnabled
@@ -132,7 +139,7 @@ class SixtyRepository(
             id = id,
             categoryId = categoryId,
             title = title.trim(),
-            description = description?.trim()?.takeIf { it.isNotEmpty() },
+            description = cleanDesc,
             priority = priority.dbValue,
             dueDate = effectiveDate,
             dueTime = dueTime,
@@ -146,7 +153,10 @@ class SixtyRepository(
             recurrenceEndDate = effectiveEndDate,
             recurrenceAnchorDay = anchorDay,
             googleCalendarEventId = null,
-            gcalSyncState = if (shouldSyncGCal) GCalSyncState.PENDING_UPSERT.dbValue else GCalSyncState.NONE.dbValue
+            gcalSyncState = if (shouldSyncGCal) GCalSyncState.PENDING_UPSERT.dbValue else GCalSyncState.NONE.dbValue,
+            durationMinutes = cleanDuration,
+            preferredWindow = cleanWindow,
+            parsedTimeDismissed = parsedTimeDismissed
         )
         dao.insertTask(task)
 
@@ -187,7 +197,8 @@ class SixtyRepository(
             task.recurrenceAnchorDay ?: DateUtils.dayOfMonthFromKey(task.dueDate)
         } else null
         val cleanTitle = task.title.trim()
-        val cleanDesc = task.description?.trim()?.takeIf { it.isNotEmpty() }
+        val cleanDesc = normalizeDescriptionPreservingLines(task.description)
+        val cleanDuration = task.durationMinutes.coerceIn(5, 720)
         val existingEventId = previous?.googleCalendarEventId ?: task.googleCalendarEventId
 
         val calendarFieldChanged = previous == null ||
@@ -195,6 +206,7 @@ class SixtyRepository(
             previous.description != cleanDesc ||
             previous.dueDate != task.dueDate ||
             previous.dueTime != task.dueTime ||
+            previous.safeDurationMinutes != cleanDuration ||
             previous.reminderOffsetMins != effectiveReminder ||
             previous.recurrence != task.recurrence ||
             previous.recurrenceEndDate != cleanEndDate ||
@@ -216,6 +228,7 @@ class SixtyRepository(
         val cleanTask = task.copy(
             title = cleanTitle,
             description = cleanDesc,
+            durationMinutes = cleanDuration,
             reminderOffsetMins = effectiveReminder,
             notificationId = notifId,
             recurrenceEndDate = cleanEndDate,
@@ -581,13 +594,14 @@ class SixtyRepository(
     suspend fun disconnectGoogleCalendar() {
         dao.clearPendingCalendarDeletions()
         dao.clearAllTaskCalendarLinks()
+        dao.clearExternalCalendarEvents()
         prefsStore.clearGCalConnection()
     }
 
     // Backup / Restore
     suspend fun exportBackupJson(): String {
         val payload = BackupPayload(
-            version = 6,
+            version = 7,
             exportedAt = DateUtils.nowIsoUtc(),
             categories = dao.getCategoriesOnce(),
             tasks = dao.getAllTasksOnce(),
@@ -649,6 +663,25 @@ class SixtyRepository(
     private suspend fun cancelAllScheduledReminders() {
         dao.getTasksWithRemindersOnce().forEach {
             reminderScheduler.cancelForTask(it.id, it.notificationId)
+        }
+    }
+
+    companion object {
+        /**
+         * Preserves intentional multi-line formatting, blank lines, and indentation while
+         * normalizing CRLF/CR line endings and guarding against empty or literal null/undefined.
+         */
+        fun normalizeDescriptionPreservingLines(raw: String?): String? {
+            if (raw == null) return null
+            val normalized = raw.replace("\r\n", "\n").replace("\r", "\n")
+            val trimmedCheck = normalized.trim()
+            if (trimmedCheck.isEmpty()) return null
+            if (trimmedCheck.equals("null", ignoreCase = true) ||
+                trimmedCheck.equals("undefined", ignoreCase = true)
+            ) {
+                return null
+            }
+            return normalized.trimEnd()
         }
     }
 }

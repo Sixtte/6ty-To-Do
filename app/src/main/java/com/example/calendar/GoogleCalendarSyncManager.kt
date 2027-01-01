@@ -196,6 +196,13 @@ class GoogleCalendarSyncManager(
                 }
             }
 
+            // 3. Pull read-only external events (-7 to +30 days) as Fixed blocks (non-fatal)
+            pullExternalEvents(
+                currentToken = activeToken,
+                calendarEmail = prefs.gcalAccountEmail,
+                tryRefreshToken = ::tryRefreshToken
+            )
+
             prefsStore.setGCalLastSyncedAt(DateUtils.nowIsoUtc())
             _uiState.update { it.copy(isSyncing = false, lastError = null, needsReauth = false) }
             GCalSyncOutcome.Synced(upsertedCount = upserted, deletedCount = deleted)
@@ -203,6 +210,30 @@ class GoogleCalendarSyncManager(
             val msg = e.localizedMessage ?: "Calendar sync failed"
             _uiState.update { it.copy(isSyncing = false, lastError = msg) }
             GCalSyncOutcome.Failed(msg)
+        }
+    }
+
+    private suspend fun pullExternalEvents(
+        currentToken: String,
+        calendarEmail: String?,
+        tryRefreshToken: suspend () -> String?
+    ) {
+        val todayKey = DateUtils.todayKey()
+        val timeMin = GoogleCalendarEventMapper.formatUtcRfc3339(DateUtils.plusDaysKey(todayKey, -7), endOfDay = false)
+        val timeMax = GoogleCalendarEventMapper.formatUtcRfc3339(DateUtils.plusDaysKey(todayKey, 30), endOfDay = true)
+        var result = apiClient.listEvents(currentToken, timeMin, timeMax)
+        if (result is GCalApiResult.Unauthorized) {
+            val refreshed = tryRefreshToken()
+            if (refreshed != null) {
+                result = apiClient.listEvents(refreshed, timeMin, timeMax)
+            }
+        }
+        if (result is GCalApiResult.Success) {
+            val events = GoogleCalendarEventMapper.parseExternalEventsJson(
+                responseJson = result.data,
+                calendarEmail = calendarEmail
+            )
+            dao.replaceExternalCalendarEvents(events)
         }
     }
 
@@ -244,12 +275,31 @@ class GoogleCalendarSyncManager(
 
         val existingEventId = task.googleCalendarEventId
         val result: GCalApiResult<String> = if (!existingEventId.isNullOrBlank()) {
-            var updateResult = apiClient.updateEvent(token, existingEventId, eventJson)
+            // Fetch existing remote description so non-Sydue metadata/marker lines survive PUT updates.
+            var remoteDescription: String? = null
+            var fetchResult = apiClient.getEventDescription(token, existingEventId)
+            if (fetchResult is GCalApiResult.Unauthorized) {
+                val refreshed = tryRefreshToken()
+                if (refreshed != null) {
+                    token = refreshed
+                    fetchResult = apiClient.getEventDescription(token, existingEventId)
+                }
+            }
+            if (fetchResult is GCalApiResult.Success) {
+                remoteDescription = fetchResult.data
+            }
+
+            val mergedJson = GoogleCalendarEventMapper.buildEventJson(
+                task = task,
+                remoteDescription = remoteDescription
+            ) ?: eventJson
+
+            var updateResult = apiClient.updateEvent(token, existingEventId, mergedJson)
             if (updateResult is GCalApiResult.Unauthorized) {
                 val refreshed = tryRefreshToken()
                 if (refreshed != null) {
                     token = refreshed
-                    updateResult = apiClient.updateEvent(token, existingEventId, eventJson)
+                    updateResult = apiClient.updateEvent(token, existingEventId, mergedJson)
                 }
             }
             if (updateResult is GCalApiResult.NotFound) {

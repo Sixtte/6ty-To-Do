@@ -55,10 +55,13 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -77,9 +80,10 @@ enum class DockDestination {
 }
 
 /**
- * Clean, glow-free two-piece floating bottom navigation bar hovering above the system bar:
- * a capsule pill on the left with 4 icon-only tabs and a soft neutral sliding active highlight,
- * paired with a matching detached circular New Task (+) button on the right.
+ * High-contrast floating bottom navigation dock that consistently follows the active
+ * Light or Dark theme across every tab (including Journal).
+ * Light mode uses a soft blush-gray capsule with crisp border, elevated shadow, white active pill,
+ * and clearly readable icons paired with the detached solid AA rose-pink Quick Add (+) button.
  */
 @Composable
 fun FrostedDock(
@@ -90,18 +94,20 @@ fun FrostedDock(
 ) {
     val colors = SixtyTheme.colors
     val context = LocalContext.current
+    val haptics = LocalHapticFeedback.current
     val reduceMotion = remember { isReduceMotionEnabled(context) }
 
-    val barShape = RoundedCornerShape(30.dp)
-    val barSurfaceColor = if (colors.isDark) colors.card else Color(0xFFEFEDF0)
-    val barBorderColor = if (colors.isDark) Color(0xFF33262E) else Color(0xFFC8C2CA)
-    val activePillColor = if (colors.isDark) Color(0xFF2D2228) else Color.White
-    val activePillBorderColor = if (colors.isDark) Color.Transparent else Color(0xFFD6D0D8)
-    val activeIconColor = if (colors.isDark) Color.White else Color(0xFF141519)
-    val inactiveIconColor = if (colors.isDark) Color(0xFFB5A6AE) else Color(0xFF454852)
-    val barElevation = if (colors.isDark) 3.dp else 10.dp
-    val shadowAmbient = if (colors.isDark) Color(0x38000000) else Color(0x301B141A)
-    val shadowSpot = if (colors.isDark) Color(0x48000000) else Color(0x471B141A)
+    val isDark = colors.isDark
+    val barShape = RoundedCornerShape(32.dp)
+    val barSurfaceColor = if (isDark) Color(0xFF1C1419) else Color(0xFFF1EAEE)
+    val barBorderColor = if (isDark) Color(0xFF3F2D37) else Color(0xFFCFC2C9)
+    val activePillColor = if (isDark) Color(0xFF30232B) else Color.White
+    val activePillBorderColor = if (isDark) Color(0xFF4B3742) else Color(0xFFD8CBD2)
+    val activeIconColor = if (isDark) Color(0xFFF7EEF2) else Color(0xFF261820)
+    val inactiveIconColor = if (isDark) Color(0xFFC2ACB7) else Color(0xFF56424D)
+    val barElevation = if (isDark) 4.dp else 10.dp
+    val shadowAmbient = if (isDark) Color(0x40000000) else Color(0x2B261820)
+    val shadowSpot = if (isDark) Color(0x55000000) else Color(0x40261820)
 
     var rowLeftInRoot by remember { mutableFloatStateOf(0f) }
     val tabBounds = remember { mutableStateMapOf<DockDestination, Pair<Float, Float>>() }
@@ -138,7 +144,7 @@ fun FrostedDock(
         modifier = modifier
             .fillMaxWidth()
             .windowInsetsPadding(WindowInsets.navigationBars)
-            .padding(start = 18.dp, end = 18.dp, bottom = 16.dp, top = 6.dp),
+            .padding(start = 16.dp, end = 16.dp, bottom = 16.dp, top = 8.dp),
         contentAlignment = Alignment.Center
     ) {
         Row(
@@ -147,13 +153,13 @@ fun FrostedDock(
                 .fillMaxWidth()
                 .testTag("floating_nav_bar"),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            // Left floating capsule pill (icon-only tabs)
+            // Left floating blush-gray (Light) / plum-charcoal (Dark) capsule pill
             Surface(
                 modifier = Modifier
                     .weight(1f)
-                    .height(60.dp)
+                    .height(64.dp)
                     .shadow(
                         elevation = barElevation,
                         shape = barShape,
@@ -169,7 +175,7 @@ fun FrostedDock(
                     modifier = Modifier
                         .fillMaxWidth()
                         .fillMaxHeight()
-                        .padding(horizontal = 5.dp, vertical = 5.dp)
+                        .padding(horizontal = 6.dp, vertical = 6.dp)
                         .onGloballyPositioned { coords ->
                             rowLeftInRoot = coords.positionInRoot().x
                         }
@@ -178,22 +184,20 @@ fun FrostedDock(
                                 val left = pillLeft.value.coerceIn(0f, size.width)
                                 val right = pillRight.value.coerceIn(left + 1f, size.width)
                                 val width = (right - left).coerceAtLeast(1f)
-                                val radius = size.height / 2f
+                                val radius = concentricCorner(32.dp, 6.dp).toPx()
                                 drawRoundRect(
                                     color = activePillColor,
                                     topLeft = Offset(left, 0f),
                                     size = Size(width, size.height),
                                     cornerRadius = CornerRadius(radius, radius)
                                 )
-                                if (activePillBorderColor != Color.Transparent) {
-                                    drawRoundRect(
-                                        color = activePillBorderColor,
-                                        topLeft = Offset(left, 0f),
-                                        size = Size(width, size.height),
-                                        cornerRadius = CornerRadius(radius, radius),
-                                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx())
-                                    )
-                                }
+                                drawRoundRect(
+                                    color = activePillBorderColor,
+                                    topLeft = Offset(left, 0f),
+                                    size = Size(width, size.height),
+                                    cornerRadius = CornerRadius(radius, radius),
+                                    style = Stroke(width = 1.dp.toPx())
+                                )
                             }
                         },
                     verticalAlignment = Alignment.CenterVertically,
@@ -208,7 +212,12 @@ fun FrostedDock(
                         inactiveColor = inactiveIconColor,
                         rippleColor = activeIconColor,
                         testTag = "dock_home",
-                        onClick = { onSelectTab(DockDestination.HOME) },
+                        onClick = {
+                            if (activeTab != DockDestination.HOME) {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            }
+                            onSelectTab(DockDestination.HOME)
+                        },
                         onPositioned = { left, right ->
                             tabBounds[DockDestination.HOME] = left to right
                         },
@@ -224,7 +233,12 @@ fun FrostedDock(
                         inactiveColor = inactiveIconColor,
                         rippleColor = activeIconColor,
                         testTag = "dock_calendar",
-                        onClick = { onSelectTab(DockDestination.CALENDAR) },
+                        onClick = {
+                            if (activeTab != DockDestination.CALENDAR) {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            }
+                            onSelectTab(DockDestination.CALENDAR)
+                        },
                         onPositioned = { left, right ->
                             tabBounds[DockDestination.CALENDAR] = left to right
                         },
@@ -240,7 +254,12 @@ fun FrostedDock(
                         inactiveColor = inactiveIconColor,
                         rippleColor = activeIconColor,
                         testTag = "dock_journal",
-                        onClick = { onSelectTab(DockDestination.JOURNAL) },
+                        onClick = {
+                            if (activeTab != DockDestination.JOURNAL) {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            }
+                            onSelectTab(DockDestination.JOURNAL)
+                        },
                         onPositioned = { left, right ->
                             tabBounds[DockDestination.JOURNAL] = left to right
                         },
@@ -256,7 +275,12 @@ fun FrostedDock(
                         inactiveColor = inactiveIconColor,
                         rippleColor = activeIconColor,
                         testTag = "dock_hub",
-                        onClick = { onSelectTab(DockDestination.HUB) },
+                        onClick = {
+                            if (activeTab != DockDestination.HUB) {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            }
+                            onSelectTab(DockDestination.HUB)
+                        },
                         onPositioned = { left, right ->
                             tabBounds[DockDestination.HUB] = left to right
                         },
@@ -265,10 +289,10 @@ fun FrostedDock(
                 }
             }
 
-            // Detached right-hand solid rose-pink circular (+) Quick Add button
+            // Detached solid AA rose-pink circular Quick Add CTA
             Surface(
                 modifier = Modifier
-                    .size(60.dp)
+                    .size(64.dp)
                     .shadow(
                         elevation = barElevation,
                         shape = CircleShape,
@@ -280,7 +304,10 @@ fun FrostedDock(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = ripple(bounded = true, color = Color.White),
                         role = Role.Button,
-                        onClick = onQuickAdd
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onQuickAdd()
+                        }
                     )
                     .testTag("dock_quick_add")
                     .semantics { contentDescription = "Quick add task" },
@@ -323,8 +350,8 @@ private fun DockTabItem(
         label = "dockIconTint"
     )
     val iconScale by animateFloatAsState(
-        targetValue = if (active) 1.06f else 1f,
-        animationSpec = spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMedium),
+        targetValue = 1f,
+        animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMedium),
         label = "dockIconScale"
     )
 

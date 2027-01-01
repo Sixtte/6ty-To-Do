@@ -149,12 +149,50 @@ data class TaskEntity(
     @ColumnInfo(name = "recurrence_end_date") val recurrenceEndDate: String? = null,
     @ColumnInfo(name = "recurrence_anchor_day") val recurrenceAnchorDay: Int? = null,
     @ColumnInfo(name = "google_calendar_event_id") val googleCalendarEventId: String? = null,
-    @ColumnInfo(name = "gcal_sync_state") val gcalSyncState: String = GCalSyncState.NONE.dbValue
+    @ColumnInfo(name = "gcal_sync_state") val gcalSyncState: String = GCalSyncState.NONE.dbValue,
+    @ColumnInfo(name = "duration_minutes") val durationMinutes: Int = 30,
+    @ColumnInfo(name = "preferred_window") val preferredWindow: String? = null,
+    @ColumnInfo(name = "parsed_time_dismissed") val parsedTimeDismissed: Boolean = false
 ) {
     val priorityEnum: Priority get() = Priority.fromDb(priority)
     val recurrenceEnum: RecurrenceRule get() = RecurrenceRule.fromDb(recurrence)
     val gcalSyncStateEnum: GCalSyncState get() = GCalSyncState.fromDb(gcalSyncState)
+    val preferredWindowEnum: PreferredWindow get() = PreferredWindow.fromDb(preferredWindow)
+    val safeDurationMinutes: Int get() = durationMinutes.coerceIn(5, 720)
 }
+
+enum class PreferredWindow(val dbValue: String, val label: String, val startMinute: Int, val endMinute: Int) {
+    ANY("any", "Any time", 7 * 60, 22 * 60),
+    MORNING("morning", "Morning", 7 * 60, 12 * 60),
+    AFTERNOON("afternoon", "Afternoon", 12 * 60, 17 * 60),
+    EVENING("evening", "Evening", 17 * 60, 22 * 60);
+
+    companion object {
+        fun fromDb(value: String?): PreferredWindow = when (value?.lowercase()) {
+            "morning" -> MORNING
+            "afternoon" -> AFTERNOON
+            "evening" -> EVENING
+            else -> ANY
+        }
+    }
+}
+
+@Entity(
+    tableName = "external_calendar_events",
+    indices = [Index(value = ["date_key"])]
+)
+data class ExternalCalendarEventEntity(
+    @PrimaryKey val id: String,
+    val title: String,
+    val description: String? = null,
+    @ColumnInfo(name = "date_key") val dateKey: String,
+    @ColumnInfo(name = "start_time") val startTime: String? = null,
+    @ColumnInfo(name = "end_time") val endTime: String? = null,
+    @ColumnInfo(name = "is_all_day") val isAllDay: Boolean = false,
+    @ColumnInfo(name = "html_link") val htmlLink: String? = null,
+    @ColumnInfo(name = "calendar_email") val calendarEmail: String? = null,
+    @ColumnInfo(name = "updated_at") val updatedAt: String
+)
 
 enum class GCalSyncState(val dbValue: String) {
     NONE("none"),
@@ -362,7 +400,7 @@ data class AppPreferences(
 }
 
 data class BackupPayload(
-    val version: Int = 6,
+    val version: Int = 7,
     val exportedAt: String,
     val categories: List<CategoryEntity>,
     val tasks: List<TaskEntity>,

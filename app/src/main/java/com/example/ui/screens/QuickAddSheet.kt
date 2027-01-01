@@ -73,6 +73,8 @@ import com.example.data.DateUtils
 import com.example.data.Priority
 import com.example.data.RecurrenceRule
 import com.example.data.ReminderOffset
+import com.example.scheduling.NaturalLanguageTaskParser
+import com.example.scheduling.ScheduleConfig
 import com.example.ui.components.SixtyDatePickerDialog
 import com.example.ui.components.SixtyTimePickerDialog
 import com.example.ui.components.categoryIconVector
@@ -87,6 +89,8 @@ fun QuickAddSheet(
     preselectedCategoryId: String?,
     preselectedDateKey: String?,
     preselectedPriority: Priority? = null,
+    preselectedTimeKey: String? = null,
+    preselectedDurationMinutes: Int = ScheduleConfig.DEFAULT_DURATION_MINUTES,
     onDismiss: () -> Unit,
     onCreateCategoryInline: (String, (CategoryEntity) -> Unit) -> Unit,
     onCreateTask: (
@@ -99,7 +103,8 @@ fun QuickAddSheet(
         reminderOffsetMins: Int?,
         subTasks: List<String>,
         recurrence: RecurrenceRule,
-        recurrenceEndDate: String?
+        recurrenceEndDate: String?,
+        durationMinutes: Int
     ) -> Unit,
     onRequestNotificationPermission: () -> Unit
 ) {
@@ -119,7 +124,15 @@ fun QuickAddSheet(
         )
     }
     var dueDate by remember { mutableStateOf(preselectedDateKey) }
-    var dueTime by remember { mutableStateOf<String?>(null) }
+    var dueTime by remember { mutableStateOf(preselectedTimeKey) }
+    var durationMinutes by remember {
+        mutableStateOf(
+            preselectedDurationMinutes.coerceIn(
+                ScheduleConfig.MIN_DURATION_MINUTES,
+                ScheduleConfig.MAX_DURATION_MINUTES
+            )
+        )
+    }
     var reminderOffset by remember { mutableStateOf<Int?>(preferences.defaultReminderOffsetMins) }
     var recurrence by remember { mutableStateOf(RecurrenceRule.NONE) }
     var recurrenceEndDate by remember { mutableStateOf<String?>(null) }
@@ -129,13 +142,24 @@ fun QuickAddSheet(
     var showDatePicker by remember { mutableStateOf(false) }
     var showEndDatePicker by remember { mutableStateOf(false) }
     var showTimePicker by remember { mutableStateOf(false) }
+    var dismissedParsedSignature by remember { mutableStateOf<String?>(null) }
 
-    val hasSchedule = dueDate != null || dueTime != null || recurrence != RecurrenceRule.NONE
+    val parsedPreview = remember(title) {
+        NaturalLanguageTaskParser.parse(title)
+    }
+    val showNlHint = parsedPreview != null &&
+        parsedPreview.hasAnything &&
+        dueDate == preselectedDateKey &&
+        dueTime == preselectedTimeKey &&
+        dismissedParsedSignature != parsedPreview.matchedPhrases.joinToString("|")
 
-    val scheduleSummary = remember(dueDate, dueTime, recurrence, recurrenceEndDate, reminderOffset) {
+    val hasSchedule = dueDate != null || dueTime != null || recurrence != RecurrenceRule.NONE || durationMinutes != ScheduleConfig.DEFAULT_DURATION_MINUTES
+
+    val scheduleSummary = remember(dueDate, dueTime, recurrence, recurrenceEndDate, reminderOffset, durationMinutes) {
         buildList {
             dueDate?.let { add(DateUtils.formatFriendlyDate(it)) }
             dueTime?.let { add(DateUtils.formatFriendlyTime(it)) }
+            add(ScheduleConfig.formatDuration(durationMinutes))
             if (recurrence != RecurrenceRule.NONE) {
                 val endLabel = recurrenceEndDate?.let { " until ${DateUtils.formatFriendlyDate(it)}" } ?: ""
                 add("${recurrence.label}$endLabel")
@@ -187,7 +211,7 @@ fun QuickAddSheet(
                     Text(
                         text = "Quick Add",
                         style = MaterialTheme.typography.titleLarge.copy(
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.SemiBold,
                             color = colors.ink
                         )
                     )
@@ -217,6 +241,62 @@ fun QuickAddSheet(
                         .focusRequester(titleFocus)
                         .testTag("quick_add_title_input")
                 )
+
+                if (showNlHint && parsedPreview != null) {
+                    val hintLabel = buildList {
+                        parsedPreview.detectedDateKey?.let { add(DateUtils.formatFriendlyDate(it)) }
+                        parsedPreview.detectedTimeKey?.let { add(DateUtils.formatFriendlyTime(it)) }
+                        parsedPreview.detectedDurationMinutes?.let { add(ScheduleConfig.formatDuration(it)) }
+                    }.joinToString(" · ")
+                    if (hintLabel.isNotBlank()) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = colors.cobalt.copy(alpha = if (colors.isDark) 0.22f else 0.10f),
+                                border = BorderStroke(1.dp, colors.cobalt.copy(alpha = 0.28f)),
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable {
+                                        parsedPreview.detectedDateKey?.let { dueDate = it }
+                                        parsedPreview.detectedTimeKey?.let { dueTime = it }
+                                        parsedPreview.detectedDurationMinutes?.let { durationMinutes = it }
+                                        title = parsedPreview.cleanedTitle.ifBlank { title }
+                                    }
+                                    .testTag("quick_add_nl_apply_chip")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Schedule,
+                                        contentDescription = null,
+                                        tint = colors.cobalt,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Text(
+                                        text = "Use $hintLabel",
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            color = colors.ink,
+                                            fontWeight = FontWeight.Medium,
+                                            fontFeatureSettings = "tnum"
+                                        )
+                                    )
+                                }
+                            }
+                            TextButton(
+                                onClick = { dismissedParsedSignature = parsedPreview.matchedPhrases.joinToString("|") }
+                            ) {
+                                Text("Ignore", color = colors.mutedInk)
+                            }
+                        }
+                    }
+                }
 
                 // 2. Priority
                 Row(
@@ -269,7 +349,7 @@ fun QuickAddSheet(
                                     softWrap = false,
                                     style = MaterialTheme.typography.labelLarge.copy(
                                         color = if (selected && !isNone) colors.ragInk else colors.ink,
-                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
                                     )
                                 )
                             }
@@ -471,13 +551,14 @@ fun QuickAddSheet(
                                 title.trim(),
                                 categoryId,
                                 priority,
-                                description.trim().ifEmpty { null },
+                                description.ifBlank { null },
                                 dueDate,
                                 dueTime,
                                 if (dueTime != null) reminderOffset else null,
                                 emptyList(),
                                 recurrence,
-                                if (recurrence != RecurrenceRule.NONE) recurrenceEndDate else null
+                                if (recurrence != RecurrenceRule.NONE) recurrenceEndDate else null,
+                                durationMinutes
                             )
                             onDismiss()
                         }
@@ -492,7 +573,7 @@ fun QuickAddSheet(
                 ) {
                     Text(
                         text = "Add task",
-                        style = MaterialTheme.typography.titleSmall.copy(color = Color.White, fontWeight = FontWeight.Bold)
+                        style = MaterialTheme.typography.titleSmall.copy(color = Color.White, fontWeight = FontWeight.SemiBold)
                     )
                 }
             }
@@ -503,12 +584,14 @@ fun QuickAddSheet(
         QuickAddScheduleDialog(
             dueDate = dueDate,
             dueTime = dueTime,
+            durationMinutes = durationMinutes,
             recurrence = recurrence,
             recurrenceEndDate = recurrenceEndDate,
             reminderOffset = reminderOffset,
             onDismiss = { showScheduleDialog = false },
             onPickDate = { showDatePicker = true },
             onPickTime = { showTimePicker = true },
+            onSelectDuration = { durationMinutes = it },
             onPickEndDate = { showEndDatePicker = true },
             onClearEndDate = { recurrenceEndDate = null },
             onSelectRecurrence = { rule ->
@@ -612,12 +695,14 @@ fun QuickAddSheet(
 private fun QuickAddScheduleDialog(
     dueDate: String?,
     dueTime: String?,
+    durationMinutes: Int,
     recurrence: RecurrenceRule,
     recurrenceEndDate: String?,
     reminderOffset: Int?,
     onDismiss: () -> Unit,
     onPickDate: () -> Unit,
     onPickTime: () -> Unit,
+    onSelectDuration: (Int) -> Unit,
     onPickEndDate: () -> Unit,
     onClearEndDate: () -> Unit,
     onSelectRecurrence: (RecurrenceRule) -> Unit,
@@ -634,7 +719,7 @@ private fun QuickAddScheduleDialog(
         title = {
             Text(
                 text = "Schedule & Repeat",
-                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold, color = colors.ink)
+                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold, color = colors.ink)
             )
         },
         text = {
@@ -661,6 +746,31 @@ private fun QuickAddScheduleDialog(
                     testTag = "quick_add_time_button",
                     onClick = onPickTime
                 )
+
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = "Duration",
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            color = colors.mutedInk,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        ScheduleConfig.DURATION_PRESETS.forEach { preset ->
+                            SelectablePill(
+                                label = ScheduleConfig.formatDuration(preset),
+                                selected = durationMinutes == preset,
+                                onClick = { onSelectDuration(preset) },
+                                modifier = Modifier.testTag("quick_add_duration_$preset")
+                            )
+                        }
+                    }
+                }
 
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(

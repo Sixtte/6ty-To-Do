@@ -40,9 +40,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.DateUtils
 import com.example.data.JournalEntryEntity
+import com.example.ui.theme.SixtyTheme
 
 /**
- * Frosted midnight modal bottom sheet displaying saved gratitude memories so the main
+ * Theme-matched modal bottom sheet displaying saved gratitude memories so the main
  * Journal screen stays an unobstructed full-screen interactive star sky.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -56,14 +57,31 @@ fun JournalEntriesSheet(
     onDeleteRequest: (JournalEntryEntity) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val colors = SixtyTheme.colors
+    val isDark = colors.isDark
+    val sheetContainer = if (isDark) Color(0xFF0E1328) else colors.canvas
+    val sheetTextPrimary = if (isDark) Color(0xFFF6F8FE) else colors.ink
+    val sheetTextBody = if (isDark) Color(0xFFF3F6FD) else colors.ink
+    val sheetTextSecondary = if (isDark) Color(0xFFE1E6F5) else colors.mutedInk
+    val sheetMuted = if (isDark) Color(0xFFB4BFE0) else colors.mutedInk
+    val badgeBg = if (isDark) Color.White.copy(alpha = 0.08f) else MaterialTheme.colorScheme.surfaceVariant
+    val badgeText = if (isDark) Color(0xFFD1DAF1) else colors.mutedInk
+    val cardBg = if (isDark) Color.White.copy(alpha = 0.06f) else colors.card
+    val cardHighlightBg = if (isDark) Color.White.copy(alpha = 0.11f) else MaterialTheme.colorScheme.surfaceVariant
+    val cardBorder = if (isDark) Color.White.copy(alpha = 0.12f) else colors.pillBorder
+    val emptyCardBg = if (isDark) Color.White.copy(alpha = 0.05f) else colors.card
+    val deleteTint = if (isDark) Color(0xFF9EAAC9) else colors.subtleInk
+    val editTint = if (isDark) Color(0xFFD0D9F0) else colors.mutedInk
+    val scrim = if (isDark) Color.Black.copy(alpha = 0.56f) else Color(0xFF261820).copy(alpha = 0.30f)
+
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = Color(0xFF0E1328),
-        contentColor = Color(0xFFF3F6FD),
-        scrimColor = Color.Black.copy(alpha = 0.56f),
+        containerColor = sheetContainer,
+        contentColor = sheetTextBody,
+        scrimColor = scrim,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         modifier = Modifier.testTag("journal_entries_sheet")
     ) {
@@ -93,18 +111,18 @@ fun JournalEntriesSheet(
                         text = "All Memories",
                         style = MaterialTheme.typography.titleMedium.copy(
                             fontWeight = FontWeight.Bold,
-                            color = Color(0xFFF6F8FE)
+                            color = sheetTextPrimary
                         )
                     )
                 }
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = Color.White.copy(alpha = 0.08f)
+                    color = badgeBg
                 ) {
                     Text(
                         text = "${entries.size} ${if (entries.size == 1) "star" else "stars"}",
                         style = MaterialTheme.typography.labelSmall.copy(
-                            color = Color(0xFFD1DAF1),
+                            color = badgeText,
                             fontWeight = FontWeight.SemiBold,
                             fontFeatureSettings = "tnum"
                         ),
@@ -116,13 +134,13 @@ fun JournalEntriesSheet(
             if (entries.isEmpty()) {
                 Surface(
                     shape = RoundedCornerShape(20.dp),
-                    color = Color.White.copy(alpha = 0.05f),
-                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)),
+                    color = emptyCardBg,
+                    border = BorderStroke(1.dp, cardBorder),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
                         text = "Your galaxy is quiet for now.\nWrite today's two thankful notes to light the first star.",
-                        style = MaterialTheme.typography.bodyMedium.copy(color = Color(0xFFB4BFE0)),
+                        style = MaterialTheme.typography.bodyMedium.copy(color = sheetMuted),
                         textAlign = TextAlign.Center,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -150,10 +168,10 @@ fun JournalEntriesSheet(
 
                         Surface(
                             shape = RoundedCornerShape(18.dp),
-                            color = Color.White.copy(alpha = if (isHighlighted) 0.11f else 0.06f),
+                            color = if (isHighlighted) cardHighlightBg else cardBg,
                             border = BorderStroke(
                                 width = 1.dp,
-                                color = if (isHighlighted) entryTint.copy(alpha = 0.8f) else Color.White.copy(alpha = 0.12f)
+                                color = if (isHighlighted) entryTint.copy(alpha = 0.8f) else cardBorder
                             ),
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -188,7 +206,7 @@ fun JournalEntriesSheet(
                                         if (entryMood != null) {
                                             Surface(
                                                 shape = RoundedCornerShape(10.dp),
-                                                color = entryTint.copy(alpha = 0.22f)
+                                                color = entryTint.copy(alpha = if (isDark) 0.22f else 0.14f)
                                             ) {
                                                 Row(
                                                     modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
@@ -204,7 +222,7 @@ fun JournalEntriesSheet(
                                                     Text(
                                                         text = entryMood.label,
                                                         style = MaterialTheme.typography.labelSmall.copy(
-                                                            color = Color(0xFFF3F6FD),
+                                                            color = sheetTextBody,
                                                             fontWeight = FontWeight.Medium
                                                         )
                                                     )
@@ -215,7 +233,7 @@ fun JournalEntriesSheet(
                                     if (entry.itemOne.isNotBlank()) {
                                         Text(
                                             text = "01 · ${entry.itemOne}",
-                                            style = MaterialTheme.typography.bodyMedium.copy(color = Color(0xFFF3F6FD)),
+                                            style = MaterialTheme.typography.bodyMedium.copy(color = sheetTextBody),
                                             maxLines = 2,
                                             overflow = TextOverflow.Ellipsis
                                         )
@@ -223,7 +241,7 @@ fun JournalEntriesSheet(
                                     if (entry.itemTwo.isNotBlank()) {
                                         Text(
                                             text = "02 · ${entry.itemTwo}",
-                                            style = MaterialTheme.typography.bodyMedium.copy(color = Color(0xFFE1E6F5)),
+                                            style = MaterialTheme.typography.bodyMedium.copy(color = sheetTextSecondary),
                                             maxLines = 2,
                                             overflow = TextOverflow.Ellipsis
                                         )
@@ -237,14 +255,14 @@ fun JournalEntriesSheet(
                                         Icon(
                                             imageVector = Icons.Rounded.DeleteOutline,
                                             contentDescription = "Delete $dateLabel entry",
-                                            tint = Color(0xFF9EAAC9),
+                                            tint = deleteTint,
                                             modifier = Modifier.size(18.dp)
                                         )
                                     }
                                     Icon(
                                         imageVector = Icons.Rounded.Edit,
                                         contentDescription = "Edit $dateLabel entry",
-                                        tint = Color(0xFFD0D9F0),
+                                        tint = editTint,
                                         modifier = Modifier
                                             .padding(end = 10.dp)
                                             .size(18.dp)
