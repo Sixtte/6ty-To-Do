@@ -1,10 +1,13 @@
 package com.example.ui.screens
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -89,6 +92,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -132,7 +137,6 @@ import com.example.scheduling.ScheduleConfig
 import com.example.ui.HomeUiState
 import com.example.ui.QuickFilter
 import com.example.ui.components.DirectionalTextWipe
-import com.example.ui.components.HomeQuickAddBar
 import com.example.ui.components.PastelTaskRow
 import com.example.ui.components.ReorderCategoriesBottomSheet
 import com.example.ui.components.CalmGlassSurface
@@ -268,6 +272,14 @@ fun HomeScreen(
     var showReorderCategoriesSheet by remember { mutableStateOf(false) }
     var scrollToBoardCategoryRequest by remember { mutableStateOf<Pair<String, Int>?>(null) }
     var scrollNonce by remember { mutableIntStateOf(0) }
+    var isSearchExpanded by remember { mutableStateOf(state.searchQuery.isNotBlank()) }
+    val searchFocusRequester = remember { FocusRequester() }
+
+    LaunchedEffect(state.searchQuery) {
+        if (state.searchQuery.isNotBlank()) {
+            isSearchExpanded = true
+        }
+    }
 
     val activeLayout = state.preferences.taskViewLayout
     val activeGrouping = state.preferences.taskGrouping
@@ -705,17 +717,73 @@ fun HomeScreen(
                 }
             }
 
-            DirectionalTextWipe(
-                key = "home_headline",
-                reduceMotion = reduceMotion,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Text(
-                    text = "Today's Planning",
-                    style = MaterialTheme.typography.headlineMedium.copy(
-                        fontWeight = FontWeight.SemiBold,
-                        color = colors.ink
+                DirectionalTextWipe(
+                    key = "home_headline",
+                    reduceMotion = reduceMotion,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(
+                        text = "Today's Planning",
+                        style = MaterialTheme.typography.headlineMedium.copy(
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.ink
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                CalmGlassSurface(shape = CircleShape) {
+                    IconButton(
+                        onClick = {
+                            if (isSearchExpanded) {
+                                onSearchChange("")
+                                isSearchExpanded = false
+                            } else {
+                                isSearchExpanded = true
+                            }
+                        },
+                        modifier = Modifier.testTag("home_search_toggle_button")
+                    ) {
+                        Icon(
+                            imageVector = if (isSearchExpanded) Icons.Rounded.Close else Icons.Rounded.Search,
+                            contentDescription = if (isSearchExpanded) "Close search" else "Search tasks",
+                            tint = if (isSearchExpanded || state.searchQuery.isNotBlank()) colors.cobalt else colors.ink,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+            }
+
+            AnimatedVisibility(
+                visible = isSearchExpanded,
+                enter = if (reduceMotion) {
+                    fadeIn(tween(1))
+                } else {
+                    expandVertically(tween(200), expandFrom = Alignment.Top) + fadeIn(tween(180))
+                },
+                exit = if (reduceMotion) {
+                    fadeOut(tween(1))
+                } else {
+                    shrinkVertically(tween(180), shrinkTowards = Alignment.Top) + fadeOut(tween(140))
+                }
+            ) {
+                LaunchedEffect(Unit) {
+                    delay(120)
+                    runCatching { searchFocusRequester.requestFocus() }
+                }
+                SearchPillBar(
+                    query = state.searchQuery,
+                    onQueryChange = onSearchChange,
+                    focusRequester = searchFocusRequester,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)
                 )
             }
 
@@ -732,75 +800,57 @@ fun HomeScreen(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            SearchPillBar(
-                query = state.searchQuery,
-                onQueryChange = onSearchChange,
-                modifier = Modifier.padding(horizontal = 20.dp)
-            )
-
-            Spacer(modifier = Modifier.height(12.dp))
-
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp),
+                    .padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    QuickFilterTile(
-                        label = "All",
-                        active = state.activeFilter == QuickFilter.All,
-                        dotColor = null,
-                        testTag = "filter_all",
-                        onClick = { onFilterChange(QuickFilter.All) }
-                    )
-                    QuickFilterTile(
-                        label = "High",
-                        active = state.activeFilter == QuickFilter.ByPriority(Priority.RED),
-                        dotColor = colors.ragRedDot,
-                        testTag = "filter_high",
-                        onClick = { onFilterChange(QuickFilter.ByPriority(Priority.RED)) }
-                    )
-                    QuickFilterTile(
-                        label = "Medium",
-                        active = state.activeFilter == QuickFilter.ByPriority(Priority.AMBER),
-                        dotColor = colors.ragAmberDot,
-                        testTag = "filter_medium",
-                        onClick = { onFilterChange(QuickFilter.ByPriority(Priority.AMBER)) }
-                    )
-                    QuickFilterTile(
-                        label = "Low",
-                        active = state.activeFilter == QuickFilter.ByPriority(Priority.GREEN),
-                        dotColor = colors.ragGreenDot,
-                        testTag = "filter_low",
-                        onClick = { onFilterChange(QuickFilter.ByPriority(Priority.GREEN)) }
-                    )
-                    QuickFilterTile(
-                        label = "None",
-                        active = state.activeFilter == QuickFilter.ByPriority(Priority.NONE),
-                        dotColor = null,
-                        testTag = "filter_none",
-                        onClick = { onFilterChange(QuickFilter.ByPriority(Priority.NONE)) }
-                    )
-                }
+                QuickFilterTile(
+                    label = "All",
+                    active = state.activeFilter == QuickFilter.All,
+                    dotColor = null,
+                    testTag = "filter_all",
+                    modifier = Modifier.weight(1f),
+                    onClick = { onFilterChange(QuickFilter.All) }
+                )
+                QuickFilterTile(
+                    label = "High",
+                    active = state.activeFilter == QuickFilter.ByPriority(Priority.RED),
+                    dotColor = colors.ragRedDot,
+                    testTag = "filter_high",
+                    modifier = Modifier.weight(1.06f),
+                    onClick = { onFilterChange(QuickFilter.ByPriority(Priority.RED)) }
+                )
+                QuickFilterTile(
+                    label = "Med",
+                    active = state.activeFilter == QuickFilter.ByPriority(Priority.AMBER),
+                    dotColor = colors.ragAmberDot,
+                    testTag = "filter_medium",
+                    modifier = Modifier.weight(1.06f),
+                    onClick = { onFilterChange(QuickFilter.ByPriority(Priority.AMBER)) }
+                )
+                QuickFilterTile(
+                    label = "Low",
+                    active = state.activeFilter == QuickFilter.ByPriority(Priority.GREEN),
+                    dotColor = colors.ragGreenDot,
+                    testTag = "filter_low",
+                    modifier = Modifier.weight(1.02f),
+                    onClick = { onFilterChange(QuickFilter.ByPriority(Priority.GREEN)) }
+                )
+                QuickFilterTile(
+                    label = "None",
+                    active = state.activeFilter == QuickFilter.ByPriority(Priority.NONE),
+                    dotColor = null,
+                    testTag = "filter_none",
+                    modifier = Modifier.weight(1.02f),
+                    onClick = { onFilterChange(QuickFilter.ByPriority(Priority.NONE)) }
+                )
                 DisplayTriggerPill(
                     onClick = { showDisplaySheet = true }
                 )
             }
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            HomeQuickAddBar(
-                onSubmitTask = onQuickAddInline,
-                modifier = Modifier.padding(horizontal = 20.dp)
-            )
 
             Spacer(modifier = Modifier.height(10.dp))
 
@@ -1582,6 +1632,7 @@ fun HomeScreen(
 private fun SearchPillBar(
     query: String,
     onQueryChange: (String) -> Unit,
+    focusRequester: FocusRequester,
     modifier: Modifier = Modifier
 ) {
     val colors = SixtyTheme.colors
@@ -1623,6 +1674,7 @@ private fun SearchPillBar(
                     cursorBrush = SolidColor(colors.cobalt),
                     modifier = Modifier
                         .fillMaxWidth()
+                        .focusRequester(focusRequester)
                         .testTag("home_search_input")
                 )
             }
@@ -1649,16 +1701,17 @@ private fun QuickFilterTile(
     active: Boolean,
     dotColor: Color?,
     testTag: String,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val colors = SixtyTheme.colors
     val bg by animateColorAsState(if (active) colors.cobalt else colors.card, tween(180), label = "filterBg")
     val fg by animateColorAsState(if (active) Color.White else colors.ink, tween(180), label = "filterFg")
 
     Surface(
-        modifier = Modifier
+        modifier = modifier
             .minimumInteractiveComponentSize()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(14.dp))
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = ripple(bounded = true, color = colors.cobalt),
@@ -1666,31 +1719,37 @@ private fun QuickFilterTile(
                 onClick = onClick
             )
             .testTag(testTag),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(14.dp),
         color = bg,
         border = if (active) null else BorderStroke(1.dp, colors.pillBorder),
         shadowElevation = 0.dp
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
         ) {
             if (dotColor != null) {
                 Box(
                     modifier = Modifier
-                        .size(8.dp)
+                        .size(6.dp)
                         .clip(CircleShape)
                         .background(if (active) Color.White else dotColor)
                 )
-                Spacer(modifier = Modifier.width(6.dp))
+                Spacer(modifier = Modifier.width(3.dp))
             }
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelLarge.copy(
+                style = MaterialTheme.typography.labelMedium.copy(
                     color = fg,
+                    fontSize = 11.5.sp,
                     fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium
                 ),
-                maxLines = 1
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Clip
             )
         }
     }

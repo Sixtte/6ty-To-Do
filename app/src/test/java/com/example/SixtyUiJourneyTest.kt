@@ -10,6 +10,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.longClick
@@ -228,6 +229,7 @@ class SixtyUiJourneyTest {
         composeTestRule.onNodeWithTag("filter_high").assertIsDisplayed()
         composeTestRule.onNodeWithTag("filter_medium").assertIsDisplayed()
         composeTestRule.onNodeWithTag("filter_low").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("filter_none").assertIsDisplayed()
         composeTestRule.onNodeWithTag("filter_cat_c1").assertDoesNotExist()
         composeTestRule.onNodeWithTag("filter_cat_c2").assertDoesNotExist()
 
@@ -238,8 +240,10 @@ class SixtyUiJourneyTest {
         composeTestRule.onNodeWithTag("task_row_t2").assertDoesNotExist()
         composeTestRule.onNodeWithTag("task_row_t3").assertDoesNotExist()
 
-        // Reset to All and search by sub-task text "KPIs"
+        // Reset to All, expand search from header button, and search by sub-task text "KPIs"
         composeTestRule.onNodeWithTag("filter_all").performClick()
+        composeTestRule.onNodeWithTag("home_search_toggle_button").performClick()
+        composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("home_search_input").performTextInput("KPIs")
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("task_row_t1").assertIsDisplayed()
@@ -328,14 +332,18 @@ class SixtyUiJourneyTest {
         composeTestRule.onNodeWithTag("calendar_ribbon_2026-12-22", useUnmergedTree = true).assertDoesNotExist()
 
         // Both dates appear chronologically from soonest onwards
+        val scroller = composeTestRule.onNode(hasScrollToNodeAction())
+        scroller.performScrollToNode(hasTestTag("calendar_group_header_2026-12-21"))
         val firstHeader = composeTestRule.onNodeWithTag("calendar_group_header_2026-12-20")
         val secondHeader = composeTestRule.onNodeWithTag("calendar_group_header_2026-12-21")
         firstHeader.assertIsDisplayed()
         secondHeader.assertIsDisplayed()
         assertTrue(firstHeader.getUnclippedBoundsInRoot().top < secondHeader.getUnclippedBoundsInRoot().top)
         composeTestRule.onNodeWithTag("task_row_t1").assertIsDisplayed()
+        scroller.performScrollToNode(hasTestTag("task_row_t3"))
         composeTestRule.onNodeWithTag("task_row_t3").assertIsDisplayed()
 
+        scroller.performScrollToNode(hasTestTag("calendar_next_month"))
         composeTestRule.onNodeWithTag("calendar_next_month").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithText("Jan 2027").assertIsDisplayed()
@@ -1289,8 +1297,8 @@ class SixtyUiJourneyTest {
         composeTestRule.onNodeWithTag("task_priority_badge_tnone", useUnmergedTree = true).assertDoesNotExist()
         composeTestRule.onNodeWithTag("task_priority_badge_thigh", useUnmergedTree = true).assertIsDisplayed()
 
-        // Filter bar includes None chip
-        composeTestRule.onNodeWithTag("filter_none").performScrollTo().assertIsDisplayed().performClick()
+        // Filter bar includes None chip directly without scrolling
+        composeTestRule.onNodeWithTag("filter_none").assertIsDisplayed().performClick()
         assertEquals(QuickFilter.ByPriority(Priority.NONE), selectedFilter)
 
         // Quick Add defaults new tasks to Priority.NONE
@@ -1931,5 +1939,121 @@ class SixtyUiJourneyTest {
             .assertIsDisplayed()
             .performClick()
         assertEquals("rec_rent", openedTaskId)
+    }
+
+    @Test
+    @Config(sdk = [36], qualifiers = "w360dp-h780dp-xxhdpi")
+    fun homeScreen_compactWidthShowsAllPriorityFiltersWithoutScrolling() {
+        composeTestRule.setContent {
+            SixtyTheme(darkTheme = false) {
+                HomeScreen(
+                    state = HomeUiState(categories = sampleCategories, activeTasks = sampleTasks, isLoaded = true),
+                    onSearchChange = {},
+                    onFilterChange = {},
+                    onTaskClick = {},
+                    onTaskCompleteToggle = {},
+                    onCreateCategory = {},
+                    onOpenQuickAdd = {},
+                    onOpenReminders = {},
+                    onToggleDarkMode = {},
+                    onCommitTaskOrder = { _, _ -> },
+                    onMoveTaskToCategory = { _, _, _ -> },
+                    onMoveTaskUpDown = { _, _, _, _ -> },
+                    onReorderCategories = {},
+                    onMoveCategoryUpDown = { _, _, _ -> }
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        val allRight = composeTestRule.onNodeWithTag("filter_all").assertIsDisplayed().getUnclippedBoundsInRoot().right
+        val highBounds = composeTestRule.onNodeWithTag("filter_high").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val medBounds = composeTestRule.onNodeWithTag("filter_medium").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val lowBounds = composeTestRule.onNodeWithTag("filter_low").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val noneBounds = composeTestRule.onNodeWithTag("filter_none").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val displayLeft = composeTestRule.onNodeWithTag("home_display_button").assertIsDisplayed().getUnclippedBoundsInRoot().left
+
+        assertTrue("Expected All before High", allRight <= highBounds.left)
+        assertTrue("Expected High before Med", highBounds.right <= medBounds.left)
+        assertTrue("Expected Med before Low", medBounds.right <= lowBounds.left)
+        assertTrue("Expected Low before None", lowBounds.right <= noneBounds.left)
+        assertTrue("Expected None before Display button", noneBounds.right <= displayLeft)
+    }
+
+    @Test
+    fun calendarScreen_dayHourlyGridAllowsTappingOpenHourSlot() {
+        var tappedDate: String? = null
+        var tappedTime: String? = null
+        var tappedDuration: Int? = null
+
+        composeTestRule.setContent {
+            SixtyTheme(darkTheme = false) {
+                CalendarScreen(
+                    state = HomeUiState(categories = sampleCategories, activeTasks = sampleTasks, isLoaded = true),
+                    selectedDateKey = "2026-12-22",
+                    onSelectDate = {},
+                    onBack = {},
+                    onTaskClick = {},
+                    onTaskCompleteToggle = {},
+                    onAddTaskForDate = {},
+                    onCommitTaskOrder = { _, _ -> },
+                    onAddTaskInSlot = { dateKey, timeKey, duration ->
+                        tappedDate = dateKey
+                        tappedTime = timeKey
+                        tappedDuration = duration
+                    }
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("calendar_mode_day").assertIsDisplayed().performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("day_schedule_timeline").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("timeline_hour_slot_9").performScrollTo().assertIsDisplayed().performClick()
+        assertEquals("2026-12-22", tappedDate)
+        assertEquals("09:00", tappedTime)
+        assertEquals(30, tappedDuration)
+    }
+
+    @Test
+    fun quickAddSheet_parsesNaturalLanguageAndSupportsAmPmFlip() {
+        var savedTitle: String? = null
+        var savedTime: String? = null
+        var savedDuration: Int? = null
+
+        composeTestRule.setContent {
+            SixtyTheme(darkTheme = false) {
+                QuickAddSheet(
+                    categories = sampleCategories,
+                    preferences = AppPreferences(),
+                    preselectedCategoryId = null,
+                    preselectedDateKey = null,
+                    onDismiss = {},
+                    onCreateCategoryInline = { _, _ -> },
+                    onCreateTask = { title, _, _, _, _, dueTime, _, _, _, _, duration ->
+                        savedTitle = title
+                        savedTime = dueTime
+                        savedDuration = duration
+                    },
+                    onRequestNotificationPermission = {}
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("quick_add_title_input").performTextInput("Gym tomorrow at 7 for 45m")
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("quick_add_nl_chip").assertIsDisplayed().performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("quick_add_chip_popover").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("quick_add_flip_ampm").assertIsDisplayed().performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("quick_add_save_button").performClick()
+        composeTestRule.waitForIdle()
+
+        assertEquals("Gym", savedTitle)
+        assertEquals("19:00", savedTime)
+        assertEquals(45, savedDuration)
     }
 }

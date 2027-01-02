@@ -15,20 +15,22 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -56,7 +58,6 @@ import com.example.data.Priority
 import com.example.data.TaskEntity
 import com.example.data.TaskWithSubTasks
 import com.example.scheduling.DayScheduleItem
-import com.example.scheduling.FreeGap
 import com.example.scheduling.ParsedTaskInput
 import com.example.scheduling.ScheduleConfig
 import com.example.scheduling.ScheduleEngine
@@ -66,35 +67,8 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
 
-private sealed interface TimelineRow {
-    val key: String
-    val sortMinute: Int
-
-    data class EarlierTodayRow(val endMinute: Int) : TimelineRow {
-        override val key: String = "earlier_today"
-        override val sortMinute: Int = -1
-    }
-
-    data class NowIndicatorRow(val minute: Int) : TimelineRow {
-        override val key: String = "now_indicator"
-        override val sortMinute: Int = minute
-    }
-
-    data class TaskBlockRow(val item: DayScheduleItem.TaskItem) : TimelineRow {
-        override val key: String = item.id
-        override val sortMinute: Int = item.startMinute
-    }
-
-    data class FixedBlockRow(val item: DayScheduleItem.FixedEventItem) : TimelineRow {
-        override val key: String = item.id
-        override val sortMinute: Int = item.startMinute
-    }
-
-    data class FreeGapRow(val gap: FreeGap) : TimelineRow {
-        override val key: String = "gap_${gap.dateKey}_${gap.startMinute}_${gap.endMinute}"
-        override val sortMinute: Int = gap.startMinute
-    }
-}
+private const val GRID_START_HOUR = 6
+private const val GRID_END_HOUR = 23
 
 @Composable
 fun DayScheduleTimeline(
@@ -116,6 +90,7 @@ fun DayScheduleTimeline(
     val isToday = selectedDateKey == todayKey
     val nowCalendar = remember { Calendar.getInstance() }
     val nowMinutes = nowCalendar.get(Calendar.HOUR_OF_DAY) * 60 + nowCalendar.get(Calendar.MINUTE)
+    val nowHour = nowCalendar.get(Calendar.HOUR_OF_DAY)
     val categoryById = remember(categories) { categories.associateBy { it.id } }
 
     val weekDays = remember(selectedDateKey) { ScheduleEngine.weekDaysForDate(selectedDateKey) }
@@ -139,44 +114,31 @@ fun DayScheduleTimeline(
         )
     }
 
-    val timelineRows = remember(snapshot, isToday, nowMinutes) {
-        val rows = mutableListOf<TimelineRow>()
-        if (isToday && nowMinutes > snapshot.windowStartMinute) {
-            rows.add(TimelineRow.EarlierTodayRow(nowMinutes.coerceAtMost(snapshot.windowEndMinute)))
+    val hours = remember { (GRID_START_HOUR..GRID_END_HOUR).toList() }
+    val earlyItems = remember(snapshot) {
+        snapshot.timedItems.filter { it.startMinute < GRID_START_HOUR * 60 }
+    }
+    val itemsByHour = remember(snapshot) {
+        hours.associateWith { hour ->
+            val startMin = hour * 60
+            val endMin = (hour + 1) * 60
+            snapshot.timedItems.filter { it.startMinute in startMin until endMin }
         }
-        snapshot.timedItems.forEach { item ->
-            when (item) {
-                is DayScheduleItem.TaskItem -> rows.add(TimelineRow.TaskBlockRow(item))
-                is DayScheduleItem.FixedEventItem -> rows.add(TimelineRow.FixedBlockRow(item))
-            }
-        }
-        snapshot.freeGaps.forEach { gap ->
-            rows.add(TimelineRow.FreeGapRow(gap))
-        }
-        if (isToday) {
-            rows.add(TimelineRow.NowIndicatorRow(nowMinutes))
-        }
-        rows.sortedWith(
-            compareBy<TimelineRow> { it.sortMinute }
-                .thenBy {
-                    when (it) {
-                        is TimelineRow.EarlierTodayRow -> 0
-                        is TimelineRow.NowIndicatorRow -> 1
-                        is TimelineRow.FixedBlockRow -> 2
-                        is TimelineRow.TaskBlockRow -> 3
-                        is TimelineRow.FreeGapRow -> 4
-                    }
-                }
-        )
     }
 
     val listState = rememberLazyListState()
+    val headerItemsCount = remember(snapshot.allDayFixedEvents, snapshot.untimedTasks, earlyItems) {
+        var count = 0
+        if (snapshot.allDayFixedEvents.isNotEmpty()) count++
+        if (snapshot.untimedTasks.isNotEmpty()) count++
+        if (earlyItems.isNotEmpty()) count++
+        count
+    }
+
     LaunchedEffect(selectedDateKey, isToday) {
-        if (isToday) {
-            val nowIdx = timelineRows.indexOfFirst { it is TimelineRow.NowIndicatorRow }
-            if (nowIdx > 1) {
-                listState.scrollToItem((nowIdx - 1).coerceAtLeast(0))
-            }
+        if (isToday && nowHour in GRID_START_HOUR..GRID_END_HOUR) {
+            val targetIdx = headerItemsCount + (nowHour - GRID_START_HOUR - 1).coerceAtLeast(0)
+            listState.scrollToItem(targetIdx)
         }
     }
 
@@ -190,7 +152,7 @@ fun DayScheduleTimeline(
         modifier = modifier
             .fillMaxWidth()
             .testTag("day_schedule_timeline"),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         // Compact 7-day horizontal date picker strip (Mon-Sun)
         Surface(
@@ -201,102 +163,99 @@ fun DayScheduleTimeline(
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp)
         ) {
-            Column(
-                modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 6.dp, horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                IconButton(
+                    onClick = { onSelectDate(DateUtils.plusDaysKey(selectedDateKey, -7)) },
+                    modifier = Modifier.testTag("day_strip_prev_week")
                 ) {
-                    IconButton(
-                        onClick = { onSelectDate(DateUtils.plusDaysKey(selectedDateKey, -7)) },
-                        modifier = Modifier.testTag("day_strip_prev_week")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.ChevronLeft,
-                            contentDescription = "Previous week",
-                            tint = colors.mutedInk
-                        )
-                    }
-                    Row(
-                        modifier = Modifier.weight(1f),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        val dayLetterFmt = remember { SimpleDateFormat("EEE", Locale.getDefault()) }
-                        weekDays.forEach { dayKey ->
-                            val cal = DateUtils.parseDateKey(dayKey)
-                            val dowLabel = cal?.let { dayLetterFmt.format(it.time).take(1) } ?: "•"
-                            val dayNum = cal?.get(Calendar.DAY_OF_MONTH)?.toString() ?: ""
-                            val isSelected = dayKey == selectedDateKey
-                            val isDayToday = dayKey == todayKey
-                            val hasItems = dayKey in dayBusyDates
+                    Icon(
+                        imageVector = Icons.Rounded.ChevronLeft,
+                        contentDescription = "Previous week",
+                        tint = colors.mutedInk
+                    )
+                }
+                Row(
+                    modifier = Modifier.weight(1f),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val dayLetterFmt = remember { SimpleDateFormat("EEE", Locale.getDefault()) }
+                    weekDays.forEach { dayKey ->
+                        val cal = DateUtils.parseDateKey(dayKey)
+                        val dowLabel = cal?.let { dayLetterFmt.format(it.time).take(1) } ?: "•"
+                        val dayNum = cal?.get(Calendar.DAY_OF_MONTH)?.toString() ?: ""
+                        val isSelected = dayKey == selectedDateKey
+                        val isDayToday = dayKey == todayKey
+                        val hasItems = dayKey in dayBusyDates
 
-                            Column(
+                        Column(
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(
+                                    when {
+                                        isSelected -> colors.cobalt
+                                        isDayToday -> colors.cobalt.copy(alpha = 0.10f)
+                                        else -> Color.Transparent
+                                    }
+                                )
+                                .clickable { onSelectDate(dayKey) }
+                                .padding(horizontal = 6.dp, vertical = 6.dp)
+                                .testTag("day_strip_$dayKey"),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = dowLabel,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    color = if (isSelected) Color.White.copy(alpha = 0.85f) else colors.mutedInk
+                                ),
+                                maxLines = 1
+                            )
+                            Text(
+                                text = dayNum,
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    color = if (isSelected) Color.White else if (isDayToday) colors.cobalt else colors.ink,
+                                    fontWeight = if (isSelected || isDayToday) FontWeight.SemiBold else FontWeight.Medium,
+                                    fontFeatureSettings = "tnum"
+                                ),
+                                maxLines = 1
+                            )
+                            Box(
                                 modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .clip(RoundedCornerShape(12.dp))
+                                    .size(4.dp)
+                                    .clip(CircleShape)
                                     .background(
                                         when {
-                                            isSelected -> colors.cobalt
-                                            isDayToday -> colors.cobalt.copy(alpha = 0.10f)
-                                            else -> Color.Transparent
+                                            !hasItems -> Color.Transparent
+                                            isSelected -> Color.White.copy(alpha = 0.85f)
+                                            else -> colors.cobalt.copy(alpha = 0.6f)
                                         }
                                     )
-                                    .clickable { onSelectDate(dayKey) }
-                                    .padding(horizontal = 6.dp, vertical = 6.dp)
-                                    .testTag("day_strip_$dayKey"),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(2.dp)
-                            ) {
-                                Text(
-                                    text = dowLabel,
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        color = if (isSelected) Color.White.copy(alpha = 0.85f) else colors.mutedInk
-                                    ),
-                                    maxLines = 1
-                                )
-                                Text(
-                                    text = dayNum,
-                                    style = MaterialTheme.typography.labelLarge.copy(
-                                        color = if (isSelected) Color.White else if (isDayToday) colors.cobalt else colors.ink,
-                                        fontWeight = if (isSelected || isDayToday) FontWeight.SemiBold else FontWeight.Medium,
-                                        fontFeatureSettings = "tnum"
-                                    ),
-                                    maxLines = 1
-                                )
-                                Box(
-                                    modifier = Modifier
-                                        .size(4.dp)
-                                        .clip(CircleShape)
-                                        .background(
-                                            when {
-                                                !hasItems -> Color.Transparent
-                                                isSelected -> Color.White.copy(alpha = 0.85f)
-                                                else -> colors.cobalt.copy(alpha = 0.6f)
-                                            }
-                                        )
-                                )
-                            }
+                            )
                         }
                     }
-                    IconButton(
-                        onClick = { onSelectDate(DateUtils.plusDaysKey(selectedDateKey, 7)) },
-                        modifier = Modifier.testTag("day_strip_next_week")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.ChevronRight,
-                            contentDescription = "Next week",
-                            tint = colors.mutedInk
-                        )
-                    }
+                }
+                IconButton(
+                    onClick = { onSelectDate(DateUtils.plusDaysKey(selectedDateKey, 7)) },
+                    modifier = Modifier.testTag("day_strip_next_week")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.ChevronRight,
+                        contentDescription = "Next week",
+                        tint = colors.mutedInk
+                    )
                 }
             }
         }
 
-        // Remaining counter & window summary
+        // Remaining counter & tap hint
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -314,26 +273,29 @@ fun DayScheduleTimeline(
                 modifier = Modifier.testTag("day_remaining_counter")
             )
             Text(
-                text = "${formatMinute(snapshot.windowStartMinute, use24Hour)}–${formatMinute(snapshot.windowEndMinute, use24Hour)}",
+                text = "Tap any hour to add",
                 style = MaterialTheme.typography.labelSmall.copy(
-                    color = colors.mutedInk,
-                    fontFeatureSettings = "tnum"
+                    color = colors.mutedInk
                 )
             )
         }
 
+        // Scrollable 6:00 AM – 11:00 PM hourly grid
         LazyColumn(
             state = listState,
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 104.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(0.dp)
         ) {
             // All-day Fixed Google Calendar events
             if (snapshot.allDayFixedEvents.isNotEmpty()) {
                 item(key = "all_day_fixed") {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Column(
+                        modifier = Modifier.padding(bottom = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
                         Text(
                             text = "All day",
                             style = MaterialTheme.typography.labelMedium.copy(color = colors.mutedInk),
@@ -361,7 +323,9 @@ fun DayScheduleTimeline(
                         shape = RoundedCornerShape(16.dp),
                         color = colors.card,
                         border = BorderStroke(1.dp, colors.pillBorder),
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 10.dp)
                     ) {
                         Column(
                             modifier = Modifier.padding(12.dp),
@@ -428,45 +392,88 @@ fun DayScheduleTimeline(
                 }
             }
 
-            // Hourly timeline rows
-            timelineRows.forEach { row ->
-                item(key = row.key) {
-                    when (row) {
-                        is TimelineRow.EarlierTodayRow -> {
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = colors.mutedFillFor(Priority.NONE).copy(alpha = 0.65f),
-                                border = BorderStroke(1.dp, colors.divider),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Text(
-                                        text = "Earlier today",
-                                        style = MaterialTheme.typography.labelMedium.copy(
-                                            color = colors.subtleInk,
-                                            fontWeight = FontWeight.Medium
-                                        )
-                                    )
-                                    Text(
-                                        text = "${formatMinute(snapshot.windowStartMinute, use24Hour)}–${formatMinute(row.endMinute, use24Hour)}",
-                                        style = MaterialTheme.typography.labelSmall.copy(
-                                            color = colors.subtleInk,
-                                            fontFeatureSettings = "tnum"
-                                        )
-                                    )
-                                }
+            // Early items before 6:00 AM (if any exist so nothing is hidden)
+            if (earlyItems.isNotEmpty()) {
+                item(key = "before_6am") {
+                    Column(
+                        modifier = Modifier.padding(bottom = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = "Before ${formatHourLabel(GRID_START_HOUR, use24Hour)}",
+                            style = MaterialTheme.typography.labelMedium.copy(color = colors.mutedInk),
+                            modifier = Modifier.padding(horizontal = 4.dp)
+                        )
+                        earlyItems.forEach { item ->
+                            when (item) {
+                                is DayScheduleItem.TaskItem -> TaskBlockCard(
+                                    item = item,
+                                    category = item.task.categoryId?.let { categoryById[it] },
+                                    use24Hour = use24Hour,
+                                    onTaskClick = onTaskClick
+                                )
+                                is DayScheduleItem.FixedEventItem -> FixedEventBlockCard(
+                                    item = item,
+                                    use24Hour = use24Hour,
+                                    onOpenLink = { url ->
+                                        runCatching {
+                                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                                        }
+                                    }
+                                )
                             }
                         }
+                    }
+                }
+            }
 
-                        is TimelineRow.NowIndicatorRow -> {
+            // Full hourly rows 6:00 AM to 11:00 PM
+            items(items = hours, key = { hour -> "hour_$hour" }) { hour ->
+                val slotStart = hour * 60
+                val slotEnd = (hour + 1) * 60
+                val slotItems = itemsByHour[hour].orEmpty()
+                val showNowLine = isToday && nowMinutes in slotStart until slotEnd
+                val isCurrentHour = isToday && nowHour == hour
+                val isPastHour = isToday && slotEnd <= nowMinutes
+                val timeKey = DateUtils.formatTimeKey(hour, 0)
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 60.dp),
+                    verticalAlignment = Alignment.Top
+                ) {
+                    // Hour label column
+                    Text(
+                        text = formatHourLabel(hour, use24Hour),
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            color = when {
+                                isCurrentHour -> colors.cobalt
+                                isPastHour -> colors.subtleInk
+                                else -> colors.mutedInk
+                            },
+                            fontWeight = if (isCurrentHour) FontWeight.SemiBold else FontWeight.Medium,
+                            fontFeatureSettings = "tnum"
+                        ),
+                        modifier = Modifier
+                            .width(56.dp)
+                            .padding(top = 2.dp, end = 6.dp)
+                    )
+
+                    // Right column: rule + live indicator + scheduled items + tappable empty slot
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        HorizontalDivider(
+                            color = colors.divider,
+                            thickness = 1.dp
+                        )
+
+                        if (showNowLine) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(vertical = 4.dp)
                                     .testTag("day_now_indicator"),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -476,7 +483,7 @@ fun DayScheduleTimeline(
                                     color = colors.cobalt
                                 ) {
                                     Text(
-                                        text = formatMinute(row.minute, use24Hour),
+                                        text = formatMinute(nowMinutes, use24Hour),
                                         style = MaterialTheme.typography.labelSmall.copy(
                                             color = Color.White,
                                             fontWeight = FontWeight.SemiBold,
@@ -493,158 +500,157 @@ fun DayScheduleTimeline(
                             }
                         }
 
-                        is TimelineRow.TaskBlockRow -> {
-                            val task = row.item.task
-                            val category = task.categoryId?.let { categoryById[it] }
-                            val catColor = parseCategoryColor(category?.colorHex, colors.cobalt)
-                            val fillColor = colors.fillFor(task.priorityEnum)
-                            val borderColor = if (task.priorityEnum == Priority.NONE) {
-                                catColor.copy(alpha = 0.35f)
-                            } else {
-                                colors.borderFor(task.priorityEnum)
-                            }
-                            val textInk = if (task.priorityEnum == Priority.NONE) colors.ink else colors.ragInk
-
-                            Surface(
-                                shape = RoundedCornerShape(16.dp),
-                                color = fillColor,
-                                border = BorderStroke(1.dp, borderColor),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .clickable { onTaskClick(task.id) }
-                                    .testTag("timeline_task_${task.id}")
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .width(4.dp)
-                                            .height(36.dp)
-                                            .clip(RoundedCornerShape(2.dp))
-                                            .background(catColor)
+                        if (slotItems.isNotEmpty()) {
+                            slotItems.forEach { item ->
+                                when (item) {
+                                    is DayScheduleItem.TaskItem -> TaskBlockCard(
+                                        item = item,
+                                        category = item.task.categoryId?.let { categoryById[it] },
+                                        use24Hour = use24Hour,
+                                        onTaskClick = onTaskClick
                                     )
-                                    Column(
-                                        modifier = Modifier.weight(1f),
-                                        verticalArrangement = Arrangement.spacedBy(2.dp)
-                                    ) {
-                                        Text(
-                                            text = task.title,
-                                            style = MaterialTheme.typography.bodyMedium.copy(
-                                                color = textInk,
-                                                fontWeight = FontWeight.Medium,
-                                                textDecoration = if (task.isCompleted) TextDecoration.LineThrough else TextDecoration.None
-                                            ),
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        Text(
-                                            text = buildString {
-                                                append(formatMinute(row.item.startMinute, use24Hour))
-                                                append("–")
-                                                append(formatMinute(row.item.endMinute, use24Hour))
-                                                append(" · ")
-                                                append(ScheduleConfig.formatDuration(task.safeDurationMinutes))
-                                                if (task.priorityEnum != Priority.NONE) {
-                                                    append(" · ")
-                                                    append(task.priorityEnum.label)
-                                                }
-                                            },
-                                            style = MaterialTheme.typography.labelSmall.copy(
-                                                color = textInk.copy(alpha = 0.78f),
-                                                fontFeatureSettings = "tnum"
-                                            ),
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                    IconButton(onClick = { onTaskClick(task.id) }) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Edit,
-                                            contentDescription = "Edit ${task.title}",
-                                            tint = textInk.copy(alpha = 0.65f),
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    }
+                                    is DayScheduleItem.FixedEventItem -> FixedEventBlockCard(
+                                        item = item,
+                                        use24Hour = use24Hour,
+                                        onOpenLink = { url ->
+                                            runCatching {
+                                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                                            }
+                                        }
+                                    )
                                 }
                             }
-                        }
-
-                        is TimelineRow.FixedBlockRow -> {
-                            FixedEventBlockCard(
-                                item = row.item,
-                                use24Hour = use24Hour,
-                                onOpenLink = { url ->
-                                    runCatching {
-                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-                                    }
-                                }
-                            )
-                        }
-
-                        is TimelineRow.FreeGapRow -> {
-                            val gap = row.gap
-                            val startKey = DateUtils.formatTimeKey(gap.startMinute / 60, gap.startMinute % 60)
-                            val suggestedDuration = minOf(
-                                ScheduleConfig.DEFAULT_DURATION_MINUTES,
-                                gap.durationMinutes
-                            ).coerceAtLeast(ScheduleConfig.MIN_DURATION_MINUTES)
-
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = colors.card.copy(alpha = 0.55f),
-                                border = BorderStroke(1.dp, colors.divider),
+                            Spacer(modifier = Modifier.height(4.dp))
+                        } else {
+                            // Open tappable hour slot
+                            Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .minimumInteractiveComponentSize()
+                                    .heightIn(min = 48.dp)
                                     .clip(RoundedCornerShape(12.dp))
-                                    .clickable {
-                                        onAddTaskInSlot(gap.dateKey, startKey, suggestedDuration)
-                                    }
-                                    .testTag("timeline_free_gap_${gap.startMinute}")
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Text(
-                                        text = "${formatMinute(gap.startMinute, use24Hour)} · Free · ${ScheduleConfig.formatDuration(gap.durationMinutes)}",
-                                        style = MaterialTheme.typography.labelMedium.copy(
-                                            color = colors.mutedInk,
-                                            fontFeatureSettings = "tnum"
-                                        )
+                                    .background(
+                                        if (isPastHour) colors.card.copy(alpha = 0.25f)
+                                        else colors.card.copy(alpha = 0.50f)
                                     )
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Add,
-                                            contentDescription = null,
-                                            tint = colors.cobalt,
-                                            modifier = Modifier.size(14.dp)
-                                        )
-                                        Text(
-                                            text = "Add task",
-                                            style = MaterialTheme.typography.labelSmall.copy(
-                                                color = colors.cobalt,
-                                                fontWeight = FontWeight.SemiBold
-                                            )
+                                    .clickable {
+                                        onAddTaskInSlot(
+                                            selectedDateKey,
+                                            timeKey,
+                                            ScheduleConfig.DEFAULT_DURATION_MINUTES
                                         )
                                     }
-                                }
+                                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                                    .testTag("timeline_hour_slot_$hour"),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = formatMinute(slotStart, use24Hour),
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        color = if (isPastHour) colors.subtleInk else colors.mutedInk.copy(alpha = 0.72f),
+                                        fontFeatureSettings = "tnum"
+                                    )
+                                )
+                                Icon(
+                                    imageVector = Icons.Rounded.Add,
+                                    contentDescription = "Add task at ${formatMinute(slotStart, use24Hour)}",
+                                    tint = if (isPastHour) colors.subtleInk else colors.cobalt.copy(alpha = 0.72f),
+                                    modifier = Modifier.size(16.dp)
+                                )
                             }
+                            Spacer(modifier = Modifier.height(4.dp))
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TaskBlockCard(
+    item: DayScheduleItem.TaskItem,
+    category: CategoryEntity?,
+    use24Hour: Boolean,
+    onTaskClick: (String) -> Unit
+) {
+    val colors = SixtyTheme.colors
+    val task = item.task
+    val catColor = parseCategoryColor(category?.colorHex, colors.cobalt)
+    val fillColor = colors.fillFor(task.priorityEnum)
+    val borderColor = if (task.priorityEnum == Priority.NONE) {
+        catColor.copy(alpha = 0.35f)
+    } else {
+        colors.borderFor(task.priorityEnum)
+    }
+    val textInk = if (task.priorityEnum == Priority.NONE) colors.ink else colors.ragInk
+
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = fillColor,
+        border = BorderStroke(1.dp, borderColor),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .clickable { onTaskClick(task.id) }
+            .testTag("timeline_task_${task.id}")
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(4.dp)
+                    .height(34.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(catColor)
+            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = task.title,
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        color = textInk,
+                        fontWeight = FontWeight.Medium,
+                        textDecoration = if (task.isCompleted) TextDecoration.LineThrough else TextDecoration.None
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = buildString {
+                        append(formatMinute(item.startMinute, use24Hour))
+                        append("–")
+                        append(formatMinute(item.endMinute, use24Hour))
+                        append(" · ")
+                        append(ScheduleConfig.formatDuration(task.safeDurationMinutes))
+                        if (task.priorityEnum != Priority.NONE) {
+                            append(" · ")
+                            append(task.priorityEnum.label)
+                        }
+                    },
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        color = textInk.copy(alpha = 0.78f),
+                        fontFeatureSettings = "tnum"
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            IconButton(onClick = { onTaskClick(task.id) }) {
+                Icon(
+                    imageVector = Icons.Rounded.Edit,
+                    contentDescription = "Edit ${task.title}",
+                    tint = textInk.copy(alpha = 0.65f),
+                    modifier = Modifier.size(18.dp)
+                )
             }
         }
     }
@@ -663,7 +669,7 @@ private fun FixedEventBlockCard(
     val link = item.event.htmlLink
 
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(14.dp),
         color = cardBg,
         border = BorderStroke(1.dp, borderCol),
         modifier = Modifier
@@ -671,7 +677,7 @@ private fun FixedEventBlockCard(
             .then(
                 if (!link.isNullOrBlank()) {
                     Modifier
-                        .clip(RoundedCornerShape(16.dp))
+                        .clip(RoundedCornerShape(14.dp))
                         .clickable { onOpenLink(link) }
                 } else {
                     Modifier
@@ -719,13 +725,24 @@ private fun FixedEventBlockCard(
             }
             if (!link.isNullOrBlank()) {
                 Icon(
-                    imageVector = Icons.Rounded.OpenInNew,
+                    imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
                     contentDescription = "Open in Google Calendar",
                     tint = ink.copy(alpha = 0.65f),
                     modifier = Modifier.size(16.dp)
                 )
             }
         }
+    }
+}
+
+private fun formatHourLabel(hour: Int, use24Hour: Boolean): String {
+    val safe = hour.coerceIn(0, 23)
+    if (use24Hour) return "%02d:00".format(safe)
+    return when (safe) {
+        0 -> "12 AM"
+        12 -> "12 PM"
+        in 1..11 -> "$safe AM"
+        else -> "${safe - 12} PM"
     }
 }
 

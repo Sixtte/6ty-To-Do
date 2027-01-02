@@ -1,5 +1,12 @@
 package com.example.ui.screens
 
+import android.app.Activity
+import android.content.Intent
+import android.speech.RecognizerIntent
+import android.text.format.DateFormat
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -31,12 +38,16 @@ import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.CalendarToday
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -44,7 +55,10 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -55,6 +69,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -62,9 +77,11 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.AppPreferences
@@ -74,12 +91,17 @@ import com.example.data.Priority
 import com.example.data.RecurrenceRule
 import com.example.data.ReminderOffset
 import com.example.scheduling.NaturalLanguageTaskParser
+import com.example.scheduling.ParsedTaskInput
 import com.example.scheduling.ScheduleConfig
 import com.example.ui.components.SixtyDatePickerDialog
 import com.example.ui.components.SixtyTimePickerDialog
 import com.example.ui.components.categoryIconVector
 import com.example.ui.components.parseCategoryColor
 import com.example.ui.theme.SixtyTheme
+import java.util.Calendar
+import java.util.Locale
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -109,6 +131,8 @@ fun QuickAddSheet(
     onRequestNotificationPermission: () -> Unit
 ) {
     val colors = SixtyTheme.colors
+    val context = LocalContext.current
+    val use24Hour = remember(context) { DateFormat.is24HourFormat(context) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val titleFocus = remember { FocusRequester() }
     val todayKey = remember { DateUtils.todayKey() }
@@ -125,6 +149,8 @@ fun QuickAddSheet(
     }
     var dueDate by remember { mutableStateOf(preselectedDateKey) }
     var dueTime by remember { mutableStateOf(preselectedTimeKey) }
+    var manualDateSet by remember { mutableStateOf(preselectedDateKey != null) }
+    var manualTimeSet by remember { mutableStateOf(preselectedTimeKey != null) }
     var durationMinutes by remember {
         mutableStateOf(
             preselectedDurationMinutes.coerceIn(
@@ -133,6 +159,7 @@ fun QuickAddSheet(
             )
         )
     }
+    var durationManuallySet by remember { mutableStateOf(preselectedDurationMinutes != ScheduleConfig.DEFAULT_DURATION_MINUTES) }
     var reminderOffset by remember { mutableStateOf<Int?>(preferences.defaultReminderOffsetMins) }
     var recurrence by remember { mutableStateOf(RecurrenceRule.NONE) }
     var recurrenceEndDate by remember { mutableStateOf<String?>(null) }
@@ -142,36 +169,97 @@ fun QuickAddSheet(
     var showDatePicker by remember { mutableStateOf(false) }
     var showEndDatePicker by remember { mutableStateOf(false) }
     var showTimePicker by remember { mutableStateOf(false) }
-    var dismissedParsedSignature by remember { mutableStateOf<String?>(null) }
 
-    val parsedPreview = remember(title) {
-        NaturalLanguageTaskParser.parse(title)
+    var amPmFlipped by remember { mutableStateOf(false) }
+    var stripMatchedText by remember { mutableStateOf(true) }
+    var parsedDismissed by remember { mutableStateOf(false) }
+    var showChipPopover by remember { mutableStateOf(false) }
+    var showDurationMenu by remember { mutableStateOf(false) }
+    var showCustomDurationDialog by remember { mutableStateOf(false) }
+    var customDurationInput by remember { mutableStateOf(durationMinutes.toString()) }
+
+    val parsedRaw = remember(title) {
+        if (title.isBlank()) null
+        else NaturalLanguageTaskParser.parse(title, Calendar.getInstance(), Locale.getDefault())
     }
-    val showNlHint = parsedPreview != null &&
-        parsedPreview.hasAnything &&
-        dueDate == preselectedDateKey &&
-        dueTime == preselectedTimeKey &&
-        dismissedParsedSignature != parsedPreview.matchedPhrases.joinToString("|")
+    val parsed = remember(parsedRaw, amPmFlipped) {
+        if (parsedRaw != null && amPmFlipped && parsedRaw.detectedTimeKey != null) {
+            NaturalLanguageTaskParser.flipAmPm(parsedRaw)
+        } else {
+            parsedRaw
+        }
+    }
 
-    val hasSchedule = dueDate != null || dueTime != null || recurrence != RecurrenceRule.NONE || durationMinutes != ScheduleConfig.DEFAULT_DURATION_MINUTES
+    val effectiveDuration = when {
+        durationManuallySet -> durationMinutes
+        !parsedDismissed && parsed?.detectedDurationMinutes != null -> parsed.detectedDurationMinutes
+        else -> durationMinutes
+    }
+    val effectiveDateKey = when {
+        manualDateSet -> dueDate
+        !parsedDismissed -> parsed?.detectedDateKey ?: dueDate
+        else -> dueDate
+    }
+    val effectiveTimeKey = when {
+        manualTimeSet -> dueTime
+        !parsedDismissed -> parsed?.detectedTimeKey ?: dueTime
+        else -> dueTime
+    }
+    val hasLiveNlChip = !parsedDismissed &&
+        parsed != null &&
+        ((!manualDateSet && parsed.detectedDateKey != null) ||
+            (!manualTimeSet && parsed.detectedTimeKey != null))
 
-    val scheduleSummary = remember(dueDate, dueTime, recurrence, recurrenceEndDate, reminderOffset, durationMinutes) {
+    val speechIntent = remember {
+        Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak a task")
+        }
+    }
+    val speechSupported = remember(context) {
+        runCatching {
+            speechIntent.resolveActivity(context.packageManager) != null
+        }.getOrDefault(false)
+    }
+    val voiceLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val spoken = result.data
+                ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+                ?.firstOrNull()
+                ?.trim()
+            if (!spoken.isNullOrBlank()) {
+                title = spoken
+                parsedDismissed = false
+                amPmFlipped = false
+            }
+        }
+    }
+
+    val hasSchedule = effectiveDateKey != null || effectiveTimeKey != null || recurrence != RecurrenceRule.NONE || effectiveDuration != ScheduleConfig.DEFAULT_DURATION_MINUTES
+
+    val scheduleSummary = remember(effectiveDateKey, effectiveTimeKey, recurrence, recurrenceEndDate, reminderOffset, effectiveDuration) {
         buildList {
-            dueDate?.let { add(DateUtils.formatFriendlyDate(it)) }
-            dueTime?.let { add(DateUtils.formatFriendlyTime(it)) }
-            add(ScheduleConfig.formatDuration(durationMinutes))
+            effectiveDateKey?.let { add(DateUtils.formatFriendlyDate(it)) }
+            effectiveTimeKey?.let { add(DateUtils.formatFriendlyTime(it)) }
+            add(ScheduleConfig.formatDuration(effectiveDuration))
             if (recurrence != RecurrenceRule.NONE) {
                 val endLabel = recurrenceEndDate?.let { " until ${DateUtils.formatFriendlyDate(it)}" } ?: ""
                 add("${recurrence.label}$endLabel")
             }
-            if (dueTime != null && reminderOffset != null) {
+            if (effectiveTimeKey != null && reminderOffset != null) {
                 add(ReminderOffset.formatCustom(reminderOffset))
             }
         }.joinToString(" · ")
     }
 
-    LaunchedEffect(Unit) {
-        titleFocus.requestFocus()
+    // Wait for the bottom sheet entrance animation to settle before opening the soft keyboard
+    LaunchedEffect(sheetState) {
+        snapshotFlow { sheetState.currentValue }
+            .first { it == SheetValue.Expanded }
+        delay(120)
+        runCatching { titleFocus.requestFocus() }
     }
 
     val previewTint by animateColorAsState(
@@ -228,13 +316,39 @@ fun QuickAddSheet(
                     }
                 }
 
-                // 1. Task name
+                // 1. Task name + optional voice dictation
                 OutlinedTextField(
                     value = title,
-                    onValueChange = { title = it },
-                    placeholder = { Text("What needs doing?") },
+                    onValueChange = { next ->
+                        val wasEmpty = title.isEmpty()
+                        title = next
+                        if (wasEmpty && next.isNotEmpty()) {
+                            parsedDismissed = false
+                        }
+                        if (next.isEmpty()) {
+                            amPmFlipped = false
+                            parsedDismissed = false
+                            showChipPopover = false
+                        }
+                    },
+                    placeholder = { Text("What needs doing? (e.g. Gym tomorrow 7pm)") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                    trailingIcon = if (speechSupported) {
+                        {
+                            IconButton(
+                                onClick = { voiceLauncher.launch(speechIntent) },
+                                modifier = Modifier.testTag("quick_add_mic_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Mic,
+                                    contentDescription = "Dictate task",
+                                    tint = colors.mutedInk,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                    } else null,
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -242,57 +356,302 @@ fun QuickAddSheet(
                         .testTag("quick_add_title_input")
                 )
 
-                if (showNlHint && parsedPreview != null) {
-                    val hintLabel = buildList {
-                        parsedPreview.detectedDateKey?.let { add(DateUtils.formatFriendlyDate(it)) }
-                        parsedPreview.detectedTimeKey?.let { add(DateUtils.formatFriendlyTime(it)) }
-                        parsedPreview.detectedDurationMinutes?.let { add(ScheduleConfig.formatDuration(it)) }
-                    }.joinToString(" · ")
-                    if (hintLabel.isNotBlank()) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                // Live detected natural-language date/time chip + quick duration picker
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (hasLiveNlChip || effectiveDateKey != null || effectiveTimeKey != null) {
+                        val chipText = buildString {
+                            if (effectiveDateKey != null) {
+                                append(ParsedTaskInput.formatDateLabel(effectiveDateKey, todayKey))
+                            }
+                            if (effectiveTimeKey != null) {
+                                if (isNotEmpty()) append(", ")
+                                append(ParsedTaskInput.formatTimeLabel(effectiveTimeKey, use24Hour))
+                            }
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = colors.cobalt.copy(alpha = if (colors.isDark) 0.22f else 0.12f),
+                            border = BorderStroke(1.dp, colors.cobalt.copy(alpha = 0.36f)),
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable { showChipPopover = !showChipPopover }
+                                .testTag("quick_add_nl_chip")
                         ) {
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = colors.cobalt.copy(alpha = if (colors.isDark) 0.22f else 0.10f),
-                                border = BorderStroke(1.dp, colors.cobalt.copy(alpha = 0.28f)),
-                                modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .clickable {
-                                        parsedPreview.detectedDateKey?.let { dueDate = it }
-                                        parsedPreview.detectedTimeKey?.let { dueTime = it }
-                                        parsedPreview.detectedDurationMinutes?.let { durationMinutes = it }
-                                        title = parsedPreview.cleanedTitle.ifBlank { title }
-                                    }
-                                    .testTag("quick_add_nl_apply_chip")
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Schedule,
-                                        contentDescription = null,
-                                        tint = colors.cobalt,
-                                        modifier = Modifier.size(14.dp)
-                                    )
+                                Icon(
+                                    imageVector = Icons.Rounded.CalendarToday,
+                                    contentDescription = null,
+                                    tint = colors.cobalt,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                                Text(
+                                    text = chipText,
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        color = colors.cobalt,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontFeatureSettings = "tnum"
+                                    ),
+                                    maxLines = 1
+                                )
+                                if (hasLiveNlChip && parsed.isAmPmAmbiguous && !manualTimeSet) {
                                     Text(
-                                        text = "Use $hintLabel",
-                                        style = MaterialTheme.typography.labelMedium.copy(
-                                            color = colors.ink,
-                                            fontWeight = FontWeight.Medium,
-                                            fontFeatureSettings = "tnum"
+                                        text = "AM/PM?",
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            color = colors.cobalt.copy(alpha = 0.80f)
                                         )
                                     )
                                 }
                             }
-                            TextButton(
-                                onClick = { dismissedParsedSignature = parsedPreview.matchedPhrases.joinToString("|") }
+                        }
+                    } else {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = colors.canvas,
+                            border = BorderStroke(1.dp, colors.pillBorder),
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable { showDatePicker = true }
+                                .testTag("quick_add_pick_date_chip")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                Text("Ignore", color = colors.mutedInk)
+                                Icon(
+                                    imageVector = Icons.Rounded.CalendarToday,
+                                    contentDescription = null,
+                                    tint = colors.mutedInk,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                                Text(
+                                    text = "Date",
+                                    style = MaterialTheme.typography.labelMedium.copy(color = colors.mutedInk)
+                                )
+                            }
+                        }
+                    }
+
+                    Box {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = colors.canvas,
+                            border = BorderStroke(1.dp, colors.pillBorder),
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable { showDurationMenu = true }
+                                .testTag("quick_add_duration_chip")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Schedule,
+                                    contentDescription = null,
+                                    tint = colors.mutedInk,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                                Text(
+                                    text = ScheduleConfig.formatDuration(effectiveDuration),
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        color = colors.ink,
+                                        fontWeight = FontWeight.Medium,
+                                        fontFeatureSettings = "tnum"
+                                    ),
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                        DropdownMenu(
+                            expanded = showDurationMenu,
+                            onDismissRequest = { showDurationMenu = false },
+                            modifier = Modifier.background(colors.card)
+                        ) {
+                            ScheduleConfig.DURATION_PRESETS.forEach { mins ->
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            text = ScheduleConfig.formatDuration(mins),
+                                            style = MaterialTheme.typography.bodyMedium.copy(
+                                                color = if (effectiveDuration == mins) colors.cobalt else colors.ink,
+                                                fontWeight = if (effectiveDuration == mins) FontWeight.SemiBold else FontWeight.Normal,
+                                                fontFeatureSettings = "tnum"
+                                            )
+                                        )
+                                    },
+                                    onClick = {
+                                        durationMinutes = mins
+                                        durationManuallySet = true
+                                        showDurationMenu = false
+                                    }
+                                )
+                            }
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = "Custom…",
+                                        style = MaterialTheme.typography.bodyMedium.copy(color = colors.mutedInk)
+                                    )
+                                },
+                                onClick = {
+                                    customDurationInput = effectiveDuration.toString()
+                                    showDurationMenu = false
+                                    showCustomDurationDialog = true
+                                }
+                            )
+                        }
+                    }
+                }
+
+                AnimatedVisibility(visible = showChipPopover && (hasLiveNlChip || effectiveDateKey != null || effectiveTimeKey != null)) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = colors.canvas,
+                        border = BorderStroke(1.dp, colors.divider),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("quick_add_chip_popover")
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = colors.card,
+                                    border = BorderStroke(1.dp, colors.pillBorder),
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .clickable { showDatePicker = true }
+                                ) {
+                                    Text(
+                                        text = "Edit date",
+                                        style = MaterialTheme.typography.labelMedium.copy(color = colors.ink),
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                    )
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = colors.card,
+                                    border = BorderStroke(1.dp, colors.pillBorder),
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .clickable { showTimePicker = true }
+                                ) {
+                                    Text(
+                                        text = "Edit time",
+                                        style = MaterialTheme.typography.labelMedium.copy(color = colors.ink),
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                    )
+                                }
+                                if (effectiveTimeKey != null && !manualTimeSet && parsed?.detectedTimeKey != null) {
+                                    Surface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = colors.card,
+                                        border = BorderStroke(1.dp, colors.cobalt.copy(alpha = 0.36f)),
+                                        modifier = Modifier
+                                            .minimumInteractiveComponentSize()
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .clickable { amPmFlipped = !amPmFlipped }
+                                            .testTag("quick_add_flip_ampm")
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.SwapHoriz,
+                                                contentDescription = null,
+                                                tint = colors.cobalt,
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                            Text(
+                                                text = "AM/PM",
+                                                style = MaterialTheme.typography.labelMedium.copy(color = colors.cobalt)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            if (parsed != null && parsed.canStripCleanly && !manualDateSet && !manualTimeSet) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = "Save title as \"${parsed.cleanedTitle}\"",
+                                        style = MaterialTheme.typography.bodySmall.copy(color = colors.mutedInk),
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Switch(
+                                        checked = stripMatchedText,
+                                        onCheckedChange = { stripMatchedText = it },
+                                        colors = SwitchDefaults.colors(
+                                            checkedThumbColor = Color.White,
+                                            checkedTrackColor = colors.cobalt
+                                        )
+                                    )
+                                }
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.End
+                            ) {
+                                TextButton(
+                                    onClick = {
+                                        if (hasLiveNlChip) {
+                                            parsedDismissed = true
+                                            amPmFlipped = false
+                                        } else {
+                                            dueDate = null
+                                            dueTime = null
+                                            manualDateSet = false
+                                            manualTimeSet = false
+                                        }
+                                        showChipPopover = false
+                                    },
+                                    modifier = Modifier.testTag("quick_add_dismiss_nl")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Close,
+                                        contentDescription = null,
+                                        tint = colors.mutedInk,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        text = if (hasLiveNlChip) "Keep text as literal" else "Clear date & time",
+                                        style = MaterialTheme.typography.labelMedium.copy(color = colors.mutedInk)
+                                    )
+                                }
                             }
                         }
                     }
@@ -489,8 +848,12 @@ fun QuickAddSheet(
                                 onClick = {
                                     dueDate = null
                                     dueTime = null
+                                    manualDateSet = false
+                                    manualTimeSet = false
+                                    parsedDismissed = true
                                     recurrence = RecurrenceRule.NONE
                                     recurrenceEndDate = null
+                                    showChipPopover = false
                                 },
                                 modifier = Modifier.testTag("quick_add_clear_schedule")
                             ) {
@@ -546,19 +909,30 @@ fun QuickAddSheet(
 
                 Button(
                     onClick = {
-                        if (title.isNotBlank()) {
+                        val raw = title.trim()
+                        if (raw.isNotEmpty()) {
+                            val shouldStrip = !parsedDismissed &&
+                                stripMatchedText &&
+                                !manualDateSet &&
+                                !manualTimeSet &&
+                                parsed != null &&
+                                parsed.canStripCleanly
+                            val finalTitle = if (shouldStrip) parsed.cleanedTitle.ifBlank { raw } else raw
                             onCreateTask(
-                                title.trim(),
+                                finalTitle,
                                 categoryId,
                                 priority,
                                 description.ifBlank { null },
-                                dueDate,
-                                dueTime,
-                                if (dueTime != null) reminderOffset else null,
+                                effectiveDateKey,
+                                effectiveTimeKey,
+                                if (effectiveTimeKey != null) reminderOffset else null,
                                 emptyList(),
                                 recurrence,
                                 if (recurrence != RecurrenceRule.NONE) recurrenceEndDate else null,
-                                durationMinutes
+                                effectiveDuration.coerceIn(
+                                    ScheduleConfig.MIN_DURATION_MINUTES,
+                                    ScheduleConfig.MAX_DURATION_MINUTES
+                                )
                             )
                             onDismiss()
                         }
@@ -582,24 +956,28 @@ fun QuickAddSheet(
 
     if (showScheduleDialog) {
         QuickAddScheduleDialog(
-            dueDate = dueDate,
-            dueTime = dueTime,
-            durationMinutes = durationMinutes,
+            dueDate = effectiveDateKey,
+            dueTime = effectiveTimeKey,
+            durationMinutes = effectiveDuration,
             recurrence = recurrence,
             recurrenceEndDate = recurrenceEndDate,
             reminderOffset = reminderOffset,
             onDismiss = { showScheduleDialog = false },
             onPickDate = { showDatePicker = true },
             onPickTime = { showTimePicker = true },
-            onSelectDuration = { durationMinutes = it },
+            onSelectDuration = {
+                durationMinutes = it
+                durationManuallySet = true
+            },
             onPickEndDate = { showEndDatePicker = true },
             onClearEndDate = { recurrenceEndDate = null },
             onSelectRecurrence = { rule ->
                 recurrence = rule
                 if (rule == RecurrenceRule.NONE) {
                     recurrenceEndDate = null
-                } else if (dueDate == null) {
+                } else if (effectiveDateKey == null) {
                     dueDate = todayKey
+                    manualDateSet = true
                 }
             },
             onSelectReminder = { offset ->
@@ -610,8 +988,12 @@ fun QuickAddSheet(
                 {
                     dueDate = null
                     dueTime = null
+                    manualDateSet = false
+                    manualTimeSet = false
+                    parsedDismissed = true
                     recurrence = RecurrenceRule.NONE
                     recurrenceEndDate = null
+                    showChipPopover = false
                 }
             } else null
         )
@@ -619,20 +1001,25 @@ fun QuickAddSheet(
 
     if (showDatePicker) {
         SixtyDatePickerDialog(
-            initialDateKey = dueDate,
+            initialDateKey = effectiveDateKey,
             onDismiss = { showDatePicker = false },
             onConfirm = { picked ->
                 dueDate = picked
+                manualDateSet = true
                 if (recurrenceEndDate != null && recurrenceEndDate!! < picked) {
                     recurrenceEndDate = null
                 }
                 showDatePicker = false
             },
-            onClear = if (dueDate != null) {
+            onClear = if (effectiveDateKey != null) {
                 {
                     dueDate = null
                     dueTime = null
+                    manualDateSet = false
+                    manualTimeSet = false
+                    parsedDismissed = true
                     recurrenceEndDate = null
+                    showChipPopover = false
                     showDatePicker = false
                 }
             } else null
@@ -641,9 +1028,9 @@ fun QuickAddSheet(
 
     if (showEndDatePicker) {
         SixtyDatePickerDialog(
-            initialDateKey = recurrenceEndDate ?: dueDate ?: todayKey,
+            initialDateKey = recurrenceEndDate ?: effectiveDateKey ?: todayKey,
             title = "Repeat ends on",
-            minDateKey = dueDate ?: todayKey,
+            minDateKey = effectiveDateKey ?: todayKey,
             showShortcuts = false,
             clearLabel = "Never",
             onDismiss = { showEndDatePicker = false },
@@ -662,16 +1049,23 @@ fun QuickAddSheet(
 
     if (showTimePicker) {
         SixtyTimePickerDialog(
-            initialTimeKey = dueTime,
+            initialTimeKey = effectiveTimeKey,
             onDismiss = { showTimePicker = false },
             onConfirm = { picked ->
                 dueTime = picked
-                if (dueDate == null) dueDate = todayKey
+                manualTimeSet = true
+                amPmFlipped = false
+                if (effectiveDateKey == null) {
+                    dueDate = todayKey
+                    manualDateSet = true
+                }
                 showTimePicker = false
             },
-            onClear = if (dueTime != null) {
+            onClear = if (effectiveTimeKey != null) {
                 {
                     dueTime = null
+                    manualTimeSet = false
+                    amPmFlipped = false
                     showTimePicker = false
                 }
             } else null
@@ -686,6 +1080,51 @@ fun QuickAddSheet(
                     categoryId = created.id
                 }
                 showCreateCatDialog = false
+            }
+        )
+    }
+
+    if (showCustomDurationDialog) {
+        AlertDialog(
+            onDismissRequest = { showCustomDurationDialog = false },
+            containerColor = colors.card,
+            title = {
+                Text(
+                    text = "Custom duration",
+                    style = MaterialTheme.typography.titleMedium.copy(color = colors.ink)
+                )
+            },
+            text = {
+                OutlinedTextField(
+                    value = customDurationInput,
+                    onValueChange = { raw -> customDurationInput = raw.filter(Char::isDigit).take(3) },
+                    label = { Text("Minutes (5–720)") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val parsedMins = customDurationInput.toIntOrNull()
+                        if (parsedMins != null) {
+                            durationMinutes = parsedMins.coerceIn(
+                                ScheduleConfig.MIN_DURATION_MINUTES,
+                                ScheduleConfig.MAX_DURATION_MINUTES
+                            )
+                            durationManuallySet = true
+                        }
+                        showCustomDurationDialog = false
+                    }
+                ) {
+                    Text("Set", color = colors.cobalt, fontWeight = FontWeight.SemiBold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCustomDurationDialog = false }) {
+                    Text("Cancel", color = colors.mutedInk)
+                }
             }
         )
     }
